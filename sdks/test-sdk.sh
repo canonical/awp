@@ -88,9 +88,9 @@ for s in "$@"; do
         creusot)
             # workshop-autowp-rust-base-spec.md §6. Projects go under /tmp,
             # never under /project (cargo creusot new's workspace pitfall).
-            out=$(wx 'cargo creusot version 2>&1 | head -8; rustc +nightly-2026-08-03 --version; /opt/creusot/data/bin/why3 --version' 2>&1)
-            grep -q "^cargo-creusot 0.15.0-dev" <<<"$out" && grep -q "^alt-ergo 2.6.4" <<<"$out" \
-                && grep -q "cvc5 1.4.1" <<<"$out" && grep -q "^rustc 1.99.0-nightly" <<<"$out" \
+            out=$(wx 'cargo creusot version 2>&1 | head -8; rustc +nightly-2026-12-06 --version; /opt/creusot/data/bin/why3 --version' 2>&1)
+            grep -q "^cargo-creusot 0.17.0-dev" <<<"$out" && grep -q "^alt-ergo 2.6.4" <<<"$out" \
+                && grep -q "cvc5 1.4.1" <<<"$out" && grep -q "^rustc 1.102.0-nightly" <<<"$out" \
                 && grep -q "version 1.8.2" <<<"$out" \
                 && pass "$s.tools" || fail "$s.tools" "$(tail -3 <<<"$out" | tr '\n' ' ')"
             # The generated add_one, then the mutant, then cargo test.
@@ -106,6 +106,21 @@ for s in "$@"; do
             out=$(wx 'ls /opt/creusot/share/licenses/alt-ergo/' 2>&1)
             grep -q "^LICENSE.md$" <<<"$out" && grep -q "^OCamlPro-Non-Commercial-License.txt$" <<<"$out" \
                 && pass "$s.licence" || fail "$s.licence" "$out"
+            # awp's patches: the stamp names the nine files, and the notice of
+            # the modified Creusot lists the same sha256 (LGPL-2.1 §2(b)).
+            out=$(wx 'cat /opt/creusot/share/awp-creusot.stamp; grep -c "^| \`0" /opt/creusot/share/licenses/creusot/NOTICE.md; test -s /opt/creusot/share/licenses/creusot/LICENSE && echo licence-text' 2>&1)
+            grep -qx "creusot d58c6ef13+awp.9" <<<"$out" && [ "$(grep -c "^creusot-patch " <<<"$out")" = 9 ] \
+                && grep -qx 9 <<<"$out" && grep -qx licence-text <<<"$out" \
+                && pass "$s.stamp" || fail "$s.stamp" "$(tr '\n' ' ' <<<"$out" | tail -c 300)"
+            # Each shipped prover's licence; no Colibri2 anywhere it would run.
+            out=$(wx 'for p in $(cut -d" " -f1 <(tr "|" "\n" < /opt/creusot/share/provers)); do [ -n "$(find /opt/creusot/share/licenses/$p -type f -size +0)" ] && echo "$p licensed"; done; ls /opt/creusot/data/bin; grep -c colibri2 /opt/creusot/data/why3find.json' 2>&1)
+            [ "$(grep -c " licensed$" <<<"$out")" = "$(wx 'tr "|" "\n" < /opt/creusot/share/provers | wc -l')" ] \
+                && ! grep -qx colibri2 <<<"$out" && grep -qx 0 <<<"$out" \
+                && pass "$s.provers" || fail "$s.provers" "$(tr '\n' ' ' <<<"$out")"
+            # The cargo config is the fixed one setup-project writes.
+            out=$(wx 'sha256sum < ~/.cargo/config.toml' 2>&1)
+            grep -q "^787a161192d235f6fe6f79f221d3a02bb8f872c629ec22addb705ac414c49119 " <<<"$out" \
+                && pass "$s.cargo-config" || fail "$s.cargo-config" "$out"
             out=$(wx 'rustup target add x86_64-unknown-uefi >/dev/null 2>&1 && rustup target list --installed' 2>&1)
             grep -q "^x86_64-unknown-uefi$" <<<"$out" && pass "$s.target" || fail "$s.target" "$(tail -3 <<<"$out" | tr '\n' ' ')"
             # A refresh of an unchanged definition is a no-op ("no updates
@@ -126,7 +141,7 @@ for s in "$@"; do
             if workshop -p "$P" refresh sdktest >/dev/null 2>&1 \
                 && [ "$(wx 'test -e /etc/autowp-persist-marker && echo kept || echo rebuilt' 2>&1)" = rebuilt ]; then
                 out=$(wx 'rustup target list --installed; rustup default; grep -c "creusot-std" ~/.cargo/config.toml' 2>&1)
-                grep -q "^x86_64-unknown-uefi$" <<<"$out" && grep -q "^nightly-2026-08-03" <<<"$out" \
+                grep -q "^x86_64-unknown-uefi$" <<<"$out" && grep -q "^nightly-2026-12-06" <<<"$out" \
                     && grep -qx "[1-9]" <<<"$(tail -1 <<<"$out")" \
                     && pass "$s.persist" || fail "$s.persist" "$(tr '\n' ' ' <<<"$out")"
             else

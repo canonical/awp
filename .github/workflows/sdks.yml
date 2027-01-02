@@ -27,8 +27,10 @@ on:
     paths:
       - "sdks/**"
       - "templates/c/tools/**"
+      - "templates/rust/tools/**"
       - ".github/workflows/sdks.yml"
       - "!templates/c/tools/**/*.md"
+      - "!templates/rust/tools/**/*.md"
       - "!sdks/**/README.md"
 
 permissions:
@@ -87,6 +89,11 @@ jobs:
         working-directory: sdks/frama-c-sdk
         run: ./prepare.sh
 
+      - name: Prepare (Creusot vendors awp's patches and its trusted list)
+        if: steps.sel.outputs.run == 'true' && matrix.sdk == 'creusot'
+        working-directory: sdks/creusot
+        run: ./prepare.sh
+
       - name: Pack
         if: steps.sel.outputs.run == 'true'
         working-directory: sdks/${{ matrix.sdk }}
@@ -109,3 +116,55 @@ jobs:
           name: logs-${{ matrix.sdk }}-${{ matrix.platform }}
           path: ~/.local/state/sdkcraft/log/
           if-no-files-found: ignore
+
+  # Creusot's own `ui` suite on the tree the creusot SDK builds (the pin with
+  # awp's patches), built debug with its assertions on, once per architecture:
+  # the tests that differ must be exactly sdks/creusot/tests/ui-expected.txt.
+  # It tests the patched source; the packed SDK's binaries are tested by
+  # sdks/creusot/tests/ and sdks/test-sdk.sh. Outside the pack jobs, which
+  # already use most of their time limit.
+  creusot-ui:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    steps:
+      - name: Select
+        id: sel
+        run: |
+          want="${{ github.event.inputs.sdks || 'lean rocq frama-c-sdk creusot' }}"
+          arches="${{ github.event.inputs.arches || 'amd64 arm64' }}"
+          run=false
+          case " $want " in *" creusot "*)
+              case " $arches " in *" ${{ matrix.arch }} "*) run=true ;; esac ;;
+          esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.sel.outputs.run == 'true'
+
+      - name: The ui suite on the patched tree
+        if: steps.sel.outputs.run == 'true'
+        run: sdks/creusot/ui-check.sh "$RUNNER_TEMP/creusot-ui"
+
+      - name: Keep the log
+        if: always() && steps.sel.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: creusot-ui-${{ matrix.arch }}
+          path: ${{ runner.temp }}/creusot-ui/ui-*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Keep the suite's log
+        if: always() && steps.sel.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: creusot-ui-log-${{ matrix.arch }}
+          path: ${{ runner.temp }}/creusot-ui/ui-suite.log
+          if-no-files-found: ignore
+          retention-days: 30

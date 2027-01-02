@@ -1,0 +1,5 @@
+failed f_false
+failed f_model_neg
+failed f_true
+proved f
+proved f_model

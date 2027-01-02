@@ -1,0 +1,3 @@
+failed f_true
+failed impl_PartialEq_for_Q_T/eq vc_eq_Q_T
+proved f

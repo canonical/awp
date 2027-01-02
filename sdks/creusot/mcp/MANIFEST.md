@@ -39,7 +39,7 @@ adapter never fakes a discharge`. No prover output is ever fabricated.
 
 - **Mode B interactive layer (O-1 / absent toolchain).** `cargo`, `creusot`,
   `why3`, `why3find` and the provers are absent on this host, and the SDK-pin
-  lockstep (`f15b985`, Why3 `1.8.2+git`, why3find `1.3.0+dev`) is unverifiable.
+  lockstep (`d58c6ef13`, Why3 `1.8.2+git`, why3find `1.3.0+dev`) is unverifiable.
   Per spec §7 a prover may run only through `bin/heavy`; none of that is present.
   The server refuses Mode B cleanly rather than inventing discharges.
 - **`vc_locate` full source span (spec Con "thin Mode-A locations").**

@@ -97,3 +97,40 @@ prove):
 | `neg_overflow` | `(lo + hi) / 2`, and `x * x` with no bound | `midpoint_ok` |
 | `neg_tyinv` | a method and a constructor breaking `value <= max` | `incr_ok` |
 | `neg_variant` | a variant that does not decrease when `n` is odd | `countdown_ok` |
+
+## The cases of awp's patches (`cases/cc_*`)
+
+One or more cases per patch of `templates/rust/tools/creusot-patches/`, taken
+from the tests the patches were developed with; `in-workshop.sh` runs every
+`cases/cc_*` directory after the negative cases. An `expect` file says what
+the case must give:
+
+- `failed <function> [<goal>]` and `proved <function>` lines, as for the
+  negative cases above: the failing goals are exactly these (the goal is
+  `vc_<name>`, or named on the line for a method of an impl, e.g.
+  `failed impl_PartialEq_for_Q_T/eq vc_eq_Q_T`), and each `proved` one
+  proves on its own. `failed-one` instead of `failed`: exactly one sub-goal
+  of the function fails, its false claim.
+- `all-proved`: every goal proves.
+- `refused <text>`: the translation fails, with `<text>` in its output and
+  no internal compiler error (a crash is not a refusal).
+- `why3find-time <s>`: the case's per-goal limit (a larger limit proves no
+  false goal; a must-not-prove case must still fail).
+
+| Patch | Cases |
+|---|---|
+| 0001 (derived `PartialEq` of a generic type) | `cc_derive_eq`, `cc_derive_eq_eq` (with `Eq`), `cc_derive_eq_wrong` (a wrong model fails), `cc_derive_ord`, `cc_derive_ord_total` (a generic derived `PartialOrd` or `Ord` is refused with E0277), `cc_derive_handwritten` (a hand-written impl is refused), `cc_derive_no_model` (refused at the call) |
+| 0002 (`OsString`, `OsStr`) | `cc_derive_os` (`as_os_str`'s specification proves and its negation does not) |
+| 0003 (`dyn Fn`, `dyn FnOnce`) | `cc_dyn`, `cc_dyn_neg`, `cc_dyn_val`, `cc_dyn_once`, `cc_dyn_once_neg` |
+| 0004 (trusted inherited contracts) | `cc_trusted_inherit`, `cc_trusted_inherit_no_model` |
+| 0005 (`&str` constants) | `cc_str_pattern` |
+| 0006 (`match` on `char`) | `cc_char_switch` |
+| 0007 (local opaque types revealed) | `cc_reveal`, `cc_reveal_neg` |
+| 0014 (trusted constants) | `cc_const` |
+| 0015 (`str` iterators) | `cc_str_iter`, `cc_str_iter_neg` (10 s a goal) |
+
+The patched tree itself is checked at build time (`../sdkcraft.yaml`: the
+patches apply and are in the tree, `creusot-std`'s trusted items equal
+`../creusot-std-trusted.tsv`, the proofs of patch 0015 replay) and by
+`../ui-check.sh` (Creusot's own `ui` suite, whose differences must be those
+of `ui-expected.txt`).

@@ -1,15 +1,22 @@
 name: creusot
-version: "0.15.0-f15b985"
+version: "0.17.0-d58c6ef13-awp.9"
 title: Creusot for auto-wp
-summary: Creusot at f15b985 with its Rust nightly, Why3, why3find and provers
+summary: Creusot d58c6ef13 with awp's patches, its Rust nightly, Why3 and provers
 description: |
-  The Creusot toolchain the auto-wp Rust skills expect: cargo-creusot and
-  creusot-rustc built at commit f15b985, the Rust nightly-2026-08-03 they
-  need, Creusot's Why3 and why3find switch, Alt-Ergo, Z3, CVC4 and CVC5,
-  and the Creusot sources that creusot-std is patched to.
-  Alt-Ergo 2.6.4 is bundled under the OCamlPro Non-Commercial Purpose
-  License: research use only, see share/licenses/alt-ergo/ in the SDK.
-license: LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0
+  The Creusot toolchain the auto-wp Rust skills expect: Creusot at commit
+  d58c6ef13 with awp's patches (templates/rust/tools/creusot-patches/, nine
+  files, listed with their sha256 in share/awp-creusot.stamp), cargo-creusot
+  and creusot-rustc built from that patched tree, the Rust nightly-2026-12-06
+  they need, Creusot's Why3 and why3find switch, Alt-Ergo, Z3, CVC5 and, on
+  amd64, CVC4 (no Colibri2), and the patched Creusot sources that creusot-std
+  is taken from. Build it with `make sdk-creusot`, which first copies the
+  patches into vendor/. Creusot is LGPL-2.1-or-later and is modified here: see
+  share/licenses/creusot/. Alt-Ergo 2.6.4 is bundled under the OCamlPro
+  Non-Commercial Purpose License: research use only, see
+  share/licenses/alt-ergo/. Z3 5.3.2 is MIT, CVC4 1.8 is modified BSD, and
+  CVC5 1.4.1 is the upstream static-gpl release, GPL-3.0 because it links GPL
+  libraries: see share/licenses/ in the SDK.
+license: LGPL-2.1-or-later AND LicenseRef-OCamlPro-Non-Commercial-1.0 AND MIT AND BSD-3-Clause AND GPL-3.0-only
 platforms:
   noble:
     build-on: [ubuntu@24.04:amd64]
@@ -36,11 +43,21 @@ plugs:
     workshop-target: /home/workshop/.cargo
 
 parts:
+  awp-vendor:
+    # prepare.sh's vendor/: awp's carried patches, the trusted list of
+    # creusot-std and CVC4's licence. Staged for the creusot part, not shipped.
+    plugin: dump
+    source: vendor
+    organize:
+      "*": awp-vendor/
+    prime:
+      - -awp-vendor
   creusot:
+    after: [awp-vendor]
     plugin: nil
     source: https://github.com/creusot-rs/creusot.git
     source-type: git
-    source-commit: f15b98593980ce264a681a275b204891d03e9608
+    source-commit: d58c6ef13673db600733aa44a0baf1eb4af5b9e9
     build-packages: [opam, build-essential, pkg-config, m4, unzip, curl,
                      ca-certificates, git, rsync, autoconf, libgmp-dev,
                      zlib1g-dev, python3]
@@ -50,8 +67,13 @@ parts:
       # /opt/creusot, the path setup-base links to $SDK at run time:
       # the opam switch and cargo-creusot's creusot-std path are absolute.
       R=/opt/creusot
-      COMMIT=f15b98593980ce264a681a275b204891d03e9608
-      NIGHTLY=nightly-2026-08-03
+      COMMIT=d58c6ef13673db600733aa44a0baf1eb4af5b9e9
+      NIGHTLY=nightly-2026-12-06
+      V="$CRAFT_STAGE/awp-vendor"
+      # The fixed cargo config of the creusot-std patch (one content, written
+      # by awp, never by cargo creusot): the seed's, setup-project's and the
+      # gates' expectation. check-health compares its sha256.
+      CARGO_CONFIG_SHA256=787a161192d235f6fe6f79f221d3a02bb8f872c629ec22addb705ac414c49119
       RUSTUP_VERSION=1.29.2
       # x86_64 or aarch64. On aarch64, Creusot's installer has no Alt-Ergo
       # binary (built from opam below) and no CVC4 at all (CVC5 supersedes it).
@@ -71,6 +93,28 @@ parts:
       # 1. The checkout at its final path (cargo-creusot records it).
       rsync -a --exclude /target "$CRAFT_PART_BUILD/" "$R/src/creusot/"
       test "$(git -C "$R/src/creusot" rev-parse HEAD)" = "$COMMIT"
+      test -z "$(git -C "$R/src/creusot" status --porcelain)"
+
+      # 1b. awp's patches, in the order of their numbers (apply.sh fails the
+      #     build if one does not apply exactly or is not in the tree after).
+      #     HEAD stays the pin; the tree is patched. Then, on the patched tree:
+      #     the trusted items of creusot-std against the committed list, and
+      #     creusot-std's source digest (both in the stamp, step 6c).
+      CREUSOT_SRC="$R/src/creusot" "$V/creusot-patches/apply.sh"
+      test "$(git -C "$R/src/creusot" rev-parse HEAD)" = "$COMMIT"
+      git -C "$R/src/creusot" status --porcelain > /tmp/tree-after-patches.txt
+      "$V/trusted-list.sh" "$R/src/creusot" > /tmp/trusted-now.tsv
+      grep -v '^#' "$V/creusot-std-trusted.tsv" | cut -f1-3 > /tmp/trusted-committed.tsv
+      if ! cmp -s /tmp/trusted-now.tsv /tmp/trusted-committed.tsv; then
+          echo "creusot-std's trusted items differ from sdks/creusot/creusot-std-trusted.tsv:"
+          diff /tmp/trusted-committed.tsv /tmp/trusted-now.tsv | head -40
+          exit 1
+      fi
+      mkdir -p "$R/share/licenses/creusot"
+      cp "$V/creusot-std-trusted.tsv" "$R/share/creusot-std-trusted.tsv"
+      STD_DIGEST=$(cd "$R/src/creusot/creusot-std" && find . -type f | LC_ALL=C sort \
+          | while IFS= read -r f; do sha256sum "$f"; done | sha256sum | cut -d' ' -f1)
+      cp "$R/src/creusot/LICENSE" "$R/share/licenses/creusot/LICENSE"
 
       # 2. Rust: a pinned rustup-init, the nightly installed explicitly, and
       #    made the default (the cargo proxy refuses to run without one).
@@ -92,22 +136,41 @@ parts:
       #    Alt-Ergo 2.6.4 comes from its own opam switch under $R (the
       #    installer links $CREUSOT_DATA_HOME/bin/alt-ergo to it), and CVC4
       #    is dropped from the default why3find.json of `cargo creusot new`.
+      #    Colibri2 is not shipped, on either architecture: on amd64 the
+      #    installer's download is deleted; on aarch64 (no binary release, an
+      #    opam build needing FLINT) a stub answers the installer's version
+      #    check and is removed after. Its entry in the installer's Why3 config
+      #    stays, inert without a binary, as CVC4's does on aarch64.
       PROVERS="alt-ergo 2.6.4|z3 5.3.2|cvc4 1.8|cvc5 1.4.1"
+      DROP="colibri2"
       if [ "$ARCH" = aarch64 ]; then
           opam switch create alt-ergo ocaml-base-compiler.4.14.2 --no-switch
           opam install --switch=alt-ergo alt-ergo.2.6.4
-          (cd "$R/src/creusot" && PATH="$OPAMROOT/alt-ergo/bin:$PATH" ./INSTALL --external alt-ergo)
-          python3 - "$CREUSOT_DATA_HOME/why3find.json" <<'PY'
-      import json, sys
-      f = sys.argv[1]; c = json.load(open(f))
-      c["provers"] = [p for p in c["provers"] if p != "cvc4"]
-      c["profile"] = [p for p in c.get("profile", []) if not p["prover"].startswith("cvc4")]
-      json.dump(c, open(f, "w"), indent=2)
-      PY
+          mkdir -p /tmp/colibri2-stub
+          printf '#!/bin/sh\necho 0.7.1\n' > /tmp/colibri2-stub/colibri2
+          chmod +x /tmp/colibri2-stub/colibri2
+          (cd "$R/src/creusot" && PATH="$OPAMROOT/alt-ergo/bin:/tmp/colibri2-stub:$PATH" \
+              ./INSTALL --external alt-ergo --external colibri2)
+          rm -rf /tmp/colibri2-stub
           PROVERS="alt-ergo 2.6.4|z3 5.3.2|cvc5 1.4.1"
+          DROP="colibri2 cvc4"
       else
           (cd "$R/src/creusot" && ./INSTALL)
       fi
+      rm -f "$CREUSOT_DATA_HOME/bin/colibri2"
+      python3 - "$CREUSOT_DATA_HOME/why3find.json" $DROP <<'PY'
+      import json, sys
+      f, drop = sys.argv[1], sys.argv[2:]
+      c = json.load(open(f))
+      c["provers"] = [p for p in c["provers"] if p not in drop]
+      c["profile"] = [p for p in c.get("profile", []) if p["prover"].rstrip("@") not in drop]
+      json.dump(c, open(f, "w"), indent=2)
+      PY
+      for prover in $DROP; do
+          ! grep -q "\"$prover" "$CREUSOT_DATA_HOME/why3find.json" || { echo "$prover left in why3find.json"; exit 1; }
+          [ ! -e "$CREUSOT_DATA_HOME/bin/$prover" ] && [ ! -L "$CREUSOT_DATA_HOME/bin/$prover" ] \
+              || { echo "$prover left in $CREUSOT_DATA_HOME/bin"; exit 1; }
+      done
 
       # 5. cargo-creusot out of $CARGO_HOME/bin (which becomes the seed).
       mv "$CARGO_HOME/bin/cargo-creusot" "$R/bin/"
@@ -115,16 +178,24 @@ parts:
       # 6. Checks.
       v=$(cargo creusot version 2>&1)
       echo "$v" | head -8
-      head -1 <<<"$v" | grep -qx "cargo-creusot 0.15.0-dev"
-      IFS='|' read -ra want <<<"version 1.8.2|why3find v1.3.0|$PROVERS"
+      [ "$(head -1 <<<"$v")" = "cargo-creusot 0.17.0-dev" ]
+      WHY3_VERSION=1.8.2
+      WHY3FIND_VERSION=1.3.0
+      IFS='|' read -ra want <<<"version $WHY3_VERSION|why3find v$WHY3FIND_VERSION|$PROVERS"
       for t in "${want[@]}"; do
           grep -qF -- "$t" <<<"$v" || { echo "cargo creusot version: no '$t'"; exit 1; }
       done
       echo "$PROVERS" > "$R/share/provers"   # what check-health expects
-      smoke() {   # a fresh project in a fresh directory; prints its path
-          local d; d=$(mktemp -d)
-          (cd "$d" && cargo creusot new smoke >/dev/null)
-          echo "$d/smoke"
+      smoke() {   # smoke <fresh dir>: a new project in it
+          (cd "$1" && cargo creusot new smoke >/dev/null)
+      }
+      rm_tmp() {  # rm_tmp <dir>...: remove each, only a directory /tmp/<name>
+          local d
+          for d in "$@"; do
+              case "$d" in /tmp/?*) ;; *) echo "refusing to remove '$d'"; exit 1 ;; esac
+              case "$d" in */..|*/../*|*/.|*/./*) echo "refusing to remove '$d'"; exit 1 ;; esac
+              rm -rf -- "$d"
+          done
       }
       proves() {  # cargo creusot in $1 proves add_one
           local out
@@ -132,16 +203,122 @@ parts:
           echo "$out" | tail -2
           grep -q "^Proved .*add_one" <<<"$out"
       }
-      p=$(smoke)
-      proves "$p"
+      SMOKE1=$(mktemp -d /tmp/smoke1.XXXXXX)
+      smoke "$SMOKE1"
+      proves "$SMOKE1/smoke"
+
+      # 6b. The proofs of patch 0015's creusot-std module (awp's own lemmas,
+      #     unlike upstream's, which upstream's CI proves) replay with the
+      #     provers this architecture ships: upstream's why3 harness in replay
+      #     mode, from a fresh cache. On a failure it runs once more (more time
+      #     proves no false goal; it absorbs a slow runner); a second failure
+      #     fails the build. Then the harness's leftovers go, and the tree must
+      #     be as step 1b left it.
+      replay() {
+          (cd "$R/src/creusot" && rm -rf tests/.why3find && cargo test --test why3 -- str_iter) \
+              > "/tmp/p15-replay-$1.log" 2>&1
+      }
+      if replay 1; then P15_REPLAY="passed (attempt 1)"
+      elif replay 2; then P15_REPLAY="passed (attempt 2)"
+      else
+          tail -30 /tmp/p15-replay-1.log; tail -30 /tmp/p15-replay-2.log
+          echo "patch 0015's proofs do not replay"; exit 1
+      fi
+      tail -3 /tmp/p15-replay-*.log
+      # The whole replay log (both attempts when there were two) ships with
+      # the build's record, next to build-info.txt.
+      mkdir -p "$R/share/build"
+      cp /tmp/p15-replay-*.log "$R/share/build/"
+      rm -rf "$R/src/creusot/tests/examples" "$R/src/creusot/tests/why3find.json" \
+             "$R/src/creusot/tests/.why3find" "$R/src/creusot/target"
+      git -C "$R/src/creusot" status --porcelain | cmp -s - /tmp/tree-after-patches.txt \
+          || { echo "the replay left files in the tree:"; git -C "$R/src/creusot" status --porcelain \
+               | diff /tmp/tree-after-patches.txt - | head -20; exit 1; }
+
+      # 6c. The stamp: what this SDK is, reproducibly (versions and digests,
+      #     no date or build path). bin/creusot-identity.sh of a project
+      #     compares it with the project's creusot-patches/.
+      # The Coma prelude Creusot's installer generated and installed (a Why3
+      # library outside creusot-std): its files, by their sha256.
+      PRELUDE="$CREUSOT_DATA_HOME/share/why3find/packages/creusot/creusot"
+      [ -n "$(find "$PRELUDE" -maxdepth 1 -type f -name '*.coma' 2>/dev/null)" ] \
+          || { echo "no Coma prelude in $PRELUDE"; exit 1; }
+      PRELUDE_DIGEST=$(cd "$PRELUDE" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
+      n=$(find "$V/creusot-patches" -maxdepth 1 -name '0*.patch' | wc -l)
+      [ "$CRAFT_PROJECT_VERSION" = "0.17.0-d58c6ef13-awp.$n" ] \
+          || { echo "version $CRAFT_PROJECT_VERSION does not name the $n carried files"; exit 1; }
+      PATCH_DIGEST=$(cd "$V/creusot-patches" && LC_ALL=C sha256sum apply.sh 0*.patch | sha256sum | cut -d' ' -f1)
+      {
+          echo "arch $ARCH"
+          echo "creusot ${COMMIT:0:9}+awp.$n"
+          (cd "$V/creusot-patches" && for f in 0*.patch; do echo "creusot-patch $f $(sha256sum "$f" | cut -d' ' -f1)"; done)
+          echo "creusot-patches-digest $PATCH_DIGEST"
+          echo "rust $NIGHTLY rustup $RUSTUP_VERSION"
+          echo "provers $(cat "$R/share/provers")"
+          echo "creusot-std $STD_DIGEST"
+          echo "why3 $WHY3_VERSION"
+          echo "why3find $WHY3FIND_VERSION"
+          echo "coma-prelude $PRELUDE_DIGEST"
+          echo "creusot-std-trusted $(sha256sum "$R/share/creusot-std-trusted.tsv" | cut -d' ' -f1)"
+      } > /tmp/stamp
+      { cat /tmp/stamp; echo "stamp $(sha256sum /tmp/stamp | cut -d' ' -f1)"; } > "$R/share/awp-creusot.stamp"
+      cat "$R/share/awp-creusot.stamp"
+
+      # 6d. The licences of the provers this part installs: Z3's and CVC5's
+      #     from their release archives (the ones the installer downloads, the
+      #     same sha256), CVC4's (a bare binary) from its source tag; a check
+      #     that each shipped prover has one.
+      case "$ARCH" in
+          x86_64) Z3_ZIP=z3-5.3.2-x64-glibc-2.39
+                  Z3_SHA256=26d463cddad3901cbf86e3868c784914539f4e3f9b4de1a0b8dc2969806d60e2
+                  CVC5_ZIP=cvc5-Linux-x86_64-static-gpl
+                  CVC5_SHA256=d0b54324ec2129697975da8753767fd255309947b87832917d32a78da7d16666 ;;
+          aarch64) Z3_ZIP=z3-5.3.2-arm64-glibc-2.38
+                   Z3_SHA256=30b6a718a6cfe1b2db056038cc32eda5410f6d02e5937622b5238645347f59d5
+                   CVC5_ZIP=cvc5-Linux-arm64-static-gpl
+                   CVC5_SHA256=e6cac10f5b80177b21ef56660ea580120fb8b614ceacc8ba8907c0fcfd9a1e7c ;;
+      esac
+      # These sha256 are the ones Creusot's installer pins at this commit
+      # (creusot-setup/src/tools_versions_urls.rs), checked here; and each
+      # archive's binary must be the one the installer put in data/bin.
+      for h in "$Z3_SHA256" "$CVC5_SHA256"; do
+          grep -qF "sha256: \"$h\"" "$R/src/creusot/creusot-setup/src/tools_versions_urls.rs" \
+              || { echo "$h is not a digest Creusot's installer pins"; exit 1; }
+      done
+      curl -fsSL -o /tmp/z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-5.3.2/$Z3_ZIP.zip"
+      echo "$Z3_SHA256  /tmp/z3.zip" | sha256sum -c -
+      curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.1/$CVC5_ZIP.zip"
+      echo "$CVC5_SHA256  /tmp/cvc5.zip" | sha256sum -c -
+      mkdir -p "$R/share/licenses/z3" "$R/share/licenses/cvc5" /tmp/lic
+      unzip -q -o /tmp/z3.zip "$Z3_ZIP/LICENSE.txt" "$Z3_ZIP/bin/z3" -d /tmp/lic
+      unzip -q -o /tmp/cvc5.zip "$CVC5_ZIP/COPYING" "$CVC5_ZIP/licenses/*" "$CVC5_ZIP/bin/cvc5" -d /tmp/lic
+      cmp "/tmp/lic/$Z3_ZIP/bin/z3" "$(readlink -f "$CREUSOT_DATA_HOME/bin/z3")" \
+          || { echo "the Z3 archive's binary is not the installed z3"; exit 1; }
+      cmp "/tmp/lic/$CVC5_ZIP/bin/cvc5" "$(readlink -f "$CREUSOT_DATA_HOME/bin/cvc5")" \
+          || { echo "the CVC5 archive's binary is not the installed cvc5"; exit 1; }
+      cp "/tmp/lic/$Z3_ZIP/LICENSE.txt" "$R/share/licenses/z3/"
+      cp "/tmp/lic/$CVC5_ZIP/COPYING" "$R/share/licenses/cvc5/"
+      cp -R "/tmp/lic/$CVC5_ZIP/licenses" "$R/share/licenses/cvc5/"
+      rm -rf /tmp/z3.zip /tmp/cvc5.zip /tmp/lic
+      if [ "$ARCH" = x86_64 ]; then
+          mkdir -p "$R/share/licenses/cvc4"
+          cp "$V/licenses/cvc4/COPYING" "$V/licenses/cvc4/NOTICE.md" "$R/share/licenses/cvc4/"
+      fi
+      for prover in $(tr '|' '\n' < "$R/share/provers" | cut -d' ' -f1); do
+          [ "$prover" = alt-ergo ] && continue   # files/share/licenses/alt-ergo/ (the config part)
+          [ -n "$(find "$R/share/licenses/$prover" -type f -size +0 2>/dev/null)" ] \
+              || { echo "no licence file for $prover"; exit 1; }
+      done
+
       {
           echo "creusot $CRAFT_PROJECT_VERSION, built $(date -u +%FT%TZ) on $(. /etc/os-release && echo "$VERSION_ID")"
-          echo "creusot $COMMIT, rustup $RUSTUP_VERSION"
+          echo "creusot $COMMIT with awp's patches (digest $PATCH_DIGEST), rustup $RUSTUP_VERSION"
+          echo "patch 0015's proofs: $P15_REPLAY"
           echo "$v" | head -8
       } > "$INFO"
 
       # 7. Prune; then try the nightly without rustc-dev and llvm-tools, in a
-      #    fresh project (a rerun in $p would reuse its cache and prove
+      #    fresh project (a rerun in $SMOKE1 would reuse its cache and prove
       #    whatever the toolchain).
       rm -rf "$R/src/creusot/.git" "$R/src/creusot/target"
       opam clean --download-cache --logs || true
@@ -152,27 +329,33 @@ parts:
              "$CREUSOT_DATA_HOME/_opam/.opam-switch/build" \
              "$CREUSOT_DATA_HOME/_opam/doc" "$CREUSOT_DATA_HOME/_opam/man"
       rustup component remove --toolchain "$NIGHTLY" rustc-dev llvm-tools
-      p2=$(smoke)
-      if proves "$p2" && (cd "$p2" && cargo test -q); then
+      SMOKE2=$(mktemp -d /tmp/smoke2.XXXXXX)
+      smoke "$SMOKE2"
+      if proves "$SMOKE2/smoke" && (cd "$SMOKE2/smoke" && cargo test -q); then
           echo "nightly: shipped without rustc-dev and llvm-tools" >> "$INFO"
       else
           echo "nightly: rustc-dev and llvm-tools needed at run time; kept" >> "$INFO"
           rustup component add --toolchain "$NIGHTLY" rustc-dev llvm-tools
       fi
-      rm -rf "$RUSTUP_HOME/downloads" "$RUSTUP_HOME/tmp" "$(dirname "$p")" "$(dirname "$p2")"
+      rm -rf "$RUSTUP_HOME/downloads" "$RUSTUP_HOME/tmp"
+      rm_tmp "$SMOKE1" "$SMOKE2"
 
       # 8. Seeds. The registry seed in a fresh CARGO_HOME holding only the
       #    creusot-std patch, so it has the smoke project's crates and not
       #    the ~200 of Creusot's own build; its Cargo.lock ships with it.
       S="$R/seed/cargo"
       mkdir -p "$S"
-      cp "$CARGO_HOME/config.toml" "$S/config.toml"
-      d=$(mktemp -d)
-      (cd "$d" && CARGO_HOME="$S" cargo creusot new smoke >/dev/null \
+      # At this pin nothing writes $CARGO_HOME/config.toml (cargo creusot
+      # config is gone): the build writes the fixed content itself.
+      printf '[patch.crates-io]\ncreusot-std = { path = "/opt/creusot/src/creusot/creusot-std" }\n' > "$S/config.toml"
+      echo "$CARGO_CONFIG_SHA256  $S/config.toml" | sha256sum -c -
+      SEEDTMP=$(mktemp -d /tmp/seed.XXXXXX)
+      (cd "$SEEDTMP" && CARGO_HOME="$S" cargo creusot new smoke >/dev/null \
           && cd smoke && CARGO_HOME="$S" cargo generate-lockfile -q \
           && CARGO_HOME="$S" cargo fetch -q)
-      cp "$d/smoke/Cargo.lock" "$R/share/smoke/Cargo.lock"
-      rm -rf "$d" "$S/config.toml" "$S/registry/src"
+      cp "$SEEDTMP/smoke/Cargo.lock" "$R/share/smoke/Cargo.lock"
+      rm_tmp "$SEEDTMP"
+      rm -rf "$S/config.toml" "$S/registry/src"
       # The rustup seed: the proxies and the toolchain.
       mv "$CARGO_HOME/bin" "$S/bin"
       mv "$RUSTUP_HOME" "$R/seed/rustup"

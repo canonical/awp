@@ -315,6 +315,35 @@ disjoint base, committed only on PASS/CARVE-OUT, with provenance):
 `20260616-1547-handle-reference.md`. Each file states: the trigger (file/`gap-N`), the
 observed behaviour, the desired behaviour, and a minimal example.
 
+### Propose Creusot patches: in `creusot-patches.proposed/`, never in `creusot-patches/`
+
+`creusot-patches/` (repo root) holds the patches awp carries to Creusot, the set the `creusot` SDK
+is built from: each file is named, with its sha256, in the SDK's stamp
+(`/opt/creusot/share/awp-creusot.stamp`). It is an input of the gates, so **the campaign never
+writes in it**: no new `.patch`, no `apply.sh` edit, no README edit, no deletion. (A supervisor
+may make it read-only; a write there then fails with `Operation not permitted`, by design.)
+
+A new or changed patch goes to `creusot-patches.proposed/` (repo root, beside it; create it, commit
+it), laid out as `creusot-patches/` is:
+
+- a README: the pinned Creusot commit, one row per patch with what it does, what it assumes
+  (every trusted item it adds, with its platform scope) and its upstream status;
+- numbered `.patch` files (`git diff` against the pinned commit), numbered after the last patch of
+  `creusot-patches/`, each with a positive test and a test that must fail;
+- a change to an existing patch, or to `apply.sh`, as a full replacement file at the same relative
+  path (`creusot-patches.proposed/0007-….patch`), never a patch of a patch;
+- each paired with a report under `bugs-to-report/` (§7).
+
+**A proposed patch carries no verdict.** It runs in no Creusot the campaign's gates use: the
+installed SDK was built from `creusot-patches/`. Any trial of it is a separate Creusot build of the
+campaign's own, out of place, and no proof, `PROVEN` row or gate may rest on it.
+
+**Promotion is a person's act.** A person (never the campaign) reviews a proposed patch, moves it
+into awp's `templates/rust/tools/creusot-patches/` with its README row, deletes it from
+`creusot-patches.proposed/`, and a new `creusot` SDK is built from the new set and installed.
+Until then the project's `creusot-patches/` and the installed stamp differ, and the patch set the
+stamp names stays the one every verdict rests on.
+
 ## 8. Done criteria
 
 Crate-level: every in-scope file base-DONE in leaf-first order; cross-unit
