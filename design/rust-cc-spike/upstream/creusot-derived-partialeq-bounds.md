@@ -21,7 +21,8 @@ Derived equality on generic types becomes supported when the type's `DeepModel` 
 crate; a generic type deriving `PartialOrd` or `Ord` is still refused with E0277, as today.
 
 
-For a local impl of `PartialEq` carrying `#[automatically_derived]`, and its methods, Creusot's
+For a local impl of `PartialEq` carrying `#[automatically_derived]` (matched by its diagnostic name;
+awp's patch also tests `lang_items().eq_trait()`, which is `Eq`'s and inert here, to be dropped), and its methods, Creusot's
 environment (not rustc's `param_env`) gains `P: DeepModel` for each type parameter `P`, the
 predicates of `PartialEq`'s specification at `Self = Rhs = P`, the bound Creusot's own derive
 macro writes; the refinement of the inherited contract is normalised in that environment

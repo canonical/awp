@@ -2619,8 +2619,17 @@ identity.
   2027-01-02, `d17b403ea7e4…` before). **Derived equality only** (the
   person's decision of 2027-01-02, "Narrow P1 to PartialEq";
   `creusot-sdk-plan-answers.md`, bench repo): the trait is matched by its
-  diagnostic item `PartialEq` and by the `eq` lang item as before (on
-  `nightly-2026-12-06` `PartialEq` is no longer `lang_items().eq_trait()`).
+  diagnostic item `PartialEq`, and by `lang_items().eq_trait()` as before
+  (on `nightly-2026-12-06` `PartialEq` is no longer that lang item). **That
+  second disjunct names `Eq`, not `PartialEq`** (the `eq` lang item is
+  `Eq`'s; *creusot-p1-narrowed-review-1.md* m1): it is **inert at the pin**,
+  since no item of `Eq` has a `creusot-std` specification that asks a bound
+  (the generic `Ord` crate's first error is at `PartialOrd`, not at `Eq`,
+  job 100; the generic `#[derive(PartialEq, Eq)]` crate translates, job
+  101), so P1 adds nothing to a derived `Eq`. **The bump reading re-checks
+  it**, and the disjunct is dropped at P1's next change (no new file now);
+  the patch's comment calling it `PartialEq`'s lang item is wrong in the
+  same way.
   **Derived equality on generic types is supported when its model is
   written in the crate** (the fixture's `cfg(creusot)` spec-module layout
   is still open, below); **a generic type deriving `PartialOrd` or `Ord`

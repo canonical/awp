@@ -1454,7 +1454,9 @@ evidence (`checks/cc-derive-1-ord.rs`); ordering may join later with its own fix
 **The patch:** `0001-derived-comparison-bounds.patch`, sha256
 **`2c993e7822f2771f9139c5a1a71e7175eaed1e16967dfd6ff637d8744f21f6bc`** (was `d17b403ea7e4…`);
 2 files, +71 −2. Against `d17b403ea7e4…`: the trait test matches `PartialEq` only, by its diagnostic
-name or the `eq` lang item (`PartialOrd`, `Ord` and the `partial_ord` lang item dropped), the doc
+name or `lang_items().eq_trait()` (`PartialOrd`, `Ord` and the `partial_ord` lang item dropped; that
+second disjunct is `Eq`'s lang item, not `PartialEq`'s, and inert at the pin: *rust-cc.md* §5.5, the
+review's m1; it is dropped at P1's next change), the doc
 comment says so, and a preamble before the first `diff --git` (which `git apply` ignores) states the
 scope and the reason. Everything else is byte-equal; `traits.rs`'s hunk is unchanged. The nine files
 apply in name order with it, and so does the eleven-file series of patch P16's jobs (P8 included).
@@ -1483,6 +1485,22 @@ E0277 `T: DeepModel` and no ICE**, each at its `PartialOrd` derive (`:10:21`, `:
 pin refuses each at `PartialEq` (`:10:10`, `:8:10`); the bare pin also refuses case (1)'s two crates
 (E0277): P1 is what lets them translate. s7-p4 (clamp, caller, nomodel) and m5's `caller-model` as
 before.
+
+**The step 3a review** (`creusot-p1-narrowed-review-1.md`, bench repo): **PASS**, four minors, answered:
+- **m1:** the file's second disjunct, `lang_items().eq_trait()`, is **`Eq`'s** lang item, not
+  `PartialEq`'s (the patch's comment says otherwise). Inert at the pin: no item of `Eq` has a
+  specification asking a bound (job 100's `Ord` crate errs first at `PartialOrd`; job 101's
+  `#[derive(PartialEq, Eq)]` crate translates). Recorded in `rust-cc.md` §5.5; the bump reading
+  re-checks it; dropped at P1's next change (no new file now).
+- **m2:** `s1-run3.sh`'s `patch-set:` line now comes from `applied.txt` when the job names it
+  (`SDK9_APPLIED`); jobs 99 and 100's S1 run (3) summaries name the folder's content then
+  (`0001=d17b403ea7e4`, `0008`, `0016`, `0015=dc2ac4ab4790`): read them against `applied.txt`.
+- **m3:** B2 had no asserted line (the loop read goal names from `d1.log`, which names failing goals
+  only). `cc-derive-1.sh` now asserts `vc_eq_Q_T` in `d1-wrong`'s failures: `B2-wrong-model-fails-vc_eq_Q_T
+  as-expected`, both sets (job 101).
+- **m4:** `checks/cc-derive-1-eq.rs`, a generic `#[derive(PartialEq, Eq)]` type: translates with
+  exactly `vc_f_true` failing, as case (1); the bare pin refuses it at `PartialEq` (E0277, `:8:10`);
+  both sets (job 101, `sdk9-i.sh`, `job101-sdk9-i/`, on job 100's install).
 
 ## Next
 

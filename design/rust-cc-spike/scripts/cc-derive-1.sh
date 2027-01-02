@@ -84,6 +84,16 @@ for v0 in d1 d1-wrong; do
   crate $v0-pin "$src"; run $v0-pin --creusot-rustc "$WT/target/release/creusot-rustc"
   grep -q "^$v0-pin rc=[1-9][0-9]* ice=no" "$S" && grep -q 'T: creusot_std::model::DeepModel` is not satisfied' "$L/$v0-pin.log" && ok "$v0-pin-E0277" || bad "$v0-pin-E0277" "$(grep "^$v0-pin rc=" "$S")"
 done
+# B2, asserted directly (creusot-p1-narrowed-review-1.md m3: the loop above reads goal names from
+# d1.log, which names failing goals only, so it never ran)
+translated d1-wrong && echo " $FW " | grep -q ' vc_eq_Q_T ' && ok B2-wrong-model-fails-vc_eq_Q_T || bad B2-wrong-model-fails-vc_eq_Q_T "$(grep '^d1-wrong rc=' "$S") failed=[$FW]"
+# m4: a generic #[derive(PartialEq, Eq)] type: translates, the same goals as d1; the pin refuses it at PartialEq
+crate eq "$HERE/checks/cc-derive-1-eq.rs"; run eq
+crate eq-pin "$HERE/checks/cc-derive-1-eq.rs"; run eq-pin --creusot-rustc "$WT/target/release/creusot-rustc"
+FE=$(g eq); echo "eq failed=[$FE] $(grep '^eq rc=' "$S")" >> "$S"
+translated eq && [ "$FE" = "vc_f_true" ] && ! grep -q 'internal compiler error' "$L/eq.log" && ok eq-derive-translates-as-d1 || bad eq-derive-translates-as-d1 "$(grep '^eq rc=' "$S") failed=[$FE]"
+echo "eq-pin first-error: $(grep -a -m1 -A1 '^error' "$L/eq-pin.log" | tr -s ' \n' ' ' | cut -c1-200)" >> "$S"
+grep -q '^eq-pin rc=[1-9][0-9]* ice=no' "$S" && grep -q 'DeepModel` is not satisfied' "$L/eq-pin.log" && ok eq-pin-E0277 || bad eq-pin-E0277 "$(grep '^eq-pin rc=' "$S")"
 # m5
 crate caller-model "$HERE/checks/s7-p4-caller-model.rs"; run caller-model
 [ "$(g caller-model)" = "vc_f_false vc_f_model_neg vc_f_true" ] && ok caller-model || bad caller-model "failed=[$(g caller-model)]"

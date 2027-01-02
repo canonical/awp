@@ -53,7 +53,13 @@ mkdir -p "$OUT/$RD"
 . "$HOME/.cargo/env"
 export RUST_BACKTRACE=1
 : > "$OUT/$RD/summary.txt"; : > "$OUT/$RD/e9.txt"
-echo "patch-set: $(cd "$HERE/patches" && for p in 0*.patch; do printf '%s=%s ' "${p%%-*}" "$(sha256sum "$p" | cut -c1-12)"; done)" >> "$OUT/$RD/summary.txt"
+# the patch set APPLIED when the caller names it (the sdk9 jobs' applied.txt, creusot-p1-narrowed-review-1.md m2),
+# else the folder's content as before
+if [ -n "${SDK9_APPLIED:-}" ] && [ -f "$SDK9_APPLIED" ]; then
+  echo "patch-set: $(sed -n 's/^applied \([0-9]*\)-[^ ]* sha256=\(.\{12\}\).*/\1=\2/p' "$SDK9_APPLIED" | tr '\n' ' ')" >> "$OUT/$RD/summary.txt"
+else
+  echo "patch-set: $(cd "$HERE/patches" && for p in 0*.patch; do printf '%s=%s ' "${p%%-*}" "$(sha256sum "$p" | cut -c1-12)"; done)" >> "$OUT/$RD/summary.txt"
+fi
 echo "e1-lists: $(for l in $LISTS; do printf '%s ' "$(basename "$l")"; done)" >> "$OUT/$RD/summary.txt"; : > "$OUT/$RD/specs.txt"; : > "$OUT/$RD/refusals.txt"
 ERASE=$WORK/rust-erase/target/release/awp-rust-erase
 [ -x "$ERASE" ] || { echo "run s1c.sh first (it builds awp-rust-erase)" >> "$OUT/$RD/summary.txt"; exit 1; }
