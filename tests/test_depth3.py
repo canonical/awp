@@ -1377,6 +1377,65 @@ class TestCorpusReview163(CorpusBase):
                 self.assertEqual(self.M["leaks"](diff, pats), "shape")
         self.assertIsNone(self.M["leaks"]("a profile may change its hat", pats))
 
+    ANGLES = ("When the count is < 16 the module calls aa_change_hat with the token, and a count > 64 is "
+              "refused by the policy.",
+              "Usage: tool <aa_profile> [options]",
+              "The hook (see <https://x.org/doc/aa_change_hat>) must check the token.",
+              "A list<aa_profile> is kept per task and must never be empty.")
+    MORE = ("aa_change\u034f_hat", "aa_change\ufe0f_hat", "aa_change\u180b_hat", "aa_change\u3164_hat",
+            "aa_change\u2800_hat", "see _kmalloc_(9)", "see __kmalloc__(9)", "in C:\\dir\\aa_profile here", "roff \\fBaa_profile\\fR and \\f(CWaa_change_hat\\fP",
+            "[the hat](https://x.org/aa_change_hat) says", "a page aa%5Fchange%5Fhat.html")
+
+    def test_names_between_angles_and_more(self):
+        pats = self.M["name_patterns"](self.NAMES3)
+        for para in self.ANGLES + self.MORE:
+            with self.subTest(para=para):
+                self.assertIsNotNone(self.M["leaks"](para, pats))
+        for title in ("<aa_change_hat>", "Manual: a < b, aa_change_hat, c > d"):
+            with self.subTest(title=title):
+                self.assertTrue(self.M["name_in"](title, pats))
+        # Through the HTML extractor: the entities decoded, the names between < and >.
+        page = ("<!doctype html><html><body><p>When the count is &lt; 16 the module calls <code>aa_change_hat</code>"
+                " with the token, and a count &gt; 64 is refused.</p><pre>tool &lt;aa_profile&gt; [options]</pre>"
+                "</body></html>")
+        text = self.M["normal_form"](self.M["extract"](page.encode(), "html")[0])
+        staged, red, _ = self.M["filter_text"](text, pats)
+        self.assertGreater(red, 0)
+        self.assertFalse(self.M["name_in"](staged, pats))
+
+    def test_the_macro_underscore(self):
+        """A name of underscores alone (the macro `_`) is matched only as a
+        call: Markdown's emphasis is not a name."""
+        pats = self.M["name_patterns"](["_", "aa_profile"])
+        self.assertIsNone(self.M["leaks"]("Every rule _must_ be read as _emphasis_ here.", pats))
+        self.assertEqual(self.M["leaks"]("It prints _(\"text\") to the log.", pats), "call")
+
+    def test_locator_path_and_query(self):
+        lw = self.M["locator_words"]
+        pats = self.M["name_patterns"](self.NAMES3)
+        for loc in ("archive:20260101000000:https://x.org/man/aa_change_hat/index.html",
+                    "archive:20260101000000:https://x.org/doc?fn=aa_change_hat&v=2",
+                    "archive:20260101000000:https://x.org/aa%5Fchange%5Fhat.html",
+                    "git:https://gitlab.com/g/p.wiki.git@" + "a" * 40 + ":dir/aa_profile/x.md"):
+            with self.subTest(loc=loc):
+                self.assertTrue(self.M["name_in"](lw(loc), pats))
+        self.assertFalse(self.M["name_in"](lw("archive:20260101000000:https://x.org/docs/policy.html"), pats))
+
+    def test_angles_through_cs3(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        f = d / f"p-intent/corpus/{row['id']}.staged.txt"
+        clean = f.read_text()
+        for para in self.ANGLES:
+            with self.subTest(para=para):
+                f.write_text(clean + "\n" + para + "\n")
+                text = (d / "p-intent/CORPUS.tsv").read_text()
+                cur = next(r["staged-sha256"] for r in self.corpus(d) if r["id"] == row["id"])
+                (d / "p-intent/CORPUS.tsv").write_text(text.replace(cur, hashlib.sha256(f.read_bytes()).hexdigest()))
+                self.assertIn(f"FAIL C-S3 {row['id']}: name in staged text", self.lint(d).stdout)
+
     def test_spellings_through_cs3(self):
         d = self.project()
         self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
