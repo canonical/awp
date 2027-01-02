@@ -143,12 +143,24 @@ class Recipe(unittest.TestCase):
                   'echo "creusot ${COMMIT:0:9}+awp.$n"',
                   "LC_ALL=C sha256sum apply.sh 0*.patch | sha256sum",
                   'rm -f "$CREUSOT_DATA_HOME/bin/colibri2"',
-                  "--external colibri2"):
+                  "--external colibri2",
+                  'echo "why3 $WHY3_VERSION"', 'echo "why3find $WHY3FIND_VERSION"',
+                  'echo "coma-prelude $PRELUDE_DIGEST"',
+                  'cp /tmp/p15-replay-*.log "$R/share/build/"',
+                  'rm_tmp "$SMOKE1" "$SMOKE2"',
+                  "creusot-setup/src/tools_versions_urls.rs",
+                  'cmp "/tmp/lic/$Z3_ZIP/bin/z3"', 'cmp "/tmp/lic/$CVC5_ZIP/bin/cvc5"'):
             with self.subTest(step=s):
                 self.assertIn(s, build)
         self.assertLess(build.index("apply.sh"), build.index("./INSTALL"))
         self.assertLess(build.index("cargo test --test why3"), build.index('"$R/share/awp-creusot.stamp"'))
         self.assertLess(build.index('"$R/share/awp-creusot.stamp"'), build.index('rm -rf "$R/src/creusot/.git"'))
+        # A temporary directory is removed only through rm_tmp's guard, never from a computed dirname.
+        for line in build.splitlines():
+            if "rm -rf" in line and line.strip() != 'rm -rf -- "$d"':   # rm_tmp's own, after its guard
+                with self.subTest(line=line.strip()):
+                    self.assertNotIn("$(", line)
+                    self.assertNotRegex(line, r'"\$(p|p2|d|SMOKE1|SMOKE2|SEEDTMP)"')
 
     def test_one_cargo_config(self):
         """The fixed cargo config: the bytes setup-project writes are the ones whose sha256 the build, the
@@ -169,12 +181,14 @@ class Recipe(unittest.TestCase):
         rows = [l.split("\t") for l in (SDK / "creusot-std-trusted.tsv").read_text().splitlines()
                 if l and not l.startswith("#")]
         self.assertGreater(len(rows), 1000)
-        kinds = {"trusted", "opaque", "law", "builtin", "intrinsic", "trivial-if-param", "extern-spec", "comment"}
+        kinds = {"trusted", "opaque", "law", "law+opaque", "builtin", "intrinsic", "trivial-if-param", "extern-spec", "comment"}
         for r in rows:
             self.assertEqual(len(r), 5, r)
             self.assertIn(r[3], kinds, r)
             self.assertTrue(r[1].isdigit(), r)
             self.assertEqual(r[4], "read" if r[0] in ("std/ffi.rs", "std/str_iter.rs") else "rule", r)
+            if "law" in r[2] and "opaque" in r[2] and not r[2].lstrip().startswith("//"):
+                self.assertEqual(r[3], "law+opaque", r)
         self.assertTrue(any(r[0] == "std/ffi.rs" for r in rows))
         self.assertTrue(any(r[0] == "std/str_iter.rs" for r in rows))
         self.assertEqual(rows, sorted(rows, key=lambda r: (r[0], int(r[1]))))
@@ -220,3 +234,18 @@ class Cases(unittest.TestCase):
         for p in patch_files():
             with self.subTest(patch=p.name):
                 self.assertRegex(readme, rf"\n\| {p.name[:4]} \(")
+
+
+class UiCheck(unittest.TestCase):
+    def test_the_expected_differences(self):
+        """ui-check.sh compares each expected test's failure block and the suite's test count: the
+        blocks of ui-expected.diff are exactly the tests of ui-expected.txt, in the suite's order."""
+        names = [l.split("\t")[0] for l in (SDK / "tests/ui-expected.txt").read_text().splitlines()
+                 if l and not l.startswith("#")]
+        diff = (SDK / "tests/ui-expected.diff").read_text()
+        heads = [l[:-len(": failure")] for l in diff.splitlines() if l.endswith(".rs: failure")]
+        self.assertEqual(heads, names)
+        script = (SDK / "ui-check.sh").read_text()
+        self.assertIn('cmp -s "$W/ui-failed.diff" "$HERE/tests/ui-expected.diff"', script)
+        self.assertIn('"$n failures out of $UI_TESTS tests"', script)
+        self.assertIn("UI_TESTS=561", script)

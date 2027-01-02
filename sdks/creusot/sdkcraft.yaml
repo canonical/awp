@@ -178,16 +178,24 @@ parts:
       # 6. Checks.
       v=$(cargo creusot version 2>&1)
       echo "$v" | head -8
-      head -1 <<<"$v" | grep -qx "cargo-creusot 0.17.0-dev"
-      IFS='|' read -ra want <<<"version 1.8.2|why3find v1.3.0|$PROVERS"
+      [ "$(head -1 <<<"$v")" = "cargo-creusot 0.17.0-dev" ]
+      WHY3_VERSION=1.8.2
+      WHY3FIND_VERSION=1.3.0
+      IFS='|' read -ra want <<<"version $WHY3_VERSION|why3find v$WHY3FIND_VERSION|$PROVERS"
       for t in "${want[@]}"; do
           grep -qF -- "$t" <<<"$v" || { echo "cargo creusot version: no '$t'"; exit 1; }
       done
       echo "$PROVERS" > "$R/share/provers"   # what check-health expects
-      smoke() {   # a fresh project in a fresh directory; prints its path
-          local d; d=$(mktemp -d)
-          (cd "$d" && cargo creusot new smoke >/dev/null)
-          echo "$d/smoke"
+      smoke() {   # smoke <fresh dir>: a new project in it
+          (cd "$1" && cargo creusot new smoke >/dev/null)
+      }
+      rm_tmp() {  # rm_tmp <dir>...: remove each, only a directory /tmp/<name>
+          local d
+          for d in "$@"; do
+              case "$d" in /tmp/?*) ;; *) echo "refusing to remove '$d'"; exit 1 ;; esac
+              case "$d" in */..|*/../*|*/.|*/./*) echo "refusing to remove '$d'"; exit 1 ;; esac
+              rm -rf -- "$d"
+          done
       }
       proves() {  # cargo creusot in $1 proves add_one
           local out
@@ -195,8 +203,9 @@ parts:
           echo "$out" | tail -2
           grep -q "^Proved .*add_one" <<<"$out"
       }
-      p=$(smoke)
-      proves "$p"
+      SMOKE1=$(mktemp -d /tmp/smoke1.XXXXXX)
+      smoke "$SMOKE1"
+      proves "$SMOKE1/smoke"
 
       # 6b. The proofs of patch 0015's creusot-std module (awp's own lemmas,
       #     unlike upstream's, which upstream's CI proves) replay with the
@@ -216,6 +225,10 @@ parts:
           echo "patch 0015's proofs do not replay"; exit 1
       fi
       tail -3 /tmp/p15-replay-*.log
+      # The whole replay log (both attempts when there were two) ships with
+      # the build's record, next to build-info.txt.
+      mkdir -p "$R/share/build"
+      cp /tmp/p15-replay-*.log "$R/share/build/"
       rm -rf "$R/src/creusot/tests/examples" "$R/src/creusot/tests/why3find.json" \
              "$R/src/creusot/tests/.why3find" "$R/src/creusot/target"
       git -C "$R/src/creusot" status --porcelain | cmp -s - /tmp/tree-after-patches.txt \
@@ -225,6 +238,12 @@ parts:
       # 6c. The stamp: what this SDK is, reproducibly (versions and digests,
       #     no date or build path). bin/creusot-identity.sh of a project
       #     compares it with the project's creusot-patches/.
+      # The Coma prelude Creusot's installer generated and installed (a Why3
+      # library outside creusot-std): its files, by their sha256.
+      PRELUDE="$CREUSOT_DATA_HOME/share/why3find/packages/creusot/creusot"
+      [ -n "$(find "$PRELUDE" -maxdepth 1 -type f -name '*.coma' 2>/dev/null)" ] \
+          || { echo "no Coma prelude in $PRELUDE"; exit 1; }
+      PRELUDE_DIGEST=$(cd "$PRELUDE" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
       n=$(find "$V/creusot-patches" -maxdepth 1 -name '0*.patch' | wc -l)
       [ "$CRAFT_PROJECT_VERSION" = "0.17.0-d58c6ef13-awp.$n" ] \
           || { echo "version $CRAFT_PROJECT_VERSION does not name the $n carried files"; exit 1; }
@@ -237,6 +256,9 @@ parts:
           echo "rust $NIGHTLY rustup $RUSTUP_VERSION"
           echo "provers $(cat "$R/share/provers")"
           echo "creusot-std $STD_DIGEST"
+          echo "why3 $WHY3_VERSION"
+          echo "why3find $WHY3FIND_VERSION"
+          echo "coma-prelude $PRELUDE_DIGEST"
           echo "creusot-std-trusted $(sha256sum "$R/share/creusot-std-trusted.tsv" | cut -d' ' -f1)"
       } > /tmp/stamp
       { cat /tmp/stamp; echo "stamp $(sha256sum /tmp/stamp | cut -d' ' -f1)"; } > "$R/share/awp-creusot.stamp"
@@ -256,16 +278,27 @@ parts:
                    CVC5_ZIP=cvc5-Linux-arm64-static-gpl
                    CVC5_SHA256=e6cac10f5b80177b21ef56660ea580120fb8b614ceacc8ba8907c0fcfd9a1e7c ;;
       esac
+      # These sha256 are the ones Creusot's installer pins at this commit
+      # (creusot-setup/src/tools_versions_urls.rs), checked here; and each
+      # archive's binary must be the one the installer put in data/bin.
+      for h in "$Z3_SHA256" "$CVC5_SHA256"; do
+          grep -qF "sha256: \"$h\"" "$R/src/creusot/creusot-setup/src/tools_versions_urls.rs" \
+              || { echo "$h is not a digest Creusot's installer pins"; exit 1; }
+      done
       curl -fsSL -o /tmp/z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-5.3.2/$Z3_ZIP.zip"
       echo "$Z3_SHA256  /tmp/z3.zip" | sha256sum -c -
       curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.1/$CVC5_ZIP.zip"
       echo "$CVC5_SHA256  /tmp/cvc5.zip" | sha256sum -c -
       mkdir -p "$R/share/licenses/z3" "$R/share/licenses/cvc5" /tmp/lic
-      unzip -q -o /tmp/z3.zip "$Z3_ZIP/LICENSE.txt" -d /tmp/lic
-      unzip -q -o /tmp/cvc5.zip "$CVC5_ZIP/COPYING" "$CVC5_ZIP/licenses/*" -d /tmp/lic
+      unzip -q -o /tmp/z3.zip "$Z3_ZIP/LICENSE.txt" "$Z3_ZIP/bin/z3" -d /tmp/lic
+      unzip -q -o /tmp/cvc5.zip "$CVC5_ZIP/COPYING" "$CVC5_ZIP/licenses/*" "$CVC5_ZIP/bin/cvc5" -d /tmp/lic
+      cmp "/tmp/lic/$Z3_ZIP/bin/z3" "$(readlink -f "$CREUSOT_DATA_HOME/bin/z3")" \
+          || { echo "the Z3 archive's binary is not the installed z3"; exit 1; }
+      cmp "/tmp/lic/$CVC5_ZIP/bin/cvc5" "$(readlink -f "$CREUSOT_DATA_HOME/bin/cvc5")" \
+          || { echo "the CVC5 archive's binary is not the installed cvc5"; exit 1; }
       cp "/tmp/lic/$Z3_ZIP/LICENSE.txt" "$R/share/licenses/z3/"
       cp "/tmp/lic/$CVC5_ZIP/COPYING" "$R/share/licenses/cvc5/"
-      cp -r "/tmp/lic/$CVC5_ZIP/licenses" "$R/share/licenses/cvc5/"
+      cp -R "/tmp/lic/$CVC5_ZIP/licenses" "$R/share/licenses/cvc5/"
       rm -rf /tmp/z3.zip /tmp/cvc5.zip /tmp/lic
       if [ "$ARCH" = x86_64 ]; then
           mkdir -p "$R/share/licenses/cvc4"
@@ -285,7 +318,7 @@ parts:
       } > "$INFO"
 
       # 7. Prune; then try the nightly without rustc-dev and llvm-tools, in a
-      #    fresh project (a rerun in $p would reuse its cache and prove
+      #    fresh project (a rerun in $SMOKE1 would reuse its cache and prove
       #    whatever the toolchain).
       rm -rf "$R/src/creusot/.git" "$R/src/creusot/target"
       opam clean --download-cache --logs || true
@@ -296,14 +329,16 @@ parts:
              "$CREUSOT_DATA_HOME/_opam/.opam-switch/build" \
              "$CREUSOT_DATA_HOME/_opam/doc" "$CREUSOT_DATA_HOME/_opam/man"
       rustup component remove --toolchain "$NIGHTLY" rustc-dev llvm-tools
-      p2=$(smoke)
-      if proves "$p2" && (cd "$p2" && cargo test -q); then
+      SMOKE2=$(mktemp -d /tmp/smoke2.XXXXXX)
+      smoke "$SMOKE2"
+      if proves "$SMOKE2/smoke" && (cd "$SMOKE2/smoke" && cargo test -q); then
           echo "nightly: shipped without rustc-dev and llvm-tools" >> "$INFO"
       else
           echo "nightly: rustc-dev and llvm-tools needed at run time; kept" >> "$INFO"
           rustup component add --toolchain "$NIGHTLY" rustc-dev llvm-tools
       fi
-      rm -rf "$RUSTUP_HOME/downloads" "$RUSTUP_HOME/tmp" "$(dirname "$p")" "$(dirname "$p2")"
+      rm -rf "$RUSTUP_HOME/downloads" "$RUSTUP_HOME/tmp"
+      rm_tmp "$SMOKE1" "$SMOKE2"
 
       # 8. Seeds. The registry seed in a fresh CARGO_HOME holding only the
       #    creusot-std patch, so it has the smoke project's crates and not
@@ -314,12 +349,13 @@ parts:
       # config is gone): the build writes the fixed content itself.
       printf '[patch.crates-io]\ncreusot-std = { path = "/opt/creusot/src/creusot/creusot-std" }\n' > "$S/config.toml"
       echo "$CARGO_CONFIG_SHA256  $S/config.toml" | sha256sum -c -
-      d=$(mktemp -d)
-      (cd "$d" && CARGO_HOME="$S" cargo creusot new smoke >/dev/null \
+      SEEDTMP=$(mktemp -d /tmp/seed.XXXXXX)
+      (cd "$SEEDTMP" && CARGO_HOME="$S" cargo creusot new smoke >/dev/null \
           && cd smoke && CARGO_HOME="$S" cargo generate-lockfile -q \
           && CARGO_HOME="$S" cargo fetch -q)
-      cp "$d/smoke/Cargo.lock" "$R/share/smoke/Cargo.lock"
-      rm -rf "$d" "$S/config.toml" "$S/registry/src"
+      cp "$SEEDTMP/smoke/Cargo.lock" "$R/share/smoke/Cargo.lock"
+      rm_tmp "$SEEDTMP"
+      rm -rf "$S/config.toml" "$S/registry/src"
       # The rustup seed: the proxies and the toolchain.
       mv "$CARGO_HOME/bin" "$S/bin"
       mv "$RUSTUP_HOME" "$R/seed/rustup"
