@@ -1,0 +1,726 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 48 0 48 24 *)
+
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+let%span smod = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/mod.rs" 421 20 421 23
+let%span smod'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/mod.rs" 421 36 421 63
+let%span smod'1 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/convert/mod.rs" 779 4 779 22
+let%span soption = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs" 2941 25 2941 29
+let%span soption'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs" 2941 4 2941 43
+let%span soption'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/option.rs" 592 18 592 22
+let%span soption'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/option.rs" 593 18 593 22
+let%span soption'3 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs" 1160 27 1160 31
+let%span soption'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/option.rs" 193 19 193 79
+let%span soption'5 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs" 1160 4 1162 53
+let%span soption'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/option.rs" 194 18 197 9
+let%span soption'7 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs" 1038 27 1038 31
+let%span soption'8 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs" 1038 33 1038 40
+let%span soption'9 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/option.rs" 1038 4 1040 28
+let%span soption'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/option.rs" 148 18 148 22
+let%span soption'11 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/option.rs" 149 18 149 22
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 739 20 739 20
+let%span svec = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 89 20 89 30
+let%span svec'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 74 20 74 20
+let%span svec'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 18 14 18 41
+let%span svec'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/vec.rs" 44 20 44 29
+let%span suint_macros = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs" 51 8 51 27
+let%span sstring = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/common/string.rs" 21 19 21 25
+let%span sstring'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/common/string.rs" 21 38 21 57
+let%span sstring'1 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/string.rs" 3355 4 3355 30
+let%span sresult = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs" 781 20 781 24
+let%span sresult'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs" 781 4 784 28
+let%span sresult'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/result.rs" 28 18 28 18
+let%span sresult'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/result.rs" 29 18 29 66
+let%span sresult'3 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs" 1298 18 1298 22
+let%span sresult'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/result.rs" 50 19 50 19
+let%span sresult'5 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs" 1298 4 1300 22
+let%span sresult'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/result.rs" 51 32 51 36
+let%span sconvert = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/convert.rs" 100 19 100 61
+let%span sconvert'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/convert.rs" 101 18 101 69
+let%span sconvert'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/convert.rs" 242 18 242 31
+let%span smacros = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/macros.rs" 60 51 60 83
+let%span sentry = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 49 30 49 42
+let%span sentry'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 49 15 49 43
+let%span sentry'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 49 15 50 13
+let%span sentry'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 49 15 51 18
+let%span sentry'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 49 15 52 24
+let%span sentry'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 53 35 53 41
+let%span sentry'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 53 35 53 48
+let%span sentry'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 53 19 53 49
+let%span sentry'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 53 19 53 58
+let%span sentry'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 49 15 53 59
+let%span sentry'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 48 19 48 24
+let%span sentry'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 52 14 52 15
+let%span sentry'11 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 52 13 52 16
+let%span sinterface = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 43 4 43 24
+let%span sinterface'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 43 32 43 33
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+use creusot.int.Int32
+use creusot.int.UInt16
+use seq.Seq
+use creusot.int.UInt64
+use creusot.prelude.Char
+use int.Int
+
+type t_UserId
+
+predicate inv_UserId (_1: t_UserId)
+
+constant const_ROOT [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 43 4 43 24] : t_UserId
+
+axiom const_ROOT_spec: [%#sinterface] inv_UserId const_ROOT
+
+let set_ROOT (return) = bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- { ERROR_UNBOUND_f0 = ([%#sinterface'0] (0: UInt32.t)) } ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: t_UserId = Any.any_l () ] [ return (_const: t_UserId) -> -{const_ROOT = _const}- return ]
+
+type t_GroupId
+
+type t_SudoString
+
+type t_SudoPath
+
+type t_PathBuf
+
+type t_Vec_GroupId_Global
+
+type t_User = {
+  uid: t_UserId;
+  gid: t_GroupId;
+  name: t_SudoString;
+  home: t_SudoPath;
+  shell: t_PathBuf;
+  groups: t_Vec_GroupId_Global }
+
+type t_Option_User = None | Some t_User
+
+type t_String
+
+type t_Cow_str = Borrowed string | Owned t_String
+
+type t_Hostname
+
+type t_Option_SudoString = None'0 | Some'0 t_SudoString
+
+type t_Vec_String_Global
+
+type t_NulError
+
+type t_Utf8Error
+
+type t_PamErrorType =
+  | Success
+  | OpenError
+  | SymbolError
+  | ServiceError
+  | SystemError
+  | BufferError
+  | ConversationError
+  | PermissionDenied
+  | MaxTries
+  | AuthError
+  | NewAuthTokenRequired
+  | CredentialsInsufficient
+  | AuthInfoUnavailable
+  | UserUnknown
+  | CredentialsUnavailable
+  | CredentialsExpired
+  | CredentialsError
+  | AccountExpired
+  | AuthTokenExpired
+  | SessionError
+  | AuthTokenError
+  | AuthTokenRecoveryError
+  | AuthTokenLockBusy
+  | AuthTokenDisableAging
+  | NoModuleData
+  | Ignore
+  | Abort
+  | TryAgain
+  | ModuleUnknown
+  | BadItem
+  | UnknownErrorType Int32.t
+
+type t_Error
+
+type t_PamError =
+  | UnexpectedNulByte t_NulError
+  | Utf8Error t_Utf8Error
+  | Pam t_PamErrorType
+  | IoError t_Error
+  | TtyRequired
+  | EnvListFailure
+  | InteractionRequired
+  | NoPasswordProvided
+  | IncorrectPasswordAttempt
+  | TimedOut
+  | InvalidUser t_String t_String
+  | NoAskpassProgram
+  | InvalidAskpassProgram t_PathBuf
+
+type t_Option_PathBuf = None'1 | Some'1 t_PathBuf
+
+type t_Error'0 =
+  | Silent'0
+  | NotAllowed'0 t_SudoString t_Cow_str t_Hostname t_Option_SudoString
+  | SelfCheckSetuid'0
+  | SelfCheckNoNewPrivs'0
+  | CommandNotFound'0 t_PathBuf
+  | InvalidCommand'0 t_PathBuf
+  | ChDirNotAllowed'0 t_SudoPath t_PathBuf
+  | UserNotFound'0 t_String
+  | GroupNotFound'0 t_String
+  | Authorization'0 t_String
+  | InteractionRequired'0
+  | EnvironmentVar'0 t_Vec_String_Global
+  | Configuration'0 t_String
+  | Options'0 t_String
+  | Pam'0 t_PamError
+  | Io'0 t_Option_PathBuf t_Error
+  | MaxAuthAttempts'0 UInt16.t
+  | PathValidation'0 t_PathBuf
+  | StringValidation'0 t_String
+
+type t_Result_Option_User_Error = Ok t_Option_User | Err t_Error'0
+
+predicate inv_GroupId (_1: t_GroupId)
+
+predicate inv_SudoString (_1: t_SudoString)
+
+predicate inv_SudoPath (_1: t_SudoPath)
+
+predicate inv_PathBuf (_1: t_PathBuf)
+
+predicate invariant_ref_GroupId [@inline:trivial] (self: t_GroupId) = [%#sinvariant] inv_GroupId self
+
+meta "rewrite_def" predicate invariant_ref_GroupId
+
+predicate inv_ref_GroupId [@inline:trivial] (_1: t_GroupId) = invariant_ref_GroupId _1
+
+meta "rewrite_def" predicate inv_ref_GroupId
+
+predicate invariant_Seq_GroupId [@inline:trivial] (self: Seq.seq t_GroupId) =
+  [%#score] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_GroupId (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_GroupId
+
+predicate inv_Seq_GroupId [@inline:trivial] (_1: Seq.seq t_GroupId) = invariant_Seq_GroupId _1
+
+meta "rewrite_def" predicate inv_Seq_GroupId
+
+constant const_MAX: UInt64.t = [%#suint_macros] (18446744073709551615: UInt64.t)
+
+function view_Vec_GroupId_Global (self: t_Vec_GroupId_Global) : Seq.seq t_GroupId
+
+axiom view_Vec_GroupId_Global_spec:
+  forall self: t_Vec_GroupId_Global [view_Vec_GroupId_Global self]. [%#svec'1] Seq.length (view_Vec_GroupId_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_GroupId_Global (self: t_Vec_GroupId_Global) =
+  [%#svec] inv_Seq_GroupId (view_Vec_GroupId_Global self)
+
+predicate inv_Vec_GroupId_Global (_1: t_Vec_GroupId_Global)
+
+axiom inv_axiom: forall _1: t_Vec_GroupId_Global [inv_Vec_GroupId_Global _1]. inv_Vec_GroupId_Global _1
+    -> invariant_Vec_GroupId_Global _1
+
+predicate inv_User (_1: t_User)
+
+axiom inv_axiom'0 [@rewrite]: forall _1: t_User [inv_User _1]. inv_User _1
+    = (inv_UserId _1.uid
+    /\ inv_GroupId _1.gid
+    /\ inv_SudoString _1.name /\ inv_SudoPath _1.home /\ inv_PathBuf _1.shell /\ inv_Vec_GroupId_Global _1.groups)
+
+predicate inv_Option_User (_1: t_Option_User)
+
+axiom inv_axiom'1 [@rewrite]: forall _1: t_Option_User [inv_Option_User _1]. inv_Option_User _1
+    = match _1 with
+      | None -> true
+      | Some f0 -> inv_User f0
+      end
+
+predicate inv_String (_1: t_String)
+
+predicate inv_Cow_str (_1: t_Cow_str)
+
+axiom inv_axiom'2 [@rewrite]: forall _1: t_Cow_str [inv_Cow_str _1]. inv_Cow_str _1
+    = match _1 with
+      | Borrowed f0 -> true
+      | Owned f0 -> inv_String f0
+      end
+
+predicate inv_Hostname (_1: t_Hostname)
+
+predicate inv_Option_SudoString (_1: t_Option_SudoString)
+
+axiom inv_axiom'3 [@rewrite]: forall _1: t_Option_SudoString [inv_Option_SudoString _1]. inv_Option_SudoString _1
+    = match _1 with
+      | None'0 -> true
+      | Some'0 f0 -> inv_SudoString f0
+      end
+
+predicate invariant_ref_String [@inline:trivial] (self: t_String) = [%#sinvariant] inv_String self
+
+meta "rewrite_def" predicate invariant_ref_String
+
+predicate inv_ref_String [@inline:trivial] (_1: t_String) = invariant_ref_String _1
+
+meta "rewrite_def" predicate inv_ref_String
+
+predicate invariant_Seq_String [@inline:trivial] (self: Seq.seq t_String) =
+  [%#score] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_String (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_String
+
+predicate inv_Seq_String [@inline:trivial] (_1: Seq.seq t_String) = invariant_Seq_String _1
+
+meta "rewrite_def" predicate inv_Seq_String
+
+function view_Vec_String_Global (self: t_Vec_String_Global) : Seq.seq t_String
+
+axiom view_Vec_String_Global_spec:
+  forall self: t_Vec_String_Global [view_Vec_String_Global self]. [%#svec'1] Seq.length (view_Vec_String_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_String_Global (self: t_Vec_String_Global) =
+  [%#svec] inv_Seq_String (view_Vec_String_Global self)
+
+predicate inv_Vec_String_Global (_1: t_Vec_String_Global)
+
+axiom inv_axiom'4: forall _1: t_Vec_String_Global [inv_Vec_String_Global _1]. inv_Vec_String_Global _1
+    -> invariant_Vec_String_Global _1
+
+predicate inv_NulError (_1: t_NulError)
+
+predicate inv_Utf8Error (_1: t_Utf8Error)
+
+predicate inv_Error (_1: t_Error)
+
+predicate inv_PamError (_1: t_PamError)
+
+axiom inv_axiom'5 [@rewrite]: forall _1: t_PamError [inv_PamError _1]. inv_PamError _1
+    = match _1 with
+      | UnexpectedNulByte f0 -> inv_NulError f0
+      | Utf8Error f0 -> inv_Utf8Error f0
+      | Pam f0 -> true
+      | IoError f0 -> inv_Error f0
+      | TtyRequired -> true
+      | EnvListFailure -> true
+      | InteractionRequired -> true
+      | NoPasswordProvided -> true
+      | IncorrectPasswordAttempt -> true
+      | TimedOut -> true
+      | InvalidUser f0 f1 -> inv_String f0 /\ inv_String f1
+      | NoAskpassProgram -> true
+      | InvalidAskpassProgram f0 -> inv_PathBuf f0
+      end
+
+predicate inv_Option_PathBuf (_1: t_Option_PathBuf)
+
+axiom inv_axiom'6 [@rewrite]: forall _1: t_Option_PathBuf [inv_Option_PathBuf _1]. inv_Option_PathBuf _1
+    = match _1 with
+      | None'1 -> true
+      | Some'1 f0 -> inv_PathBuf f0
+      end
+
+predicate inv_Error'0 (_1: t_Error'0)
+
+axiom inv_axiom'7 [@rewrite]: forall _1: t_Error'0 [inv_Error'0 _1]. inv_Error'0 _1
+    = match _1 with
+      | Silent'0 -> true
+      | NotAllowed'0 username command hostname other_user -> inv_SudoString username
+      /\ inv_Cow_str command /\ inv_Hostname hostname /\ inv_Option_SudoString other_user
+      | SelfCheckSetuid'0 -> true
+      | SelfCheckNoNewPrivs'0 -> true
+      | CommandNotFound'0 f0 -> inv_PathBuf f0
+      | InvalidCommand'0 f0 -> inv_PathBuf f0
+      | ChDirNotAllowed'0 chdir command -> inv_SudoPath chdir /\ inv_PathBuf command
+      | UserNotFound'0 f0 -> inv_String f0
+      | GroupNotFound'0 f0 -> inv_String f0
+      | Authorization'0 f0 -> inv_String f0
+      | InteractionRequired'0 -> true
+      | EnvironmentVar'0 f0 -> inv_Vec_String_Global f0
+      | Configuration'0 f0 -> inv_String f0
+      | Options'0 f0 -> inv_String f0
+      | Pam'0 f0 -> inv_PamError f0
+      | Io'0 f0 f1 -> inv_Option_PathBuf f0 /\ inv_Error f1
+      | MaxAuthAttempts'0 f0 -> true
+      | PathValidation'0 f0 -> inv_PathBuf f0
+      | StringValidation'0 f0 -> inv_String f0
+      end
+
+predicate inv_Result_Option_User_Error (_1: t_Result_Option_User_Error)
+
+axiom inv_axiom'8 [@rewrite]:
+  forall _1: t_Result_Option_User_Error [inv_Result_Option_User_Error _1]. inv_Result_Option_User_Error _1
+    = match _1 with
+      | Ok f0 -> inv_Option_User f0
+      | Err f0 -> inv_Error'0 f0
+      end
+
+let from_uid (uid'0: t_UserId) (return (x: t_Result_Option_User_Error)) =
+{[@stop_split] [@expl:from_uid 'uid' type invariant] [%#smod] inv_UserId uid'0}
+  any
+  [ return (result: t_Result_Option_User_Error) ->
+  {[@stop_split] [@expl:from_uid result type invariant] [%#smod'0] inv_Result_Option_User_Error result}
+    (! return {result}) ]
+
+type t_Option_Option_User = None'2 | Some'2 t_Option_User
+
+predicate inv_Option_Option_User (_1: t_Option_Option_User)
+
+axiom inv_axiom'9 [@rewrite]: forall _1: t_Option_Option_User [inv_Option_Option_User _1]. inv_Option_Option_User _1
+    = match _1 with
+      | None'2 -> true
+      | Some'2 f0 -> inv_Option_User f0
+      end
+
+let ok_Option_User (self: t_Result_Option_User_Error) (return (x: t_Option_Option_User)) =
+{[@stop_split] [@expl:ok 'self' type invariant] [%#sresult] inv_Result_Option_User_Error self}
+  any
+  [ return (result: t_Option_Option_User) ->
+  {[@stop_split] [@expl:ok_Option_User ensures] ([@stop_split] [@expl:ok result type invariant] [%#sresult'0] inv_Option_Option_User result)
+    /\ ([@stop_split] [@expl:ok ensures #0] [%#sresult'1] forall t: t_Option_User. self = Ok t -> result = Some'2 t)
+    /\ ([@stop_split] [@expl:ok ensures #1] [%#sresult'2] (exists e: t_Error'0. self = Err e) -> result = None'2)}
+    (! return {result}) ]
+
+let flatten_User (self: t_Option_Option_User) (return (x: t_Option_User)) =
+{[@stop_split] [@expl:flatten 'self' type invariant] [%#soption] inv_Option_Option_User self}
+  any
+  [ return (result: t_Option_User) ->
+  {[@stop_split] [@expl:flatten_User ensures] ([@stop_split] [@expl:flatten result type invariant] [%#soption'0] inv_Option_User result)
+    /\ ([@stop_split] [@expl:flatten ensures #0] [%#soption'1] self = None'2 -> result = None)
+    /\ ([@stop_split] [@expl:flatten ensures #1] [%#soption'2] self = None'2 \/ self = Some'2 result)}
+    (! return {result}) ]
+
+predicate resolve_GroupId (_1: t_GroupId)
+
+function index_Vec_GroupId_Global [@inline:trivial] (self: t_Vec_GroupId_Global) (ix: int) : t_GroupId =
+  [%#svec'2] Seq.get (view_Vec_GroupId_Global self) ix
+
+meta "rewrite_def" function index_Vec_GroupId_Global
+
+predicate resolve_Vec_GroupId_Global [@inline:trivial] (self: t_Vec_GroupId_Global) =
+  [%#svec'0] forall i: int. 0 <= i /\ i < Seq.length (view_Vec_GroupId_Global self)
+    -> resolve_GroupId (index_Vec_GroupId_Global self i)
+
+meta "rewrite_def" predicate resolve_Vec_GroupId_Global
+
+predicate resolve_Vec_GroupId_Global'0 (_1: t_Vec_GroupId_Global)
+
+axiom resolve_axiom: forall _1: t_Vec_GroupId_Global [resolve_Vec_GroupId_Global'0 _1]. resolve_Vec_GroupId_Global'0 _1
+    -> resolve_Vec_GroupId_Global _1
+
+predicate resolve_PathBuf (_1: t_PathBuf)
+
+predicate resolve_SudoPath (_1: t_SudoPath)
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 52 13 52 16] [@coma:extspec]
+  (self: ()) (u: t_User) (return (x: t_SudoString)) =
+{[@stop_split] [@expl:closure 'u' type invariant] [%#sentry'10] inv_User u}
+  bb0
+  [ bb0 = s0
+    [ s0 = s1 [ _ck -> (! {[@expl:type invariant] inv_Vec_GroupId_Global u.groups} any) ]
+    | s1 = -{resolve_Vec_GroupId_Global'0 u.groups}- s2
+    | s2 = s3 [ _ck -> (! {[@expl:type invariant] inv_PathBuf u.shell} any) ]
+    | s3 = -{resolve_PathBuf u.shell}- s4
+    | s4 = s5 [ _ck -> (! {[@expl:type invariant] inv_SudoPath u.home} any) ]
+    | s5 = -{resolve_SudoPath u.home}- s6
+    | s6 = [ &_ret <- u.name ] s7
+    | s7 = return {_ret} ] ] [ & _ret: t_SudoString = Any.any_l () | & u: t_User = u ]
+  [ return (result: t_SudoString) ->
+  {[@stop_split] [@expl:closure result type invariant] [%#sentry'11] inv_SudoString result}
+    return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+predicate precondition_closure0 (self: ()) (args: t_User) = [%#sentry'11] let u = args in closure0'pre self u
+
+meta "rewrite_def" predicate precondition_closure0
+
+predicate resolve_closure0 [@inline:trivial] (_1: ()) = true
+
+meta "rewrite_def" predicate resolve_closure0
+
+predicate postcondition_once_closure0 (self: ()) (args: t_User) (result: t_SudoString) =
+  [%#sentry'11] let u = args in closure0'post'return self u result
+
+meta "rewrite_def" predicate postcondition_once_closure0
+
+let map_User (self: t_Option_User) (f: ()) (return (x: t_Option_SudoString)) =
+{[@stop_split] [@expl:map_User requires] ([@stop_split] [@expl:map 'self' type invariant] [%#soption'3] inv_Option_User self)
+  /\ ([@stop_split] [@expl:map requires] [%#soption'4] match self with
+    | None -> true
+    | Some t -> precondition_closure0 f t
+    end)}
+  any
+  [ return (result: t_Option_SudoString) ->
+  {[@stop_split] [@expl:map_User ensures] ([@stop_split] [@expl:map result type invariant] [%#soption'5] inv_Option_SudoString result)
+    /\ ([@stop_split] [@expl:map ensures] [%#soption'6] match self with
+      | None -> resolve_closure0 f /\ result = None'0
+      | Some t -> exists r: t_SudoString. result = Some'0 r /\ postcondition_once_closure0 f t r
+      end)}
+    (! return {result}) ]
+
+predicate precondition_from (self: ()) (args: string) = [%#sstring'1] let s = args in true
+
+meta "rewrite_def" predicate precondition_from
+
+function view_String (self: t_String) : Seq.seq Char.t
+
+function view_str (self: string) : Seq.seq Char.t
+
+let from_String (s: string) (return (x: t_String)) = any
+  [ return (result: t_String) ->
+  {[@stop_split] [@expl:from_String ensures] ([@stop_split] [@expl:from result type invariant] [%#sstring'1] inv_String result)
+    /\ ([@stop_split] [@expl:from ensures] [%#sconvert'1] view_String result = view_str s)}
+    (! return {result}) ]
+
+predicate postcondition_from (self: ()) (args: string) (result: t_String) =
+  [%#sstring'1] let s = args in ([%#sstring'1] inv_String result) /\ ([%#sconvert'1] view_String result = view_str s)
+
+meta "rewrite_def" predicate postcondition_from
+
+let into_ref_str (self: string) (return (x: t_String)) =
+{[@stop_split] [@expl:into requires] [%#sconvert] precondition_from () self}
+  any
+  [ return (result: t_String) ->
+  {[@stop_split] [@expl:into_ref_str ensures] ([@stop_split] [@expl:into result type invariant] [%#smod'1] inv_String result)
+    /\ ([@stop_split] [@expl:into ensures] [%#sconvert'0] postcondition_from () self result)}
+    (! return {result}) ]
+
+type t_Result_SudoString_Error = Ok'0 t_SudoString | Err'0 t_Error'0
+
+predicate inv_Result_SudoString_Error (_1: t_Result_SudoString_Error)
+
+axiom inv_axiom'10 [@rewrite]:
+  forall _1: t_Result_SudoString_Error [inv_Result_SudoString_Error _1]. inv_Result_SudoString_Error _1
+    = match _1 with
+      | Ok'0 f0 -> inv_SudoString f0
+      | Err'0 f0 -> inv_Error'0 f0
+      end
+
+let new (string': t_String) (return (x: t_Result_SudoString_Error)) =
+{[@stop_split] [@expl:new 'string' type invariant] [%#sstring] inv_String string'}
+  any
+  [ return (result: t_Result_SudoString_Error) ->
+  {[@stop_split] [@expl:new result type invariant] [%#sstring'0] inv_Result_SudoString_Error result}
+    (! return {result}) ]
+
+let unwrap_SudoString (self: t_Result_SudoString_Error) (return (x: t_SudoString)) =
+{[@stop_split] [@expl:unwrap_SudoString requires] ([@stop_split] [@expl:unwrap 'self' type invariant] [%#sresult'3] inv_Result_SudoString_Error self)
+  /\ ([@stop_split] [@expl:unwrap requires] [%#sresult'4] exists t: t_SudoString. self = Ok'0 t)}
+  any
+  [ return (result: t_SudoString) ->
+  {[@stop_split] [@expl:unwrap_SudoString ensures] ([@stop_split] [@expl:unwrap result type invariant] [%#sresult'5] inv_SudoString result)
+    /\ ([@stop_split] [@expl:unwrap ensures] [%#sresult'6] Ok'0 result = self)}
+    (! return {result}) ]
+
+predicate resolve_SudoString (_1: t_SudoString)
+
+let unwrap_or_SudoString (self: t_Option_SudoString) (default: t_SudoString) (return (x: t_SudoString)) =
+{[@stop_split] [@expl:unwrap_or_SudoString requires] ([@stop_split] [@expl:unwrap_or 'self' type invariant] [%#soption'7] inv_Option_SudoString self)
+  /\ ([@stop_split] [@expl:unwrap_or 'default' type invariant] [%#soption'8] inv_SudoString default)}
+  any
+  [ return (result: t_SudoString) ->
+  {[@stop_split] [@expl:unwrap_or_SudoString ensures] ([@stop_split] [@expl:unwrap_or result type invariant] [%#soption'9] inv_SudoString result)
+    /\ ([@stop_split] [@expl:unwrap_or ensures #0] [%#soption'10] self = None'0 -> result = default)
+    /\ ([@stop_split] [@expl:unwrap_or ensures #1] [%#soption'11] self = None'0
+    \/ self = Some'0 result /\ resolve_SudoString default)}
+    (! return {result}) ]
+
+type t_Identifier = Name t_SudoString | ID UInt32.t
+
+type t_UserSpecifier = User t_Identifier | Group t_Identifier | NonunixGroup t_Identifier
+
+type t_Meta_UserSpecifier = All | Only t_UserSpecifier | Alias t_String
+
+type t_Qualified_Meta_UserSpecifier = Allow t_Meta_UserSpecifier | Forbid t_Meta_UserSpecifier
+
+type t_Vec_Qualified_Meta_UserSpecifier_Global
+
+type t_Vec_Qualified_Meta_Identifier_Global
+
+type t_RunAs = { users'0: t_Vec_Qualified_Meta_UserSpecifier_Global; groups'0: t_Vec_Qualified_Meta_Identifier_Global }
+
+type t_MaybeUninit_array_Qualified_Meta_UserSpecifier_1
+
+predicate inv_Identifier (_1: t_Identifier)
+
+axiom inv_axiom'11 [@rewrite]: forall _1: t_Identifier [inv_Identifier _1]. inv_Identifier _1
+    = match _1 with
+      | Name f0 -> inv_SudoString f0
+      | ID f0 -> true
+      end
+
+predicate inv_UserSpecifier (_1: t_UserSpecifier)
+
+axiom inv_axiom'12 [@rewrite]: forall _1: t_UserSpecifier [inv_UserSpecifier _1]. inv_UserSpecifier _1
+    = match _1 with
+      | User f0 -> inv_Identifier f0
+      | Group f0 -> inv_Identifier f0
+      | NonunixGroup f0 -> inv_Identifier f0
+      end
+
+predicate inv_Meta_UserSpecifier (_1: t_Meta_UserSpecifier)
+
+axiom inv_axiom'13 [@rewrite]: forall _1: t_Meta_UserSpecifier [inv_Meta_UserSpecifier _1]. inv_Meta_UserSpecifier _1
+    = match _1 with
+      | All -> true
+      | Only f0 -> inv_UserSpecifier f0
+      | Alias f0 -> inv_String f0
+      end
+
+predicate inv_Qualified_Meta_UserSpecifier (_1: t_Qualified_Meta_UserSpecifier)
+
+axiom inv_axiom'14 [@rewrite]:
+  forall _1: t_Qualified_Meta_UserSpecifier [inv_Qualified_Meta_UserSpecifier _1]. inv_Qualified_Meta_UserSpecifier _1
+    = match _1 with
+      | Allow f0 -> inv_Meta_UserSpecifier f0
+      | Forbid f0 -> inv_Meta_UserSpecifier f0
+      end
+
+predicate invariant_ref_Qualified_Meta_UserSpecifier [@inline:trivial] (self: t_Qualified_Meta_UserSpecifier) =
+  [%#sinvariant] inv_Qualified_Meta_UserSpecifier self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_UserSpecifier
+
+predicate inv_ref_Qualified_Meta_UserSpecifier [@inline:trivial] (_1: t_Qualified_Meta_UserSpecifier) =
+  invariant_ref_Qualified_Meta_UserSpecifier _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_UserSpecifier
+
+predicate invariant_Seq_Qualified_Meta_UserSpecifier [@inline:trivial] (self: Seq.seq t_Qualified_Meta_UserSpecifier) =
+  [%#score] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_UserSpecifier (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_UserSpecifier
+
+predicate inv_Seq_Qualified_Meta_UserSpecifier [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_UserSpecifier) =
+  invariant_Seq_Qualified_Meta_UserSpecifier _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_UserSpecifier
+
+function view_Vec_Qualified_Meta_UserSpecifier_Global (self: t_Vec_Qualified_Meta_UserSpecifier_Global) : Seq.seq t_Qualified_Meta_UserSpecifier
+
+axiom view_Vec_Qualified_Meta_UserSpecifier_Global_spec:
+  forall self: t_Vec_Qualified_Meta_UserSpecifier_Global [view_Vec_Qualified_Meta_UserSpecifier_Global self]. [%#svec'1] Seq.length (view_Vec_Qualified_Meta_UserSpecifier_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_UserSpecifier_Global (self: t_Vec_Qualified_Meta_UserSpecifier_Global) =
+  [%#svec] inv_Seq_Qualified_Meta_UserSpecifier (view_Vec_Qualified_Meta_UserSpecifier_Global self)
+
+predicate inv_Vec_Qualified_Meta_UserSpecifier_Global (_1: t_Vec_Qualified_Meta_UserSpecifier_Global)
+
+axiom inv_axiom'15:
+  forall _1: t_Vec_Qualified_Meta_UserSpecifier_Global [inv_Vec_Qualified_Meta_UserSpecifier_Global _1]. inv_Vec_Qualified_Meta_UserSpecifier_Global _1
+    -> invariant_Vec_Qualified_Meta_UserSpecifier_Global _1
+
+type t_Meta_Identifier = All'0 | Only'0 t_Identifier | Alias'0 t_String
+
+type t_Qualified_Meta_Identifier = Allow'0 t_Meta_Identifier | Forbid'0 t_Meta_Identifier
+
+predicate inv_Meta_Identifier (_1: t_Meta_Identifier)
+
+axiom inv_axiom'16 [@rewrite]: forall _1: t_Meta_Identifier [inv_Meta_Identifier _1]. inv_Meta_Identifier _1
+    = match _1 with
+      | All'0 -> true
+      | Only'0 f0 -> inv_Identifier f0
+      | Alias'0 f0 -> inv_String f0
+      end
+
+predicate inv_Qualified_Meta_Identifier (_1: t_Qualified_Meta_Identifier)
+
+axiom inv_axiom'17 [@rewrite]:
+  forall _1: t_Qualified_Meta_Identifier [inv_Qualified_Meta_Identifier _1]. inv_Qualified_Meta_Identifier _1
+    = match _1 with
+      | Allow'0 f0 -> inv_Meta_Identifier f0
+      | Forbid'0 f0 -> inv_Meta_Identifier f0
+      end
+
+predicate invariant_ref_Qualified_Meta_Identifier [@inline:trivial] (self: t_Qualified_Meta_Identifier) =
+  [%#sinvariant] inv_Qualified_Meta_Identifier self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_Identifier
+
+predicate inv_ref_Qualified_Meta_Identifier [@inline:trivial] (_1: t_Qualified_Meta_Identifier) =
+  invariant_ref_Qualified_Meta_Identifier _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_Identifier
+
+predicate invariant_Seq_Qualified_Meta_Identifier [@inline:trivial] (self: Seq.seq t_Qualified_Meta_Identifier) =
+  [%#score] forall i: int. 0 <= i /\ i < Seq.length self -> inv_ref_Qualified_Meta_Identifier (Seq.get self i)
+
+meta "rewrite_def" predicate invariant_Seq_Qualified_Meta_Identifier
+
+predicate inv_Seq_Qualified_Meta_Identifier [@inline:trivial] (_1: Seq.seq t_Qualified_Meta_Identifier) =
+  invariant_Seq_Qualified_Meta_Identifier _1
+
+meta "rewrite_def" predicate inv_Seq_Qualified_Meta_Identifier
+
+function view_Vec_Qualified_Meta_Identifier_Global (self: t_Vec_Qualified_Meta_Identifier_Global) : Seq.seq t_Qualified_Meta_Identifier
+
+axiom view_Vec_Qualified_Meta_Identifier_Global_spec:
+  forall self: t_Vec_Qualified_Meta_Identifier_Global [view_Vec_Qualified_Meta_Identifier_Global self]. [%#svec'1] Seq.length (view_Vec_Qualified_Meta_Identifier_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate invariant_Vec_Qualified_Meta_Identifier_Global (self: t_Vec_Qualified_Meta_Identifier_Global) =
+  [%#svec] inv_Seq_Qualified_Meta_Identifier (view_Vec_Qualified_Meta_Identifier_Global self)
+
+predicate inv_Vec_Qualified_Meta_Identifier_Global (_1: t_Vec_Qualified_Meta_Identifier_Global)
+
+axiom inv_axiom'18:
+  forall _1: t_Vec_Qualified_Meta_Identifier_Global [inv_Vec_Qualified_Meta_Identifier_Global _1]. inv_Vec_Qualified_Meta_Identifier_Global _1
+    -> invariant_Vec_Qualified_Meta_Identifier_Global _1
+
+predicate inv_RunAs (_1: t_RunAs)
+
+axiom inv_axiom'19 [@rewrite]: forall _1: t_RunAs [inv_RunAs _1]. inv_RunAs _1
+    = (inv_Vec_Qualified_Meta_UserSpecifier_Global _1.users'0 /\ inv_Vec_Qualified_Meta_Identifier_Global _1.groups'0)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let root_runas [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/entry.rs" 48 0 48 24]
+  (return (x: t_RunAs)) = (! set_ROOT
+    (bb0
+    [ bb0 = s0
+      [ s0 = from_uid [%#sentry'0] {[%#sentry] const_ROOT} (fun (_x: t_Result_Option_User_Error) -> [ &_5 <- _x ] s1)
+      | s1 = ok_Option_User [%#sentry'1] {_5} (fun (_x: t_Option_Option_User) -> [ &_4 <- _x ] s2)
+      | s2 = flatten_User [%#sentry'2] {_4} (fun (_x: t_Option_User) -> [ &_3 <- _x ] s3)
+      | s3 = [ &_6 <- () ] s4
+      | s4 = map_User [%#sentry'3] {_3} {_6} (fun (_x: t_Option_SudoString) -> [ &_2 <- _x ] s5)
+      | s5 = [ &_11 <- [%#sentry'4] "root" ] s6
+      | s6 = into_ref_str [%#sentry'5] {_11} (fun (_x: t_String) -> [ &_9 <- _x ] s7)
+      | s7 = new [%#sentry'6] {_9} (fun (_x: t_Result_SudoString_Error) -> [ &_8 <- _x ] s8)
+      | s8 = unwrap_SudoString [%#sentry'7] {_8} (fun (_x: t_SudoString) -> [ &_7 <- _x ] s9)
+      | s9 = unwrap_or_SudoString [%#sentry'8] {_2} {_7} (fun (_x: t_SudoString) -> [ &name'0 <- _x ] s10)
+      | s10 = [ &_13 <- Name name'0 ] s11
+      | s11 = [ &name'1 <- User _13 ] s12
+      | s12 = [ &_16 <- Only name'1 ] s13
+      | s13 = [ &name'2 <- Allow _16 ] s14
+      | s14 = {[%#smacros] false} any ] ]
+    [ & _ret: t_RunAs = Any.any_l ()
+    | & name'0: t_SudoString = Any.any_l ()
+    | & _2: t_Option_SudoString = Any.any_l ()
+    | & _3: t_Option_User = Any.any_l ()
+    | & _4: t_Option_Option_User = Any.any_l ()
+    | & _5: t_Result_Option_User_Error = Any.any_l ()
+    | & _6: () = Any.any_l ()
+    | & _7: t_SudoString = Any.any_l ()
+    | & _8: t_Result_SudoString_Error = Any.any_l ()
+    | & _9: t_String = Any.any_l ()
+    | & _11: string = Any.any_l ()
+    | & name'1: t_UserSpecifier = Any.any_l ()
+    | & _13: t_Identifier = Any.any_l ()
+    | & name'2: t_Qualified_Meta_UserSpecifier = Any.any_l ()
+    | & _16: t_Meta_UserSpecifier = Any.any_l ()
+    | & _18: t_Vec_Qualified_Meta_UserSpecifier_Global = Any.any_l ()
+    | & _20: t_MaybeUninit_array_Qualified_Meta_UserSpecifier_1 = Any.any_l ()
+    | & _21: t_Qualified_Meta_UserSpecifier = Any.any_l ()
+    | & _22: t_Vec_Qualified_Meta_Identifier_Global = Any.any_l () ]))
+  [ return (result: t_RunAs) -> {[@stop_split] [@expl:root_runas result type invariant] [%#sentry'9] inv_RunAs result}
+    (! return {result}) ]

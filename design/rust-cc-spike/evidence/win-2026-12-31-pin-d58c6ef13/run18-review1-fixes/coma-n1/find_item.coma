@@ -1,0 +1,596 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 571 0 579 45 *)
+
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+let%span sinvariant'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+let%span smod = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 582 16 582 21
+let%span smod'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 583 37 583 52
+let%span smod'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 584 37 584 42
+let%span smod'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 585 36 585 40
+let%span smod'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 590 33 590 47
+let%span smod'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 590 60 590 80
+let%span smod'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 589 34 589 54
+let%span smod'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 591 31 591 55
+let%span smod'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 572 4 572 9
+let%span smod'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 573 4 573 11
+let%span smod'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 574 4 574 11
+let%span smod'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 575 5 575 43
+let%span smod'11 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 587 22 587 38
+let%span smod'12 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 587 19 587 21
+let%span smod'13 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 610 17 610 21
+let%span smod'14 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 610 26 610 36
+let%span smod'15 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 611 17 611 21
+let%span smod'16 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 611 26 611 36
+let%span sfunction = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs" 79 32 79 36
+let%span sfunction'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/ops/function.rs" 79 38 79 42
+let%span sops = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 216 27 216 52
+let%span sops'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 217 26 217 60
+let%span sops'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 185 8 185 108
+let%span sops'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 191 8 191 94
+let%span sops'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 196 51 196 98
+let%span sops'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 140 15 140 59
+let%span sops'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 144 8 144 32
+let%span sops'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 149 46 149 65
+let%span sops'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 154 15 154 31
+let%span sops'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 155 15 155 28
+let%span sops'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 160 8 160 24
+let%span sops'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/ops.rs" 166 8 167 104
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 125 26 128 17
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 48 14 48 47
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 52 15 52 32
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 53 15 53 32
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 54 14 54 42
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 17 78 21
+let%span siterator'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 4 78 45
+let%span sbool = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/bool.rs" 67 76 67 77
+let%span sbool'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/bool.rs" 11 19 11 23
+let%span sbool'1 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/bool.rs" 67 4 67 94
+let%span sbool'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/bool.rs" 12 18 12 42
+let%span sbool'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/bool.rs" 13 18 13 22
+let%span scollect = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/collect.rs" 312 4 312 41
+
+use creusot.prelude.MutBorrow
+use seq.Seq
+use creusot.prelude.Any
+
+type t_Info
+
+type t_Option_Info = None | Some t_Info
+
+type t_Iter
+
+type t_IntoIter
+
+predicate precondition_into_iter (self: ()) (args: t_Iter)
+
+axiom precondition_fndef: forall args: t_Iter [precondition_into_iter () args]. (let self = args in false)
+    -> precondition_into_iter () args
+
+predicate inv_IntoIter (_1: t_IntoIter)
+
+predicate postcondition_into_iter (self: ()) (args: t_Iter) (result: t_IntoIter)
+
+axiom postcondition_fndef:
+  forall args: t_Iter, result: t_IntoIter [postcondition_into_iter () args result]. postcondition_into_iter () args result
+    -> (let self = args in [%#scollect] inv_IntoIter result)
+
+predicate postcondition_once_into_iter (self: ()) (args: t_Iter) (result: t_IntoIter) =
+  postcondition_into_iter self args result
+
+meta "rewrite_def" predicate postcondition_once_into_iter
+
+let into_iter_Iter (self: t_Iter) (return (x: t_IntoIter)) =
+{[@stop_split] [@expl:into_iter requires] precondition_into_iter () self}
+  any
+  [ return (result: t_IntoIter) -> {[@stop_split] [@expl:into_iter ensures] postcondition_once_into_iter () self result}
+    (! return {result}) ]
+
+type t_Item
+
+type t_Option_Item = None'0 | Some'0 t_Item
+
+predicate invariant_refmut_IntoIter [@inline:trivial] (self: MutBorrow.t t_IntoIter) =
+  [%#sinvariant] inv_IntoIter self.current /\ inv_IntoIter self.final
+
+meta "rewrite_def" predicate invariant_refmut_IntoIter
+
+predicate inv_refmut_IntoIter [@inline:trivial] (_1: MutBorrow.t t_IntoIter) = invariant_refmut_IntoIter _1
+
+meta "rewrite_def" predicate inv_refmut_IntoIter
+
+predicate precondition_next (self: ()) (args: MutBorrow.t t_IntoIter)
+
+axiom precondition_fndef'0:
+  forall args: MutBorrow.t t_IntoIter [precondition_next () args]. (let self = args in [%#siterator] inv_refmut_IntoIter self)
+    -> precondition_next () args
+
+predicate inv_Item (_1: t_Item)
+
+predicate inv_Option_Item (_1: t_Option_Item)
+
+axiom inv_axiom [@rewrite]: forall _1: t_Option_Item [inv_Option_Item _1]. inv_Option_Item _1
+    = match _1 with
+      | None'0 -> true
+      | Some'0 f0 -> inv_Item f0
+      end
+
+predicate produces_IntoIter (self: t_IntoIter) (visited: Seq.seq t_Item) (o: t_IntoIter)
+
+function produces_trans_IntoIter (a: t_IntoIter) (ab: Seq.seq t_Item) (b: t_IntoIter) (bc: Seq.seq t_Item) (c: t_IntoIter) : ()
+
+axiom produces_trans_IntoIter_spec:
+  forall a: t_IntoIter, ab: Seq.seq t_Item, b: t_IntoIter, bc: Seq.seq t_Item, c: t_IntoIter. ([%#siter'1] produces_IntoIter a ab b)
+    -> ([%#siter'2] produces_IntoIter b bc c) -> ([%#siter'3] produces_IntoIter a (Seq.(++) ab bc) c)
+
+function produces_refl_IntoIter (self: t_IntoIter) : ()
+
+axiom produces_refl_IntoIter_spec:
+  forall self: t_IntoIter. [%#siter'0] produces_IntoIter self (Seq.empty: Seq.seq t_Item) self
+
+predicate completed_IntoIter (self: MutBorrow.t t_IntoIter)
+
+predicate postcondition_next (self: ()) (args: MutBorrow.t t_IntoIter) (result: t_Option_Item)
+
+axiom postcondition_fndef'0:
+  forall args: MutBorrow.t t_IntoIter, result: t_Option_Item [postcondition_next () args result]. postcondition_next () args result
+    -> (let self = args in ([%#siterator'0] inv_Option_Item result)
+    /\ ([%#siter] match result with
+      | None'0 -> completed_IntoIter self
+      | Some'0 v -> produces_IntoIter self.current (Seq.singleton v) self.final
+      end))
+
+predicate postcondition_once_next (self: ()) (args: MutBorrow.t t_IntoIter) (result: t_Option_Item) =
+  postcondition_next self args result
+
+meta "rewrite_def" predicate postcondition_once_next
+
+let next_IntoIter (self: MutBorrow.t t_IntoIter) (return (x: t_Option_Item)) =
+{[@stop_split] [@expl:next requires] precondition_next () self}
+  any
+  [ return (result: t_Option_Item) -> {[@stop_split] [@expl:next ensures] postcondition_once_next () self result}
+    (! return {result}) ]
+
+predicate resolve_refmut_IntoIter [@inline:trivial] (_1: MutBorrow.t t_IntoIter) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_IntoIter
+
+predicate inv_Info (_1: t_Info)
+
+predicate inv_Option_Info (_1: t_Option_Info)
+
+axiom inv_axiom'0 [@rewrite]: forall _1: t_Option_Info [inv_Option_Info _1]. inv_Option_Info _1
+    = match _1 with
+      | None -> true
+      | Some f0 -> inv_Info f0
+      end
+
+let elim_Some (_x: t_Option_Item) (return (f0: t_Item)) = any
+  [ _k (f0: t_Item) -> {Some'0 f0 = _x} (! return {f0})
+  | _chk -> (! {[@expl:elim Some] match _x with
+      | Some'0 _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type t_T
+
+type t_String
+
+type t_Meta_T = All | Only t_T | Alias t_String
+
+type t_Qualified_Meta_T = Allow t_Meta_T | Forbid t_Meta_T
+
+predicate invariant_ref_Item [@inline:trivial] (self: t_Item) = [%#sinvariant'0] inv_Item self
+
+meta "rewrite_def" predicate invariant_ref_Item
+
+predicate inv_ref_Item [@inline:trivial] (_1: t_Item) = invariant_ref_Item _1
+
+meta "rewrite_def" predicate inv_ref_Item
+
+predicate precondition_as_inner (self: ()) (args: t_Item)
+
+axiom precondition_fndef'1:
+  forall args: t_Item [precondition_as_inner () args]. (let self = args in [%#smod'13] inv_ref_Item self)
+    -> precondition_as_inner () args
+
+predicate inv_T (_1: t_T)
+
+predicate inv_String (_1: t_String)
+
+predicate inv_Meta_T (_1: t_Meta_T)
+
+axiom inv_axiom'1 [@rewrite]: forall _1: t_Meta_T [inv_Meta_T _1]. inv_Meta_T _1
+    = match _1 with
+      | All -> true
+      | Only f0 -> inv_T f0
+      | Alias f0 -> inv_String f0
+      end
+
+predicate inv_Qualified_Meta_T (_1: t_Qualified_Meta_T)
+
+axiom inv_axiom'2 [@rewrite]: forall _1: t_Qualified_Meta_T [inv_Qualified_Meta_T _1]. inv_Qualified_Meta_T _1
+    = match _1 with
+      | Allow f0 -> inv_Meta_T f0
+      | Forbid f0 -> inv_Meta_T f0
+      end
+
+predicate invariant_ref_Qualified_Meta_T [@inline:trivial] (self: t_Qualified_Meta_T) =
+  [%#sinvariant'0] inv_Qualified_Meta_T self
+
+meta "rewrite_def" predicate invariant_ref_Qualified_Meta_T
+
+predicate inv_ref_Qualified_Meta_T [@inline:trivial] (_1: t_Qualified_Meta_T) = invariant_ref_Qualified_Meta_T _1
+
+meta "rewrite_def" predicate inv_ref_Qualified_Meta_T
+
+predicate postcondition_as_inner (self: ()) (args: t_Item) (result: t_Qualified_Meta_T)
+
+axiom postcondition_fndef'1:
+  forall args: t_Item, result: t_Qualified_Meta_T [postcondition_as_inner () args result]. postcondition_as_inner () args result
+    -> (let self = args in [%#smod'14] inv_ref_Qualified_Meta_T result)
+
+predicate postcondition_once_as_inner (self: ()) (args: t_Item) (result: t_Qualified_Meta_T) =
+  postcondition_as_inner self args result
+
+meta "rewrite_def" predicate postcondition_once_as_inner
+
+let as_inner_Item (self: t_Item) (return (x: t_Qualified_Meta_T)) =
+{[@stop_split] [@expl:as_inner requires] precondition_as_inner () self}
+  any
+  [ return (result: t_Qualified_Meta_T) ->
+  {[@stop_split] [@expl:as_inner ensures] postcondition_once_as_inner () self result}
+    (! return {result}) ]
+
+let elim_Forbid (_x: t_Qualified_Meta_T) (return (f0: t_Meta_T)) = any
+  [ _k (f0: t_Meta_T) -> {Forbid f0 = _x} (! return {f0})
+  | _chk -> (! {[@expl:elim Forbid] match _x with
+      | Forbid _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type tup2_bool_ref_Meta_T = { f0: bool; f1: t_Meta_T }
+
+let elim_Allow (_x: t_Qualified_Meta_T) (return (f0'0: t_Meta_T)) = any
+  [ _k (f0'0: t_Meta_T) -> {Allow f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim Allow] match _x with
+      | Allow _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type closure0 = { c0: t_Item }
+
+predicate precondition_into_info (self: ()) (args: t_Item)
+
+axiom precondition_fndef'2:
+  forall args: t_Item [precondition_into_info () args]. (let self = args in [%#smod'15] inv_Item self)
+    -> precondition_into_info () args
+
+predicate postcondition_into_info (self: ()) (args: t_Item) (result: t_Info)
+
+axiom postcondition_fndef'2:
+  forall args: t_Item, result: t_Info [postcondition_into_info () args result]. postcondition_into_info () args result
+    -> (let self = args in [%#smod'16] inv_Info result)
+
+predicate postcondition_once_into_info (self: ()) (args: t_Item) (result: t_Info) =
+  postcondition_into_info self args result
+
+meta "rewrite_def" predicate postcondition_once_into_info
+
+let into_info_Item (self: t_Item) (return (x: t_Info)) =
+{[@stop_split] [@expl:into_info requires] precondition_into_info () self}
+  any
+  [ return (result: t_Info) -> {[@stop_split] [@expl:into_info ensures] postcondition_once_into_info () self result}
+    (! return {result}) ]
+
+predicate inv_closure0 [@inline:trivial] (_1: closure0) = let {c0 = x0} = _1 in inv_Item x0
+
+meta "rewrite_def" predicate inv_closure0
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 587 19 587 21] [@coma:extspec]
+  (self: closure0) (return (x: t_Info)) =
+{[@stop_split] [@expl:closure 'self' type invariant] [%#smod'12] inv_closure0 self}
+  bb0
+  [ bb0 = s0
+    [ s0 = into_info_Item [%#smod'11] {self.c0} (fun (_x: t_Info) -> [ &_ret <- _x ] s1) | s1 = return {_ret} ] ]
+  [ & _ret: t_Info = Any.any_l () | & self: closure0 = self ]
+  [ return (result: t_Info) -> {[@stop_split] [@expl:closure result type invariant] [%#smod'12] inv_Info result}
+    return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+let elim_Only (_x: t_Meta_T) (return (f0'0: t_T)) = any
+  [ _k (f0'0: t_T) -> {Only f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim Only] match _x with
+      | Only _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type t_Predicate
+
+predicate inv_Predicate (_1: t_Predicate)
+
+predicate invariant_ref_Predicate [@inline:trivial] (self: t_Predicate) = [%#sinvariant'0] inv_Predicate self
+
+meta "rewrite_def" predicate invariant_ref_Predicate
+
+predicate inv_ref_Predicate [@inline:trivial] (_1: t_Predicate) = invariant_ref_Predicate _1
+
+meta "rewrite_def" predicate inv_ref_Predicate
+
+predicate invariant_ref_T [@inline:trivial] (self: t_T) = [%#sinvariant'0] inv_T self
+
+meta "rewrite_def" predicate invariant_ref_T
+
+predicate inv_ref_T [@inline:trivial] (_1: t_T) = invariant_ref_T _1
+
+meta "rewrite_def" predicate inv_ref_T
+
+predicate inv_tup1_ref_T [@inline:trivial] (_1: t_T) = inv_ref_T _1
+
+meta "rewrite_def" predicate inv_tup1_ref_T
+
+predicate precondition_Predicate (self: t_Predicate) (args: t_T)
+
+predicate postcondition_once_Predicate (self: t_Predicate) (args: t_T) (result: bool)
+
+predicate resolve_Predicate (_1: t_Predicate)
+
+predicate postcondition_mut_Predicate (self: t_Predicate) (args: t_T) (result_state: t_Predicate) (result: bool)
+
+function fn_mut_once_Predicate (self: t_Predicate) (args: t_T) (res: bool) : ()
+
+axiom fn_mut_once_Predicate_spec:
+  forall self: t_Predicate, args: t_T, res: bool [postcondition_once_Predicate self args res]. [%#sops'10] postcondition_once_Predicate self args res
+    = (exists res_state: t_Predicate. postcondition_mut_Predicate self args res_state res
+      /\ resolve_Predicate res_state)
+
+predicate hist_inv_Predicate (self: t_Predicate) (result_state: t_Predicate)
+
+function hist_inv_trans_Predicate (self: t_Predicate) (b: t_Predicate) (c: t_Predicate) : ()
+
+axiom hist_inv_trans_Predicate_spec:
+  forall self: t_Predicate, b: t_Predicate, c: t_Predicate [hist_inv_Predicate self b, hist_inv_Predicate b c | hist_inv_Predicate self b, hist_inv_Predicate self c | hist_inv_Predicate b c, hist_inv_Predicate self c]. ([%#sops'7] hist_inv_Predicate self b)
+    -> ([%#sops'8] hist_inv_Predicate b c) -> ([%#sops'9] hist_inv_Predicate self c)
+
+function hist_inv_refl_Predicate (self: t_Predicate) : ()
+
+axiom hist_inv_refl_Predicate_spec:
+  forall self: t_Predicate [hist_inv_Predicate self self]. [%#sops'6] hist_inv_Predicate self self
+
+function postcondition_mut_hist_inv_Predicate (self: t_Predicate) (args: t_T) (res_state: t_Predicate) (res: bool) : ()
+
+axiom postcondition_mut_hist_inv_Predicate_spec:
+  forall self: t_Predicate, args: t_T, res_state: t_Predicate, res: bool [postcondition_mut_Predicate self args res_state res | hist_inv_Predicate self res_state]. ([%#sops'4] postcondition_mut_Predicate self args res_state res)
+    -> ([%#sops'5] hist_inv_Predicate self res_state)
+
+function fn_hist_inv_Predicate (self: t_Predicate) (res_state: t_Predicate) : ()
+
+axiom fn_hist_inv_Predicate_spec:
+  forall self: t_Predicate, res_state: t_Predicate [hist_inv_Predicate self res_state]. [%#sops'3] hist_inv_Predicate self res_state
+    = (self = res_state)
+
+predicate postcondition_Predicate (self: t_Predicate) (args: t_T) (result: bool)
+
+function fn_once_Predicate (self: t_Predicate) (args: t_T) (res: bool) : ()
+
+axiom fn_once_Predicate_spec:
+  forall self: t_Predicate, args: t_T, res: bool [postcondition_once_Predicate self args res]. [%#sops'2] postcondition_once_Predicate self args res
+    = (postcondition_Predicate self args res /\ resolve_Predicate self)
+
+function fn_mut_Predicate (self: t_Predicate) (args: t_T) (res_state: t_Predicate) (res: bool) : ()
+
+axiom fn_mut_Predicate_spec:
+  forall self: t_Predicate, args: t_T, res_state: t_Predicate, res: bool [postcondition_mut_Predicate self args res_state res]. [%#sops'1] postcondition_mut_Predicate self args res_state res
+    = (postcondition_Predicate self args res /\ self = res_state)
+
+let call_Predicate (self: t_Predicate) (args: t_T) (return (x: bool)) =
+{[@stop_split] [@expl:call_Predicate requires] ([@stop_split] [@expl:call 'self' type invariant] [%#sfunction] inv_ref_Predicate self)
+  /\ ([@stop_split] [@expl:call 'args' type invariant] [%#sfunction'0] inv_tup1_ref_T args)
+  /\ ([@stop_split] [@expl:call requires] [%#sops] precondition_Predicate self args)}
+  any
+  [ return (result: bool) -> {[@stop_split] [@expl:call ensures] [%#sops'0] postcondition_Predicate self args result}
+    (! return {result}) ]
+
+predicate resolve_Info (_1: t_Info)
+
+predicate resolve_Option_Info (_1: t_Option_Info)
+
+axiom resolve_axiom [@rewrite]: forall _1: t_Option_Info [resolve_Option_Info _1]. resolve_Option_Info _1
+    = match _1 with
+      | None -> true
+      | Some x0 -> resolve_Info x0
+      end
+
+predicate precondition_closure0 (self: closure0) (args: ()) = [%#smod'12] closure0'pre self
+
+meta "rewrite_def" predicate precondition_closure0
+
+predicate postcondition_once_closure0 (self: closure0) (args: ()) (result: t_Info) =
+  [%#smod'12] closure0'post'return self result
+
+meta "rewrite_def" predicate postcondition_once_closure0
+
+let then_Info (self: bool) (f: closure0) (return (x: t_Option_Info)) =
+{[@stop_split] [@expl:then_Info requires] ([@stop_split] [@expl:then 'f' type invariant] [%#sbool] inv_closure0 f)
+  /\ ([@stop_split] [@expl:then requires] [%#sbool'0] self -> precondition_closure0 f ())}
+  any
+  [ return (result: t_Option_Info) ->
+  {[@stop_split] [@expl:then_Info ensures] ([@stop_split] [@expl:then result type invariant] [%#sbool'1] inv_Option_Info result)
+    /\ ([@stop_split] [@expl:then ensures #0] [%#sbool'2] not self -> result = None)
+    /\ ([@stop_split] [@expl:then ensures #1] [%#sbool'3] self
+    -> match result with
+      | None -> false
+      | Some t -> postcondition_once_closure0 f () t
+      end)}
+    (! return {result}) ]
+
+predicate resolve_Item (_1: t_Item)
+
+predicate resolve_closure0 [@inline:trivial] (_1: closure0) = resolve_Item _1.c0
+
+meta "rewrite_def" predicate resolve_closure0
+
+let elim_Alias (_x: t_Meta_T) (return (f0'0: t_String)) = any
+  [ _k (f0'0: t_String) -> {Alias f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim Alias] match _x with
+      | Alias _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+predicate resolve_Option_Item (_1: t_Option_Item)
+
+axiom resolve_axiom'0 [@rewrite]: forall _1: t_Option_Item [resolve_Option_Item _1]. resolve_Option_Item _1
+    = match _1 with
+      | None'0 -> true
+      | Some'0 x0 -> resolve_Item x0
+      end
+
+predicate resolve_IntoIter (_1: t_IntoIter)
+
+type t_HashMap_String_bool_RandomState_Global
+
+predicate inv_Iter (_1: t_Iter)
+
+predicate inv_HashMap_String_bool_RandomState_Global (_1: t_HashMap_String_bool_RandomState_Global)
+
+predicate invariant_ref_HashMap_String_bool_RandomState_Global [@inline:trivial] (self: t_HashMap_String_bool_RandomState_Global) =
+  [%#sinvariant'0] inv_HashMap_String_bool_RandomState_Global self
+
+meta "rewrite_def" predicate invariant_ref_HashMap_String_bool_RandomState_Global
+
+predicate inv_ref_HashMap_String_bool_RandomState_Global [@inline:trivial] (_1: t_HashMap_String_bool_RandomState_Global) =
+  invariant_ref_HashMap_String_bool_RandomState_Global _1
+
+meta "rewrite_def" predicate inv_ref_HashMap_String_bool_RandomState_Global
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let find_item_Predicate [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 571 0 579 45]
+  (items: t_Iter) (matches: t_Predicate) (aliases: t_HashMap_String_bool_RandomState_Global)
+  (return (x: t_Option_Info)) =
+{[@stop_split] [@expl:find_item_Predicate requires] ([@stop_split] [@expl:find_item 'items' type invariant] [%#smod'7] inv_Iter items)
+  /\ ([@stop_split] [@expl:find_item 'matches' type invariant] [%#smod'8] inv_ref_Predicate matches)
+  /\ ([@stop_split] [@expl:find_item 'aliases' type invariant] [%#smod'9] inv_ref_HashMap_String_bool_RandomState_Global aliases)}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = [ &result <- None ] s1
+    | s1 = into_iter_Iter [%#smod] {items} (fun (_x: t_IntoIter) -> [ &_6 <- _x ] s2)
+    | s2 = [ &iter <- _6 ] s3
+    | s3 = bb2 ]
+  | bb2 = bb2
+    [ bb2 = {[@expl:inferred invariant: type invariant] inv_IntoIter iter}
+      {[@expl:inferred invariant: type invariant] inv_Option_Info result}
+      (! s0)
+      [ s0 = MutBorrow.borrow_mut <t_IntoIter> {iter}
+          (fun (_bor: MutBorrow.t t_IntoIter) ->
+            [ &_13 <- _bor ] -{inv_IntoIter _bor.final}-
+            [ &iter <- _bor.final ] s1) [ _ck -> (! {[@expl:type invariant] inv_IntoIter iter} any) ]
+      | s1 = MutBorrow.borrow_final <t_IntoIter> {_13.current} {MutBorrow.get_id _13}
+          (fun (_bor: MutBorrow.t t_IntoIter) ->
+            [ &_12 <- _bor ] -{inv_IntoIter _bor.final}-
+            [ &_13 <- { _13 with current = _bor.final } ] s2)
+        [ _ck -> (! {[@expl:type invariant] inv_IntoIter _13.current} any) ]
+      | s2 = next_IntoIter [%#smod] {_12} (fun (_x: t_Option_Item) -> [ &_11 <- _x ] s3)
+      | s3 = s4 [ _ck -> (! {[@expl:type invariant] inv_refmut_IntoIter _13} any) ]
+      | s4 = -{resolve_refmut_IntoIter _13}- s5
+      | s5 = any [ br0 -> {_11 = None'0} (! bb6) | br1 (x0: t_Item) -> {_11 = Some'0 x0} (! bb7) ] ]
+      [ bb7 = s0
+        [ s0 = elim_Some {_11} (fun (r0: t_Item) -> [ &item <- r0 ] s1)
+        | s1 = as_inner_Item [%#smod'0] {item} (fun (_x: t_Qualified_Meta_T) -> [ &_20 <- _x ] s2)
+        | s2 = any
+          [ br0 (x0: t_Meta_T) -> {_20 = Allow x0} (! bb12) | br1 (x0: t_Meta_T) -> {_20 = Forbid x0} (! bb13) ] ]
+      | bb13 = s0
+        [ s0 = elim_Forbid {_20} (fun (r0: t_Meta_T) -> [ &x <- r0 ] s1)
+        | s1 = [ &_19 <- { f0 = ([%#smod'1] false); f1 = x } ] s2
+        | s2 = bb14 ]
+      | bb12 = s0
+        [ s0 = elim_Allow {_20} (fun (r0: t_Meta_T) -> [ &x'0 <- r0 ] s1)
+        | s1 = [ &_19 <- { f0 = ([%#smod'2] true); f1 = x'0 } ] s2
+        | s2 = bb14 ]
+      | bb14 = s0
+        [ s0 = [ &judgement <- _19.f0 ] s1
+        | s1 = [ &who <- _19.f1 ] s2
+        | s2 = [ &info <- { c0 = item } ] s3
+        | s3 = any
+          [ br0 -> {who = All} (! bb16)
+          | br1 (x0: t_T) -> {who = Only x0} (! bb20)
+          | br2 (x0: t_String) -> {who = Alias x0} (! bb19) ] ]
+      | bb20 = s0
+        [ s0 = elim_Only {who} (fun (r0: t_T) -> [ &ident <- r0 ] s1)
+        | s1 = [ &ident'0 <- ident ] s2
+        | s2 = [ &_39 <- ident'0 ] s3
+        | s3 = call_Predicate [%#smod'3] {matches} {_39} (fun (_x: bool) -> [ &_37 <- _x ] s4)
+        | s4 = any [ br0 -> {_37 = false} (! bb28) | br1 -> {_37} (! bb27) ] ]
+      | bb27 = s0
+        [ s0 = s1 [ _ck -> (! {[@expl:type invariant] inv_Option_Info result} any) ]
+        | s1 = -{resolve_Option_Info result}- s2
+        | s2 = then_Info [%#smod'4] {judgement} {info} (fun (_x: t_Option_Info) -> [ &_41 <- _x ] s3)
+        | s3 = [ &result <- _41 ] s4
+        | s4 = bb2 ]
+      | bb28 = s0
+        [ s0 = s1 [ _ck -> (! {[@expl:type invariant] inv_closure0 info} any) ]
+        | s1 = -{resolve_closure0 info}- s2
+        | s2 = bb2 ]
+      | bb16 = s0
+        [ s0 = s1 [ _ck -> (! {[@expl:type invariant] inv_Option_Info result} any) ]
+        | s1 = -{resolve_Option_Info result}- s2
+        | s2 = then_Info [%#smod'5] {judgement} {info} (fun (_x: t_Option_Info) -> [ &_32 <- _x ] s3)
+        | s3 = [ &result <- _32 ] s4
+        | s4 = bb2 ] ] ]
+  | bb19 = s0
+    [ s0 = elim_Alias {who} (fun (r0: t_String) -> [ &id <- r0 ] s1)
+    | s1 = [ &id'0 <- id ] s2
+    | s2 = {[%#smod'6] false} any ]
+  | bb6 = s0
+    [ s0 = s1 [ _ck -> (! {[@expl:type invariant] inv_Option_Item _11} any) ]
+    | s1 = -{resolve_Option_Item _11}- s2
+    | s2 = s3 [ _ck -> (! {[@expl:type invariant] inv_IntoIter iter} any) ]
+    | s3 = -{resolve_IntoIter iter}- s4
+    | s4 = [ &_ret <- result ] s5
+    | s5 = return {_ret} ] ]
+  [ & _ret: t_Option_Info = Any.any_l ()
+  | & items: t_Iter = items
+  | & matches: t_Predicate = matches
+  | & aliases: t_HashMap_String_bool_RandomState_Global = aliases
+  | & result: t_Option_Info = Any.any_l ()
+  | & _6: t_IntoIter = Any.any_l ()
+  | & iter: t_IntoIter = Any.any_l ()
+  | & _11: t_Option_Item = Any.any_l ()
+  | & _12: MutBorrow.t t_IntoIter = Any.any_l ()
+  | & _13: MutBorrow.t t_IntoIter = Any.any_l ()
+  | & item: t_Item = Any.any_l ()
+  | & judgement: bool = Any.any_l ()
+  | & who: t_Meta_T = Any.any_l ()
+  | & _19: tup2_bool_ref_Meta_T = Any.any_l ()
+  | & _20: t_Qualified_Meta_T = Any.any_l ()
+  | & x: t_Meta_T = Any.any_l ()
+  | & x'0: t_Meta_T = Any.any_l ()
+  | & info: closure0 = Any.any_l ()
+  | & _32: t_Option_Info = Any.any_l ()
+  | & ident: t_T = Any.any_l ()
+  | & ident'0: t_T = Any.any_l ()
+  | & _37: bool = Any.any_l ()
+  | & _39: t_T = Any.any_l ()
+  | & _41: t_Option_Info = Any.any_l ()
+  | & id: t_String = Any.any_l ()
+  | & id'0: t_String = Any.any_l ()
+  | & _46: bool = Any.any_l ()
+  | & _49: t_Option_Info = Any.any_l ()
+  | & _50: bool = Any.any_l ()
+  | & _51: bool = Any.any_l ()
+  | & _54: bool = Any.any_l ()
+  | & _55: closure0 = Any.any_l ()
+  | & _56: bool = Any.any_l ()
+  | & _57: bool = Any.any_l ()
+  | & _58: closure0 = Any.any_l () ])
+  [ return (result: t_Option_Info) ->
+  {[@stop_split] [@expl:find_item result type invariant] [%#smod'10] inv_Option_Info result}
+    (! return {result}) ]

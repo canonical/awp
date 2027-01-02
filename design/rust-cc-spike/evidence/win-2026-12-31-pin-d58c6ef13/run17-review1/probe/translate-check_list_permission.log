@@ -1,0 +1,23 @@
+error[E0277]: the trait bound `User: creusot_std::model::DeepModel` is not satisfied
+   --> src/sudoers/mod.rs:198:28
+    |
+198 |         let mut flags = if request.inspected_user != invoking_user {
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `creusot_std::model::DeepModel` is not implemented for `User`
+    |
+    = note: required for `&User` to implement `creusot_std::model::DeepModel`
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `sudo-rs` (lib) due to 1 previous error; 70 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

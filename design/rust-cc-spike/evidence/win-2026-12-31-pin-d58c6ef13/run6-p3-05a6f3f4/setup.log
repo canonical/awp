@@ -1,0 +1,44 @@
+
+<><> Required setup - please read <><><><><><><><><><><><><><><><><><><><><><><>
+
+  In normal operation, opam only alters files within ~/.opam.
+
+  However, to best integrate with your system, some environment variables
+  should be set. If you allow it to, this initialisation step will update
+  your sh configuration by adding the following line to ~/.profile:
+
+    test -r '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' && . '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' > /dev/null 2> /dev/null || true
+
+  Otherwise, every time you want to access your opam installation, you will
+  need to run:
+
+    eval $(opam env)
+
+  You can always re-run this setup with 'opam init' later.
+
+[WARNING] Shell not updated in non-interactive mode: use --shell-setup
++ cargo run --bin creusot-install --
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.05s
+     Running `target/debug/creusot-install`
+Installing Why3 and Why3find...
+[creusot-deps.dev] synchronised (file:///home/r261231-spike-rust-cc-pr1/.local/share/creusot)
+The following actions will be performed:
+=== recompile 1 package
+  ↻ creusot-deps dev (pinned)
+
+<><> Processing actions <><><><><><><><><><><><><><><><><><><><><><><><><><><><>
+⬇ retrieved creusot-deps.dev  (no changes)
+⊘ removed   creusot-deps.dev
+∗ installed creusot-deps.dev
+Done.
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.04s
+     Running `target/debug/prelude-generator`
+Building prelude...
+Installing prelude...
+Installing cargo-creusot...
+Installing creusot-rustc...
+Install Alt-Ergo 2.6.4...Skipped download (cached)
+Install Z3 5.3.2...Skipped download (cached)
+Install CVC4 1.8...Skipped download (cached)
+Install CVC5 1.4.1...Skipped download (cached)
+Install Colibri2 0.7.1...Skipped download (cached)

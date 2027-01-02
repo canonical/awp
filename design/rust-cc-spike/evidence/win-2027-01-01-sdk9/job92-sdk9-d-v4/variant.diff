@@ -1,0 +1,52 @@
+68a69,75
+>     // hints only (the shipped provers, creusot-sdk-plan.md R6): one unfolding of `join_char` on
+>     // each side, then `cons` moved past `snoc` and `concat`
+>     proof_assert!(p.len() == 1 ==> (join_char(p.tail().cons(p[0].cons(x)), c) == p[0].cons(x) && join_char(p, c) == p[0]));
+>     proof_assert!(p.len() >= 2 ==> join_char(p.tail().cons(p[0].cons(x)), c) == p[0].cons(x).snoc(c).concat(join_char(p.tail(), c)));
+>     proof_assert!(p.len() >= 2 ==> join_char(p, c) == p[0].snoc(c).concat(join_char(p.tail(), c)));
+>     proof_assert!(p[0].cons(x).snoc(c).ext_eq(p[0].snoc(c).cons(x)));
+>     proof_assert!(p[0].snoc(c).cons(x).concat(join_char(p.tail(), c)).ext_eq(p[0].snoc(c).concat(join_char(p.tail(), c)).cons(x)));
+117a125,141
+>         // hints only (the shipped provers, creusot-sdk-plan.md R6): with x = a[0].snoc(c),
+>         // y = join_char(a.tail(), c), z = join_char(b, c) and w = [c] ++ z: one unfolding of
+>         // `join_char` on each side, `snoc` as a concatenation, then `Seq::concat_assoc` (proved
+>         // upstream), one rewriting a step
+>         proof_assert!(
+>             join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(a.tail().concat(b), c))
+>         );
+>         proof_assert!(join_char(a, c) == a[0].snoc(c).concat(join_char(a.tail(), c)));
+>         proof_assert!(join_char(a.tail(), c).snoc(c).ext_eq(join_char(a.tail(), c).concat(Seq::singleton(c))));
+>         proof_assert!(a[0].snoc(c).concat(join_char(a.tail(), c)).snoc(c).ext_eq(a[0].snoc(c).concat(join_char(a.tail(), c)).concat(Seq::singleton(c))));
+>         Seq::concat_assoc(join_char(a.tail(), c), Seq::singleton(c), join_char(b, c));
+>         Seq::concat_assoc(a[0].snoc(c), join_char(a.tail(), c), Seq::singleton(c).concat(join_char(b, c)));
+>         Seq::concat_assoc(a[0].snoc(c).concat(join_char(a.tail(), c)), Seq::singleton(c), join_char(b, c));
+>         proof_assert!(join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(a.tail(), c).snoc(c).concat(join_char(b, c))));
+>         proof_assert!(join_char(a.tail(), c).snoc(c).concat(join_char(b, c)) == join_char(a.tail(), c).concat(Seq::singleton(c).concat(join_char(b, c))));
+>         proof_assert!(join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(a.tail(), c)).concat(Seq::singleton(c).concat(join_char(b, c))));
+>         proof_assert!(join_char(a, c).snoc(c).concat(join_char(b, c)) == a[0].snoc(c).concat(join_char(a.tail(), c)).concat(Seq::singleton(c).concat(join_char(b, c))));
+119a144,145
+>         proof_assert!(join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(b, c)));
+>         proof_assert!(join_char(a, c) == a[0]);
+138a165,171
+>     // hints only (the shipped provers, creusot-sdk-plan.md R6): the pieces' lengths and elements
+>     proof_assert!(0 <= m && m <= k && k + 1 == p.len());
+>     proof_assert!(a.len() == k - m + 1 && b.len() == m);
+>     proof_assert!(a.concat(b).len() == p.len());
+>     proof_assert!(forall<i> 0 <= i && i < a.len() ==> a.concat(b)[i] == a[i] && a[i] == p[i]);
+>     proof_assert!(forall<i> a.len() <= i && i < p.len() ==> a.concat(b)[i] == b[i - a.len()]);
+>     proof_assert!(forall<i> a.len() <= i && i < p.len() ==> b[i - a.len()] == p[i]);
+146a180,182
+>     proof_assert!(forall<i> 1 <= i && i <= b.len() ==> r.reverse()[i] == b[i - 1]);
+>     proof_assert!(b.cons(join_char(a, c)).len() == r.reverse().len());
+>     proof_assert!(forall<i> 1 <= i && i <= b.len() ==> b.cons(join_char(a, c))[i] == b[i - 1]);
+150a187,188
+>         proof_assert!(b.cons(join_char(a, c)).tail().len() == b.len());
+>         proof_assert!(forall<i> 0 <= i && i < b.len() ==> b.cons(join_char(a, c)).tail()[i] == b[i]);
+273a312,316
+>                 proof_assert!(ab.concat(bc).len() == ab.len() + bc.len());
+>                 proof_assert!(ab.concat(bc).len() <= a.pending().len());
+>                 proof_assert!(c.pending().len() == a.pending().len() - ab.concat(bc).len());
+>                 proof_assert!(forall<i> 0 <= i && i < c.pending().len() ==>
+>                     c.pending()[i] == a.pending()[ab.concat(bc).len() + i]);
+275a319
+>                 proof_assert!(c.pending() == a.pending().subsequence(ab.concat(bc).len(), a.pending().len()));

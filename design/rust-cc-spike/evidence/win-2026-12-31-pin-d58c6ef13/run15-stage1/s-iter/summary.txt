@@ -1,0 +1,19 @@
+pos rc=1 ice=no
+neg rc=1 ice=no
+pos UNEXPECTED: failed=[vc_first_I]
+neg as-expected
+p8-list as-expected
+n1 rc=1 ice=no
+n6 rc=1 ice=no
+n7 rc=1 ice=no
+n8 rc=1 ice=no
+n10 rc=1 ice=no
+t4-literal rc=1 ice=no
+n1 as-expected
+n6 as-expected
+n7 as-expected
+n8 as-expected
+n10 as-expected
+t4-literal as-expected
+n9 rc=1 ice=no
+n9 as-expected

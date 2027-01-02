@@ -1,0 +1,5 @@
+spec src/sudoers/basic_parser.rs 1
+spec src/sudoers/ast.rs 5
+spec src/sudoers/tokens.rs 2
+spec src/common/path.rs 1
+spec src/common/string.rs 1 (written, option b)

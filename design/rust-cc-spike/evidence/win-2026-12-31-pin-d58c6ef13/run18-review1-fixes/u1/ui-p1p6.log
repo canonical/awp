@@ -1,0 +1,57 @@
+   Compiling creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/creusot-std)
+   Compiling creusot-tests v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/tests)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 1.60s
+     Running tests/ui.rs (target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef)
+Building creusot-rustc...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.09s
+Building cargo-creusot...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.07s
+Translating creusot-std... ok
+[Jtests/should_fail/bug/2254.rs: failure
+tests/should_fail/bug/2254.stderr
+- 39 ┊            and 47 others
++ 39 ┊            and 49 others
+...- 61 ┊            and 47 others
+...+ 61 ┊            and 49 others
+[Jtests/should_fail/unsupported/char_pattern.rs: failure
+tests/should_fail/unsupported/char_pattern.coma
++  1 ┊ module M_char_match_bad
++  2 ┊   use creusot.prelude.Char
++  3 ┊   use creusot.prelude.Any
++  4 ┊ 
++  5 ┊   meta "compute_max_steps" 1000000
++  6 ┊ 
++  7 ┊   meta "select_lsinst" "all"
++  8 ┊ 
++  9 ┊   let char_match_bad (x: Char.t) (return (x'0: ())) = (! bb0
++ 10 ┊     [ bb0 = any [ br0 -> {x = Char.of_int 97} (! bb4) | default -> -{x <> Char.of_int 97}- (! bb4) ]
++ 11 ┊     | bb4 = return {_ret} ] [ & _ret: () = Any.any_l () | & x: Char.t = x ])
++ 12 ┊     [ return (result: ()) -> (! return {result}) ]
++ 13 ┊ end
+tests/should_fail/unsupported/char_pattern.stderr
+-  1 ┊ error: match on char is currently unsupported
+-  2 ┊  --> char_pattern.rs:4:5
+-  3 ┊   |
+-  4 ┊ 4 |     match x {
+-  5 ┊   |     ^^^^^^^
+-  6 ┊ 
+-  7 ┊ error: aborting due to 1 previous error
+-  8 ┊ 
+[Jtests/should_succeed/lang/const.rs: failure
+tests/should_succeed/lang/const.coma
+- 738 ┊   constant const_STR : string
+- 739 ┊ 
+- 740 ┊   let set_STR (return) = bb0
+- 741 ┊     [ bb0 = s0 [ s0 = [ &_ret <- "Hello" ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ]
+- 742 ┊     [ return (_const: string) -> -{const_STR = _const}- return ]
++ 738 ┊   constant const_STR: string = "Hello"
+- 748 ┊   let str (return (x: string)) = (! set_STR
+- 749 ┊       (bb0
+- 750 ┊       [ bb0 = s0 [ s0 = [ &_ret <- const_STR ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ]))
++ 744 ┊   let str (return (x: string)) = (! bb0
++ 745 ┊     [ bb0 = s0 [ s0 = [ &_ret <- const_STR ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ])
+3 failures out of 561 tests
+error: test failed, to rerun pass `-p creusot-tests --test ui`
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6/target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef --quiet` (exit status: 1)

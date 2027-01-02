@@ -1,0 +1,200 @@
+
+<><> Required setup - please read <><><><><><><><><><><><><><><><><><><><><><><>
+
+  In normal operation, opam only alters files within ~/.opam.
+
+  However, to best integrate with your system, some environment variables
+  should be set. If you allow it to, this initialisation step will update
+  your sh configuration by adding the following line to ~/.profile:
+
+    test -r '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' && . '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' > /dev/null 2> /dev/null || true
+
+  Otherwise, every time you want to access your opam installation, you will
+  need to run:
+
+    eval $(opam env)
+
+  You can always re-run this setup with 'opam init' later.
+
+[WARNING] Shell not updated in non-interactive mode: use --shell-setup
++ cargo run --bin creusot-install --
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `target/debug/creusot-install`
+Installing Why3 and Why3find...
+[NOTE] Package creusot-deps does not exist in opam repositories registered in the current switch.
+The following additional pinnings are required by creusot-deps.dev:
+  - why3.git-05bf4ddf at git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a
+  - why3-ide.git-05bf4ddf at git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a
+  - why3find.git-89dd8721 at git+https://github.com/creusot-rs/why3find.git#89dd8721fb9de7fea5d00e58ebdabdc75a8235b8
+Pin and install them? [Y/n] y
+[why3.git-05bf4ddf] synchronised (no changes)
+why3 is now pinned to git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a (version git-05bf4ddf)
+[why3-ide.git-05bf4ddf] synchronised (no changes)
+why3-ide is now pinned to git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a (version git-05bf4ddf)
+[why3find.git-89dd8721] synchronised (no changes)
+why3find is now pinned to git+https://github.com/creusot-rs/why3find.git#89dd8721fb9de7fea5d00e58ebdabdc75a8235b8 (version git-89dd8721)
+creusot-deps is now pinned to file:///home/r261231-spike-rust-cc-pr1/.local/share/creusot (version dev)
+
+<><> Installing new switch packages <><><><><><><><><><><><><><><><><><><><><><>
+Switch invariant: ["ocaml" {>= "4.05.0"}]
+The following actions will be performed:
+=== install 50 packages
+  ∗ base-bigarray         base                  [required by cairo2]
+  ∗ base-domains          base
+  ∗ base-effects          base
+  ∗ base-nnp              base
+  ∗ base-threads          base                  [required by dune]
+  ∗ base-unix             base                  [required by dune]
+  ∗ cairo2                0.6.5                 [required by lablgtk3]
+  ∗ camlp-streams         5.0.1                 [required by lablgtk3, lablgtk3-sourceview3]
+  ∗ camlzip               1.14                  [required by creusot-deps]
+  ∗ conf-autoconf         1                     [required by why3, why3-ide]
+  ∗ conf-cairo            1                     [required by cairo2]
+  ∗ conf-gmp              5                     [required by zarith]
+  ∗ conf-gtk3             18                    [required by lablgtk3]
+  ∗ conf-gtksourceview3   0+2                   [required by lablgtk3-sourceview3]
+  ∗ conf-pkg-config       5                     [required by conf-zlib, zarith]
+  ∗ conf-zlib             1                     [required by camlzip]
+  ∗ cpu                   2.0.0                 [required by why3find]
+  ∗ creusot-deps          dev (pinned)
+  ∗ csexp                 1.6.0                 [required by dune-private-libs]
+  ∗ dune                  3.23.1                [required by why3-ide, ocamlgraph, why3, why3find]
+  ∗ dune-configurator     3.23.1                [required by cairo2]
+  ∗ dune-private-libs     3.23.1                [required by dune-site]
+  ∗ dune-site             3.23.1                [required by why3find]
+  ∗ dyn                   3.23.1                [required by dune-private-libs]
+  ∗ fs-io                 3.23.1                [required by stdune]
+  ∗ lablgtk3              3.1.5                 [required by why3-ide]
+  ∗ lablgtk3-sourceview3  3.1.5                 [required by why3-ide]
+  ∗ menhir                20260209              [required by why3]
+  ∗ menhirCST             20260209              [required by menhir]
+  ∗ menhirGLR             20260209              [required by menhir]
+  ∗ menhirLib             20260209              [required by menhir]
+  ∗ menhirSdk             20260209              [required by menhir]
+  ∗ ocaml                 5.3.0
+  ∗ ocaml-base-compiler   5.3.0                 [required by ocaml]
+  ∗ ocaml-compiler        5.3.0                 [required by ocaml-base-compiler]
+  ∗ ocaml-config          3                     [required by ocaml]
+  ∗ ocaml-options-vanilla 1
+  ∗ ocamlfind             1.9.8                 [required by why3, camlzip, why3-ide]
+  ∗ ocamlgraph            2.2.0                 [required by creusot-deps]
+  ∗ ordering              3.23.1                [required by dyn, stdune]
+  ∗ pp                    2.0.0                 [required by dune-private-libs]
+  ∗ stdune                3.23.1                [required by dune-private-libs]
+  ∗ terminal_size         0.2.0                 [required by why3find]
+  ∗ top-closure           3.23.1                [required by stdune]
+  ∗ why3                  git-05bf4ddf (pinned) [required by creusot-deps]
+  ∗ why3-ide              git-05bf4ddf (pinned) [required by creusot-deps]
+  ∗ why3find              git-89dd8721 (pinned) [required by creusot-deps]
+  ∗ xdg                   3.23.1                [required by why3find]
+  ∗ yojson                3.0.0                 [required by why3find]
+  ∗ zarith                1.14                  [required by creusot-deps]
+
+<><> Processing actions <><><><><><><><><><><><><><><><><><><><><><><><><><><><>
+∗ installed base-bigarray.base
+∗ installed base-threads.base
+∗ installed base-unix.base
+⬇ retrieved camlzip.1.14  (https://opam.ocaml.org/cache)
+⬇ retrieved camlp-streams.5.0.1  (https://opam.ocaml.org/cache)
+⬇ retrieved cairo2.0.6.5  (https://opam.ocaml.org/cache)
+∗ installed conf-autoconf.1
+⬇ retrieved conf-gmp.5  (https://opam.ocaml.org/cache)
+∗ installed conf-gmp.5
+⬇ retrieved conf-pkg-config.5  (2 extra sources)
+⬇ retrieved conf-pkg-config.5  (2 extra sources)
+∗ installed conf-pkg-config.5
+⬇ retrieved creusot-deps.dev  (file:///home/r261231-spike-rust-cc-pr1/.local/share/creusot)
+∗ installed conf-cairo.1
+∗ installed conf-gtk3.18
+∗ installed conf-zlib.1
+∗ installed conf-gtksourceview3.0+2
+⬇ retrieved cpu.2.0.0  (https://opam.ocaml.org/cache)
+⬇ retrieved csexp.1.6.0  (https://opam.ocaml.org/cache)
+⬇ retrieved menhir.20260209, menhirCST.20260209, menhirGLR.20260209, menhirLib.20260209, menhirSdk.20260209  (https://opam.ocaml.org/cache)
+⬇ retrieved dune.3.23.1, dune-configurator.3.23.1, dune-private-libs.3.23.1, dune-site.3.23.1, dyn.3.23.1, fs-io.3.23.1, ordering.3.23.1, stdune.3.23.1, top-closure.3.23.1, xdg.3.23.1  (https://opam.ocaml.org/cache)
+⬇ retrieved lablgtk3.3.1.5, lablgtk3-sourceview3.3.1.5  (https://opam.ocaml.org/cache)
+∗ installed ocaml-options-vanilla.1
+⬇ retrieved ocaml-config.3  (2 extra sources)
+⬇ retrieved ocaml-config.3  (2 extra sources)
+⬇ retrieved ocamlfind.1.9.8  (https://opam.ocaml.org/cache)
+⬇ retrieved ocaml-compiler.5.3.0  (https://opam.ocaml.org/cache)
+⬇ retrieved pp.2.0.0  (https://opam.ocaml.org/cache)
+⬇ retrieved terminal_size.0.2.0  (https://opam.ocaml.org/cache)
+⬇ retrieved ocamlgraph.2.2.0  (https://opam.ocaml.org/cache)
+⬇ retrieved why3.git-05bf4ddf  (no changes)
+⬇ retrieved why3-ide.git-05bf4ddf  (no changes)
+⬇ retrieved why3find.git-89dd8721  (no changes)
+⬇ retrieved zarith.1.14  (https://opam.ocaml.org/cache)
+⬇ retrieved yojson.3.0.0  (https://opam.ocaml.org/cache)
+∗ installed ocaml-compiler.5.3.0
+∗ installed ocaml-base-compiler.5.3.0
+∗ installed ocaml-config.3
+∗ installed ocaml.5.3.0
+∗ installed base-domains.base
+∗ installed base-effects.base
+∗ installed base-nnp.base
+∗ installed ocamlfind.1.9.8
+∗ installed camlzip.1.14
+∗ installed zarith.1.14
+∗ installed dune.3.23.1
+∗ installed csexp.1.6.0
+∗ installed camlp-streams.5.0.1
+∗ installed fs-io.3.23.1
+∗ installed menhirCST.20260209
+∗ installed dune-configurator.3.23.1
+∗ installed menhirGLR.20260209
+∗ installed cpu.2.0.0
+∗ installed menhirLib.20260209
+∗ installed menhirSdk.20260209
+∗ installed cairo2.0.6.5
+∗ installed ocamlgraph.2.2.0
+∗ installed ordering.3.23.1
+∗ installed pp.2.0.0
+∗ installed terminal_size.0.2.0
+∗ installed dyn.3.23.1
+∗ installed top-closure.3.23.1
+∗ installed menhir.20260209
+∗ installed lablgtk3.3.1.5
+∗ installed xdg.3.23.1
+∗ installed lablgtk3-sourceview3.3.1.5
+∗ installed yojson.3.0.0
+∗ installed stdune.3.23.1
+∗ installed dune-private-libs.3.23.1
+∗ installed dune-site.3.23.1
+∗ installed why3.git-05bf4ddf
+∗ installed why3-ide.git-05bf4ddf
+∗ installed why3find.git-89dd8721
+∗ installed creusot-deps.dev
+Done.
+# To update the current shell environment, run: eval $(opam env --switch=/home/r261231-spike-rust-cc-pr1/.local/share/creusot)
+   Compiling prelude-generator v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/prelude-generator)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
+     Running `target/debug/prelude-generator`
+Building prelude...
+Installing prelude...
+Installing cargo-creusot...
+Installing creusot-rustc...
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0100 29.66M 100 29.66M   0      0 25.03M      0   00:01   00:01              0100 29.66M 100 29.66M   0      0 25.02M      0   00:01   00:01              0100 29.66M 100 29.66M   0      0 25.02M      0   00:01   00:01              0
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0 75 66.25M  75 50.10M   0      0 37.72M      0   00:01   00:01         47.94M100 66.25M 100 66.25M   0      0 43.40M      0   00:01   00:01         47.94M100 66.25M 100 66.25M   0      0 43.40M      0   00:01   00:01         47.94M100 66.25M 100 66.25M   0      0 43.39M      0   00:01   00:01         47.94M
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0100 20.93M 100 20.93M   0      0 24.44M      0                              0100 20.93M 100 20.93M   0      0 24.44M      0                              0100 20.93M 100 20.93M   0      0 24.43M      0                              0
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0 38 112.9M  38 42.99M   0      0 33.80M      0   00:03   00:01   00:02 42.65M 70 112.9M  70 80.10M   0      0 35.10M      0   00:03   00:02   00:01 39.69M100 112.9M 100 112.9M   0      0 36.41M      0   00:03   00:03         39.69M100 112.9M 100 112.9M   0      0 36.41M      0   00:03   00:03         39.69M100 112.9M 100 112.9M   0      0 36.41M      0   00:03   00:03         39.69M
+Install Alt-Ergo 2.6.4...Install Z3 5.3.2...Install CVC4 1.8...Install CVC5 1.4.1...Generating /home/r261231-spike-rust-cc-pr1/.config/creusot/why3.conf
+error: unexpected argument '--version' found
+
+  tip: to pass '--version' as a value, use '-- --version'
+
+Usage: creusot-rustc [RUSTC_OPTIONS] -- [OPTIONS]
+
+For more information, try '--help'.

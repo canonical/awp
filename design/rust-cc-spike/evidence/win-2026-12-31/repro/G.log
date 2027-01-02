@@ -1,0 +1,146 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling libc v0.2.189
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.3
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.26.1
+    Checking glob v0.3.4
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/repro/G)
+warning: support for trait objects (dyn) is limited and experimental
+  --> src/pam/rpassword.rs:88:12
+   |
+88 |         if sink.write(&[BACKSPACE, b' ', BACKSPACE]).is_err() {
+   |            ^^^^
+   |
+   = note: `#[warn(creusot::experimental)]` on by default
+
+warning: support for trait objects (dyn) is limited and experimental
+  --> src/pam/rpassword.rs:97:13
+   |
+97 |     let _ = sink.write(b"\x1b[0K");
+   |             ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:128:26
+    |
+128 |         write_unbuffered(sink, prompt.as_bytes())?;
+    |                          ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:147:48
+    |
+147 |         let res = read_unbuffered(&mut reader, sink, &hide_input);
+    |                                                ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:166:38
+    |
+166 |             let _ = write_unbuffered(sink, b"\n");
+    |                                      ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:203:25
+    |
+203 |                 let _ = self.sink.write(BULLET);
+    |                         ^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:211:36
+    |
+211 |                     erase_feedback(self.sink, 1);
+    |                                    ^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:220:32
+    |
+220 |                 erase_feedback(self.sink, *len);
+    |                                ^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:235:9
+    |
+235 |         sink,
+    |         ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:276:25
+    |
+276 |                 let _ = feedback.sink.write(b"(no echo)");
+    |                         ^^^^^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:303:5
+    |
+303 |     sink.write_all(text)?;
+    |     ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:304:5
+    |
+304 |     sink.flush()
+    |     ^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:454:26
+    |
+454 |         write_unbuffered(self.sink(), text.as_bytes())
+    |                          ^^^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:460:26
+    |
+460 |         write_unbuffered(self.sink(), BELL)
+    |                          ^^^^^^^^^^^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:464:46
+    |
+464 |       fn sink(&mut self) -> &mut dyn io::Write {
+    |  ______________________________________________^
+465 | |         match self {
+466 | |             Terminal::StdIE(_, x) => x,
+467 | |             Terminal::Tty(x) => x,
+...   |
+470 | |     }
+    | |_____^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/pam/rpassword.rs:465:9
+    |
+465 | /         match self {
+466 | |             Terminal::StdIE(_, x) => x,
+467 | |             Terminal::Tty(x) => x,
+468 | |             Terminal::Askpass(_, x) => x,
+469 | |         }
+    | |_________^
+
+warning: support for trait objects (dyn) is limited and experimental
+   --> src/sudo/cli/mod.rs:819:8
+    |
+819 |     if thing.is_absent() {
+    |        ^^^^^
+
+error: The `creusot_std` crate is not loaded. You will not be able to verify any code using Creusot until you do so.
+  |
+  = note: Don't forget to actually use creusot_std: `use creusot_std::prelude::*;`
+
+warning: `sudo-rs` (lib) generated 17 warnings
+error: could not compile `sudo-rs` (lib) due to 1 previous error; 17 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

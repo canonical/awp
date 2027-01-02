@@ -1,0 +1,25 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 34 0 34 26 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 35 4 35 19
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 34 17 34 26
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 22 8 22 28
+
+use creusot.prelude.Any
+
+type t_UserId
+
+predicate inv_UserId (_1: t_UserId)
+
+constant const_ROOT [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 22 8 22 28] : t_UserId
+
+axiom const_ROOT_spec: [%#slib'1] inv_UserId const_ROOT
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let root [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 34 0 34 26]
+  (return (x: t_UserId)) = (! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- [%#slib] const_ROOT ] s1 | s1 = return {_ret} ] ] [ & _ret: t_UserId = Any.any_l () ])
+  [ return (result: t_UserId) -> {[@stop_split] [@expl:root result type invariant] [%#slib'0] inv_UserId result}
+    (! return {result}) ]

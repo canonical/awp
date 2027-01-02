@@ -1,0 +1,9 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_n4d": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_set_DX": { "prover": "alt-ergo", "time": 0.031 }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+ok n=0 commits=1
+n=0 rc=0
+ok n=100 commits=1
+n=100 rc=0
+ok n=935 commits=2
+n=935 rc=0
+
+thread 'main' (3913630) panicked at main.rs:102:42:
+slice index starts at 1 but ends at 0
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/std/src/panicking.rs:686:5
+   1: core::panicking::panic_fmt
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/panicking.rs:80:14
+   2: core::slice::index::slice_index_fail
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/panic.rs:152:9
+   3: <main::internal::SysLogMessageWriter as core::fmt::Write>::write_str
+   4: core::fmt::write
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs:1732:20
+   5: <core::fmt::rt::Argument>::fmt
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/rt.rs:152:76
+   6: core::fmt::write
+   7: <main::Syslog as main::Log>::log
+   8: main::main
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+n=936 rc=101
+ok n=937 commits=2
+n=937 rc=0
+
+thread 'main' (3913632) panicked at main.rs:102:42:
+slice index starts at 1 but ends at 0
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/std/src/panicking.rs:686:5
+   1: core::panicking::panic_fmt
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/panicking.rs:80:14
+   2: core::slice::index::slice_index_fail
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/panic.rs:152:9
+   3: <main::internal::SysLogMessageWriter as core::fmt::Write>::write_str
+   4: core::fmt::write
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/mod.rs:1732:20
+   5: <core::fmt::rt::Argument>::fmt
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/fmt/rt.rs:152:76
+   6: core::fmt::write
+   7: <main::Syslog as main::Log>::log
+   8: main::main
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+n=1890 rc=101
+ok n=1891 commits=3
+n=1891 rc=0
+ok n=2000 commits=3
+n=2000 rc=0
+
+thread 'main' (3913635) panicked at main.rs:65:82:
+called `Result::unwrap()` on an `Err` value: InteriorNul { position: 1 }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/std/src/panicking.rs:686:5
+   1: core::panicking::panic_fmt
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed::unwrap_failed_inner
+             at /rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/result.rs:1946:9
+   3: core::result::unwrap_failed::<core::ffi::c_str::FromBytesWithNulError>
+   4: <main::Syslog as main::Log>::log
+   5: main::main
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+nul rc=101

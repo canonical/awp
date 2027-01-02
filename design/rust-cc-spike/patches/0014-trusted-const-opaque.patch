@@ -1,0 +1,20 @@
+diff --git a/creusot/src/backend/module_context/elaborator.rs b/creusot/src/backend/module_context/elaborator.rs
+index 5eff7b422..609680b0b 100644
+--- a/creusot/src/backend/module_context/elaborator.rs
++++ b/creusot/src/backend/module_context/elaborator.rs
+@@ -524,10 +524,14 @@ impl<'a, 'ctx, 'tcx> Expander<'a, 'ctx, 'tcx> {
+         sig_add_type_invariant_spec(ctx, typing_env, names.source_id(), &mut pre_sig, def_id);
+         let sig = lower_logic_sig(ctx, &names, name, &pre_sig, def_id);
+ 
++        // awp carried patch P14: a trusted constant is opaque (no setter): its value is hidden,
++        // as for any trusted item (a setter built from its body may name fields that are unbound
++        // in the caller's module: `ERROR_UNBOUND_f0`, awp `upstream/creusot-trusted-const-setter-unbound.md`)
+         let opaque = is_self
+             || pre_sig.contract.has_user_contract()
+             || pre_sig.contract.const_param()
+-            || matches!(trait_resol, TraitResolved::UnknownFound);
++            || matches!(trait_resol, TraitResolved::UnknownFound)
++            || crate::backend::is_trusted_item(ctx.tcx, def_id);
+         if opaque {
+             val(sig, DeclKind::Constant)
+         } else if let Some(term) =

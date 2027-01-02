@@ -1,0 +1,137 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.192
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking awp-cc-rust-fixture v0.1.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c2)
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:40:11
+   |
+40 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 33 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:43:11
+   |
+43 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:95:11
+   |
+95 | #[cfg(not(creusot))]
+   |           ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+   --> src/lib.rs:100:11
+    |
+100 | #[cfg(not(creusot))]
+    |           ^^^^^^^
+    |
+    = help: consider using a Cargo feature instead
+    = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+             [lints.rust]
+             unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+    = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition name: `creusot`
+   --> src/lib.rs:142:7
+    |
+142 | #[cfg(creusot)]
+    |       ^^^^^^^
+    |
+    = help: consider using a Cargo feature instead
+    = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+             [lints.rust]
+             unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+    = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+error: internal compiler error: /rustc-dev/11177f2235f0c842b00f82c558ad9480c0c3a895/compiler/rustc_middle/src/ty/normalize_erasing_regions.rs:201:13: Failed to normalize Alias(No, Alias { kind: Projection { def_id: DefId(20:1214 ~ creusot_std[2e3b]::model::DeepModel::DeepModelTy) }, args: [Q<T/#0>], .. }) in typing_env=TypingEnv { typing_mode: TypingModeEqWrapper(Typeck { defining_opaque_types_and_generators: [] }), param_env: ParamEnv { caller_bounds: [Binder { value: TraitPredicate(<T as std::cmp::PartialEq>, polarity:Positive), bound_vars: [] }, Binder { value: TraitPredicate(<T as std::marker::Sized>, polarity:Positive), bound_vars: [] }] } }, maybe try to call `try_normalize_erasing_regions` instead
+
+
+thread 'rustc' (1175888) panicked at /rustc-dev/11177f2235f0c842b00f82c558ad9480c0c3a895/compiler/rustc_middle/src/ty/normalize_erasing_regions.rs:201:13:
+Box<dyn Any>
+stack backtrace:
+   0: std::panicking::begin_panic::<rustc_errors::ExplicitBug>
+   1: <rustc_errors::diagnostic::BugAbort as rustc_errors::diagnostic::EmissionGuarantee>::emit_producing_guarantee
+   2: rustc_middle::util::bug::opt_span_bug_fmt::<rustc_span::span_encoding::Span>::{closure#0}
+   3: rustc_middle::ty::context::tls::with_opt::<rustc_middle::util::bug::opt_span_bug_fmt<rustc_span::span_encoding::Span>::{closure#0}, !>::{closure#0}
+   4: rustc_middle::ty::context::tls::with_context_opt::<rustc_middle::ty::context::tls::with_opt<rustc_middle::util::bug::opt_span_bug_fmt<rustc_span::span_encoding::Span>::{closure#0}, !>::{closure#0}, !>
+   5: rustc_middle::util::bug::bug_fmt
+   6: <rustc_middle::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder as rustc_type_ir::fold::TypeFolder<rustc_middle::ty::context::TyCtxt>>::fold_ty
+   7: <creusot::translation::pearlite::Term as rustc_type_ir::fold::TypeFoldable<rustc_middle::ty::context::TyCtxt>>::fold_with::<rustc_middle::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder>
+   8: <creusot::translation::pearlite::Term as rustc_type_ir::fold::TypeFoldable<rustc_middle::ty::context::TyCtxt>>::fold_with::<rustc_middle::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder>
+   9: <creusot::translation::pearlite::Term as rustc_type_ir::fold::TypeFoldable<rustc_middle::ty::context::TyCtxt>>::fold_with::<rustc_middle::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder>
+  10: <rustc_middle::ty::context::TyCtxt>::normalize_erasing_regions::<creusot::translation::pearlite::Term>
+  11: creusot::translation::pearlite::normalize::normalize
+  12: <creusot::translation::specification::PreContract>::normalize
+  13: creusot::translation::traits::logic_refinement_term
+  14: <creusot::ctx::TranslationCtx>::trait_impl
+  15: creusot::backend::traits::lower_impl
+  16: <creusot::backend::Why3Generator>::translate
+  17: creusot::translation::after_analysis
+  18: <creusot::callbacks::ToWhy as rustc_driver_impl::Callbacks>::after_expansion
+  19: rustc_interface::interface::run_compiler::<(), rustc_driver_impl::run_compiler::{closure#0}>::{closure#2}
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+note: using internal features is not supported and expected to cause internal compiler errors when used incorrectly
+
+note: please attach the file at `/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c2/rustc-ice-2026-12-31T08_02_35-1175887.txt` to your bug report
+
+note: rustc 1.99.0-nightly (11177f223 2026-08-02) running on x86_64-unknown-linux-gnu
+
+note: compiler flags: --crate-type lib -C embed-bitcode=no -C debuginfo=2
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+warning: `awp-cc-rust-fixture` (lib) generated 5 warnings
+error: could not compile `awp-cc-rust-fixture` (lib); 5 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/.local/share/creusot/toolchains/nightly-2026-08-03/bin/creusot-rustc --crate-name awp_cc_rust_fixture --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=1807f631812f3462 -C extra-filename=-c4fa68e1ed52d1c0 --out-dir /home/r261231-spike-rust-cc-pr1/spike/work/s1c-c2/target/creusot/debug/build/awp-cc-rust-fixture/c4fa68e1ed52d1c0/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c2/target/creusot/debug/build/creusot-std/eebf1d83c9c751c6/out -L dependency=/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c2/target/creusot/debug/build/creusot-std-proc/68d229357f14a2e7/out --extern creusot_std=/home/r261231-spike-rust-cc-pr1/spike/work/s1c-c2/target/creusot/debug/build/creusot-std/eebf1d83c9c751c6/out/libcreusot_std-eebf1d83c9c751c6.rmeta` (exit status: 101)
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

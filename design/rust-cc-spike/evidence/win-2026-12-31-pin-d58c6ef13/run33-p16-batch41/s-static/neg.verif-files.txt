@@ -1,0 +1,12 @@
+verif/s_static_neg_rlib/n1.coma
+verif/s_static_neg_rlib/n10.coma
+verif/s_static_neg_rlib/n11.coma
+verif/s_static_neg_rlib/n12.coma
+verif/s_static_neg_rlib/n13.coma
+verif/s_static_neg_rlib/n17_len.coma
+verif/s_static_neg_rlib/n17_proj.coma
+verif/s_static_neg_rlib/n2.coma
+verif/s_static_neg_rlib/n3.coma
+verif/s_static_neg_rlib/n4.coma
+verif/s_static_neg_rlib/n4b.coma
+verif/s_static_neg_rlib/n9.coma

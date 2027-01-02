@@ -1,0 +1,28 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 103 0 103 33 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 103 23 103 24
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 103 32 103 33
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 102 10 102 52
+
+use creusot.prelude.Any
+
+type t_T
+
+predicate inv_T (_1: t_T)
+
+function m_T [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 71 4 71 22] (self: t_T) : int
+
+function k_T [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 73 4 73 22] (self: t_T) : int
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let id_T [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 103 0 103 33] (x: t_T)
+  (return (x'0: t_T)) = {[@stop_split] [@expl:id 'x' type invariant] [%#slib] inv_T x}
+  (! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- x ] s1 | s1 = return {_ret} ] ] [ & _ret: t_T = Any.any_l () | & x: t_T = x ])
+  [ return (result: t_T) ->
+  {[@stop_split] [@expl:id_T ensures] ([@stop_split] [@expl:id result type invariant] [%#slib'0] inv_T result)
+    /\ ([@stop_split] [@expl:id ensures] [%#slib'1] m_T result = m_T x /\ k_T result = k_T x)}
+    (! return {result}) ]

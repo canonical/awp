@@ -1,0 +1,12 @@
+generic rc=0 ice=no
+nongeneric rc=0 ice=no
+untrusted rc=1 ice=no
+caller rc=1 ice=no
+nomodel rc=1 ice=no
+clamp rc=1 ice=yes
+clamp delayed-bug-kept-as-expected
+caller failed-goals-as-expected
+nomodel E0277-as-expected
+generic errors=0 ice-lines=0
+nongeneric errors=0 ice-lines=0
+untrusted errors=2 ice-lines=0

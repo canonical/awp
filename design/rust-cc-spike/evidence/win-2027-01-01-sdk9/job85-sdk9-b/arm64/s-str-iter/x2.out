@@ -1,0 +1,2 @@
+rsplitn-state first=Some("a") after-first=RSplitN(SplitNInternal { iter: SplitInternal { start: 0, end: 1, matcher: CharSearcher { haystack: "a", finger: 0, finger_back: 0, needle: '.', utf8_size: 1, utf8_encoded: [46, 0, 0, 0] }, allow_trailing_empty: true, finished: true }, count: 4 }) second=None after-none=RSplitN(SplitNInternal { iter: SplitInternal { start: 0, end: 1, matcher: CharSearcher { haystack: "a", finger: 0, finger_back: 0, needle: '.', utf8_size: 1, utf8_encoded: [46, 0, 0, 0] }, allow_trailing_empty: true, finished: true }, count: 3 })
+strings=20000 bad=0

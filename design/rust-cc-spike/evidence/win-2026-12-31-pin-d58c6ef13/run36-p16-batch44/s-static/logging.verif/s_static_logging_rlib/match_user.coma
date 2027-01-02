@@ -1,0 +1,164 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 72 0 72 58 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 46 30 46 48
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 46 30 46 54
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 46 30 46 48
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 46 30 46 54
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 75 26 75 31
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 74 25 74 30
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 73 10 73 14
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+use creusot.slice.Slice64
+use creusot.int.UInt8
+
+type t_String
+
+type t_Name = { f0: t_String }
+
+type t_Ident = Name t_Name | ID UInt32.t
+
+type t_Spec = User t_Ident | Group t_Ident | NonunixGroup t_Ident
+
+let elim_NonunixGroup (_x: t_Spec) (return (f0'0: t_Ident)) = any
+  [ _k (f0'0: t_Ident) -> {NonunixGroup f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim NonunixGroup] match _x with
+      | NonunixGroup _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+let elim_ID (_x: t_Ident) (return (f0'0: UInt32.t)) = any
+  [ _k (f0'0: UInt32.t) -> {ID f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim ID] match _x with
+      | ID _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type t_OnceLock_SudoLogger
+
+constant static_LOGGER [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 18 4 18 43] : t_OnceLock_SudoLogger
+
+let elim_Name (_x: t_Ident) (return (f0'0: t_Name)) = any
+  [ _k (f0'0: t_Name) -> {Name f0'0 = _x} (! return {f0'0})
+  | _chk -> (! {[@expl:elim Name] match _x with
+      | Name _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type t_SudoLogger
+
+type t_Option_ref_SudoLogger = None | Some t_SudoLogger
+
+type t_Level = Error | Warn
+
+type t_Sink = AuthLog'0 | User'0
+
+type t_Arguments
+
+type t_Argument
+
+predicate inv_String (_1: t_String)
+
+predicate inv_Name (_1: t_Name)
+
+axiom inv_axiom [@rewrite]: forall _1: t_Name [inv_Name _1]. inv_Name _1 = inv_String _1.f0
+
+predicate inv_Ident (_1: t_Ident)
+
+axiom inv_axiom'0 [@rewrite]: forall _1: t_Ident [inv_Ident _1]. inv_Ident _1
+    = match _1 with
+      | Name f0'0 -> inv_Name f0'0
+      | ID f0'0 -> true
+      end
+
+predicate inv_Spec (_1: t_Spec)
+
+axiom inv_axiom'1 [@rewrite]: forall _1: t_Spec [inv_Spec _1]. inv_Spec _1
+    = match _1 with
+      | User f0'0 -> inv_Ident f0'0
+      | Group f0'0 -> inv_Ident f0'0
+      | NonunixGroup f0'0 -> inv_Ident f0'0
+      end
+
+predicate invariant_ref_Spec [@inline:trivial] (self: t_Spec) = [%#sinvariant] inv_Spec self
+
+meta "rewrite_def" predicate invariant_ref_Spec
+
+predicate inv_ref_Spec [@inline:trivial] (_1: t_Spec) = invariant_ref_Spec _1
+
+meta "rewrite_def" predicate inv_ref_Spec
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 73 4 73 15] [@coma:extspec]
+  (self: ()) (spec: t_Spec) (return (x: bool)) =
+{[@stop_split] [@expl:closure 'spec' type invariant] [%#slib'5] inv_ref_Spec spec}
+  bb0
+  [ bb0 = any
+    [ br0 (x0: t_Ident) -> {spec = User x0} (! bb6)
+    | br1 (x0: t_Ident) -> {spec = Group x0} (! bb5)
+    | br2 (x0: t_Ident) -> {spec = NonunixGroup x0} (! bb4) ]
+  | bb4 = s0
+    [ s0 = elim_NonunixGroup {spec} (fun (r0: t_Ident) -> [ &group <- r0 ] s1)
+    | s1 = any [ br0 (x0: t_Name) -> {group = Name x0} (! bb10) | br1 (x0: UInt32.t) -> {group = ID x0} (! bb9) ] ]
+  | bb9 = s0
+    [ s0 = elim_ID {group} (fun (r0: UInt32.t) -> [ &num <- r0 ] s1)
+    | s1 = [ &_30 <- [%#slib] static_LOGGER ] s2
+    | s2 = {[%#slib'0] false} any ]
+  | bb10 = s0
+    [ s0 = elim_Name {group} (fun (r0: t_Name) -> [ &name <- r0 ] s1)
+    | s1 = [ &_10 <- [%#slib'1] static_LOGGER ] s2
+    | s2 = {[%#slib'2] false} any ]
+  | bb5 = s0 [ s0 = [ &_ret <- [%#slib'3] false ] s1 | s1 = return {_ret} ]
+  | bb6 = s0 [ s0 = [ &_ret <- [%#slib'4] false ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l ()
+  | & spec: t_Spec = spec
+  | & group: t_Ident = Any.any_l ()
+  | & name: t_Name = Any.any_l ()
+  | & _8: t_Option_ref_SudoLogger = Any.any_l ()
+  | & _10: t_OnceLock_SudoLogger = Any.any_l ()
+  | & logger: t_SudoLogger = Any.any_l ()
+  | & _13: () = Any.any_l ()
+  | & _14: t_SudoLogger = Any.any_l ()
+  | & _15: t_Level = Any.any_l ()
+  | & _16: t_Sink = Any.any_l ()
+  | & _17: t_Arguments = Any.any_l ()
+  | & args: t_Name = Any.any_l ()
+  | & _19: t_Name = Any.any_l ()
+  | & args'0: Slice64.array t_Argument = Any.any_l ()
+  | & _21: t_Argument = Any.any_l ()
+  | & _24: Slice64.array UInt8.t = Any.any_l ()
+  | & _26: Slice64.array t_Argument = Any.any_l ()
+  | & num: UInt32.t = Any.any_l ()
+  | & _28: t_Option_ref_SudoLogger = Any.any_l ()
+  | & _30: t_OnceLock_SudoLogger = Any.any_l ()
+  | & logger'0: t_SudoLogger = Any.any_l ()
+  | & _33: () = Any.any_l ()
+  | & _34: t_SudoLogger = Any.any_l ()
+  | & _35: t_Level = Any.any_l ()
+  | & _36: t_Sink = Any.any_l ()
+  | & _37: t_Arguments = Any.any_l ()
+  | & args'1: UInt32.t = Any.any_l ()
+  | & _39: UInt32.t = Any.any_l ()
+  | & args'2: Slice64.array t_Argument = Any.any_l ()
+  | & _41: t_Argument = Any.any_l ()
+  | & _44: Slice64.array UInt8.t = Any.any_l ()
+  | & _46: Slice64.array t_Argument = Any.any_l () ] [ return (result: bool) -> return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+type t_G = { f0'0: UInt32.t }
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let match_user [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-static/logging/src/lib.rs" 72 0 72 58] (user: t_G)
+  (return (x: ())) = (! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- () ] s1 | s1 = return {_ret} ] ] [ & _ret: () = Any.any_l () ])
+  [ return (result: ()) -> (! return {result}) ]

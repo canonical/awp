@@ -1,0 +1,23 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 28 0 28 33 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 26 10 26 38
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 27 10 27 10
+
+use creusot.prelude.Char
+use seq.Seq
+use seq.Reverse
+use int.Int
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+constant s : Seq.seq (Seq.seq Char.t)
+
+function rev_get [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 28 0 28 33] (s: Seq.seq (Seq.seq Char.t)) : ()
+
+goal vc_rev_get:
+  [@stop_split] [@expl:rev_get ensures] ([@stop_split] [@expl:rev_get ensures #0] [%#slib] Seq.length (Reverse.reverse s)
+    = Seq.length s)
+  /\ ([@stop_split] [@expl:rev_get ensures #1] [%#slib'0] forall i: int. 0 <= i /\ i < Seq.length s
+    -> Seq.get (Reverse.reverse s) i = Seq.get s (Seq.length s - 1 - i))

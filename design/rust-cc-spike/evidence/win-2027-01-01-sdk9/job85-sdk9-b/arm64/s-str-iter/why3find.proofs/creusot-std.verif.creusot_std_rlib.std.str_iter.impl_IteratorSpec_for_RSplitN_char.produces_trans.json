@@ -1,0 +1,8 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_produces_trans_RSplitN_char": { "prover": "cvc5", "time": 0.77 }
+    }
+  }
+}

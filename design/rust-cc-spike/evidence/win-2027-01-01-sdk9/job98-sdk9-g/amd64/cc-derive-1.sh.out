@@ -1,0 +1,17 @@
+d1 rc=1 ice=no
+d1 failed=[vc_f_true]
+d1-wrong rc=1 ice=no
+d1-wrong failed=[vc_eq_Q_T vc_f_true]
+d1-vc_f-proves as-expected
+d1-vc_fn-proves UNEXPECTED: d1 rc=1 ice=no coma=no failed=[vc_f_true]
+d1-vc_eq_Q_T-proves as-expected
+d1-vc_eq_Qn-proves as-expected
+d1-vc_partial_cmp_Qn-proves as-expected
+d1-f_true-fails as-expected
+ord rc=1 ice=yes
+ord recorded: ord rc=1 ice=yes first-error: error: internal compiler error: failed to normalize trait ref  = note: delayed at creusot/src/validate/terminates.rs:927:23 failed=[]
+caller-model rc=1 ice=no
+caller-model as-expected
+s1c-c1 failed=[]
+s1c-c2 failed=[vc_count_zeros vc_eq_Flag vc_eq_Level vc_eq_Maybe vc_eq_Name vc_eq_Q_T vc_eq_Span vc_eq_Tagged vc_eq_Version vc_eq_WithOs vc_partial_cmp_Flag vc_partial_cmp_Level vc_partial_cmp_Tagged vc_partial_cmp_Version vc_sum_to]
+s1c-c2-P1-fires as-expected

@@ -1,0 +1,7 @@
+# DIAGNOSTIC ONLY (not a decision, not in X1a, not in the hatch table): the diagnostic run's later
+# rounds still standing after patch P16 (`design/creusot-logging-spec-4.md` C4): `run3-e1-k5.txt`
+# without `mod.rs 630` (`match_user`) and `mod.rs 659` (`match_group_alias`), which patch P16 frees.
+# k = 3 at best. `run3-e1-k5.txt` is kept unchanged for the earlier runs. Same format as run3-e1.txt.
+src/sudoers/tokens.rs 190 fn construct(s: String) -> Result<Self, String> {
+src/sudoers/mod.rs 164 pub fn check<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 652 fn match_group(group: &impl UnixGroup) -> impl Fn(&Identifier) -> bool + '_ {

@@ -1,0 +1,2 @@
+arm64 ok: "provers": [ "alt-ergo", "z3", "cvc5" ], bin: alt-ergo cvc5 why3 why3find z3  stashed: colibri2 cvc4 
+restore ok: root and data why3find.json byte-equal to the originals (root also to git); bin: alt-ergo colibri2 cvc4 cvc5 why3 why3find z3 

@@ -1,0 +1,11 @@
+verif/s_iter_pos_rlib/adder.coma
+verif/s_iter_pos_rlib/halves.coma
+verif/s_iter_pos_rlib/id.coma
+verif/s_iter_pos_rlib/mk.coma
+verif/s_iter_pos_rlib/reborrow.coma
+verif/s_iter_pos_rlib/t2.coma
+verif/s_iter_pos_rlib/t3.coma
+verif/s_iter_pos_rlib/t4.coma
+verif/s_iter_pos_rlib/three.coma
+verif/s_iter_pos_rlib/u3_copy.coma
+verif/s_iter_pos_rlib/u3_resolve.coma

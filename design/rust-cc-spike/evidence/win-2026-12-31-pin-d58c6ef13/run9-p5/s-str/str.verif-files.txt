@@ -1,0 +1,3 @@
+verif/s_str_str_rlib/eq_all.coma
+verif/s_str_str_rlib/is_all.coma
+verif/s_str_str_rlib/is_all_claim.coma

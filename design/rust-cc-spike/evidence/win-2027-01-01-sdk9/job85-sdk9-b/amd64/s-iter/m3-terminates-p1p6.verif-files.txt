@@ -1,0 +1,3 @@
+verif/s_iter_m3_terminates_p1p6_rlib/c.coma
+verif/s_iter_m3_terminates_p1p6_rlib/impl_Go_for_S/go.coma
+verif/s_iter_m3_terminates_p1p6_rlib/mk.coma

@@ -1,0 +1,2 @@
+n5 vc_n5 nfail=3 failing=[0, 1, 2] label=["get 'self' type invariant", "get 'self' type invariant", 'assertion']
+n5a vc_n5a nfail=1 failing=[2] label=['assertion']

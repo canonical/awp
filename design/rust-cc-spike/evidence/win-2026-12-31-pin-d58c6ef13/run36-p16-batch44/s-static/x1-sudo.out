@@ -1,0 +1,2 @@
+201 |             println!("awp-x1 n={n} panicked={}", run("a".repeat(n)));
+203 |         println!("awp-x1 nul panicked={}", run("\0".to_string()));

@@ -1,0 +1,508 @@
+diff --git a/src/common/path.rs b/src/common/path.rs
+index a980434c..8c19a005 100644
+--- a/src/common/path.rs
++++ b/src/common/path.rs
+@@ -78,6 +78,8 @@ impl AsRef<Path> for SudoPath {
+ impl ops::Deref for SudoPath {
+     type Target = Path;
+ 
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(true)]
+     fn deref(&self) -> &Self::Target {
+         self.as_ref()
+     }
+@@ -103,3 +105,5 @@ impl From<&'_ str> for SudoPath {
+         Self::new(value.into()).unwrap()
+     }
+ }
++
++mod __awp_spec;
+diff --git a/src/common/path/__awp_spec.rs b/src/common/path/__awp_spec.rs
+new file mode 100644
+index 00000000..5b2bdb39
+--- /dev/null
++++ b/src/common/path/__awp_spec.rs
+@@ -0,0 +1,14 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for SudoPath {
++    type DeepModelTy = <String as ::creusot_std::model::DeepModel>::DeepModelTy;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self { inner: f0 } => f0.deep_model(),
++        }
++    }
++}
+diff --git a/src/common/resolve.rs b/src/common/resolve.rs
+index fe5cf407..c8e1974b 100644
+--- a/src/common/resolve.rs
++++ b/src/common/resolve.rs
+@@ -51,6 +51,8 @@ impl fmt::Debug for CurrentUser {
+ impl ops::Deref for CurrentUser {
+     type Target = User;
+ 
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(true)]
+     fn deref(&self) -> &Self::Target {
+         &self.inner
+     }
+@@ -92,6 +94,8 @@ impl AuthUser {
+ impl ops::Deref for AuthUser {
+     type Target = User;
+ 
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(true)]
+     fn deref(&self) -> &Self::Target {
+         &self.0
+     }
+diff --git a/src/common/string.rs b/src/common/string.rs
+index dfa52392..ed87fd98 100644
+--- a/src/common/string.rs
++++ b/src/common/string.rs
+@@ -90,6 +90,8 @@ impl AsRef<str> for SudoString {
+ impl ops::Deref for SudoString {
+     type Target = str;
+ 
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(true)]
+     fn deref(&self) -> &Self::Target {
+         let num_bytes = self.inner.len();
+         &self.inner[..num_bytes - NULL_BYTE_UTF8_LEN]
+@@ -154,3 +156,5 @@ mod tests {
+         assert!(SudoString::new("he\0llo".to_string()).is_err());
+     }
+ }
++
++mod __awp_spec;
+diff --git a/src/common/string/__awp_spec.rs b/src/common/string/__awp_spec.rs
+new file mode 100644
+index 00000000..268534a4
+--- /dev/null
++++ b/src/common/string/__awp_spec.rs
+@@ -0,0 +1,13 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++use ::creusot_std::macros::pearlite;
++
++impl ::creusot_std::model::DeepModel for SudoString {
++    type DeepModelTy = ::creusot_std::logic::Seq<char>;
++
++    #[::creusot_std::macros::logic(open(super))]
++    fn deep_model(self) -> Self::DeepModelTy {
++        pearlite! { self.inner@.subsequence(0, self.inner@.len() - 1) }
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index a649ff6b..c52ef290 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -5,17 +5,27 @@ pub(crate) mod gettext;
+ 
+ #[cfg(feature = "apparmor")]
+ pub(crate) mod apparmor;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod common;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod cutils;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod defaults;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod exec;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod log;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod pam;
+ pub(crate) mod sudoers;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod system;
+ 
++#[::creusot_std::macros::trusted]
+ mod su;
++#[::creusot_std::macros::trusted]
+ mod sudo;
++#[::creusot_std::macros::trusted]
+ mod visudo;
+ 
+ pub use su::main as su_main;
+diff --git a/src/pam/securemem.rs b/src/pam/securemem.rs
+index 42d4aa2d..c0b903ef 100644
+--- a/src/pam/securemem.rs
++++ b/src/pam/securemem.rs
+@@ -54,6 +54,8 @@ impl Default for PamBuffer {
+ impl std::ops::Deref for PamBuffer {
+     type Target = [u8];
+ 
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(true)]
+     fn deref(&self) -> &[u8] {
+         // SAFETY: `self.0.as_ptr()` is non-null, aligned, and initialized, and points to `SIZE` bytes.
+         // The lifetime of the slice does not exceed that of `self`.
+@@ -64,6 +66,8 @@ impl std::ops::Deref for PamBuffer {
+ }
+ 
+ impl std::ops::DerefMut for PamBuffer {
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(true)]
+     fn deref_mut(&mut self) -> &mut [u8] {
+         // SAFETY: see above
+         unsafe { slice::from_raw_parts_mut(self.0.as_ptr().cast(), SIZE - 1) }
+diff --git a/src/sudoers/ast.rs b/src/sudoers/ast.rs
+index d34530dd..362f1e05 100644
+--- a/src/sudoers/ast.rs
++++ b/src/sudoers/ast.rs
+@@ -262,6 +262,7 @@ impl Parse for Meta<Identifier> {
+ ///          | +netgroup
+ /// ```
+ impl Parse for UserSpecifier {
++    #[::creusot_std::macros::trusted]
+     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+         fn parse_user(stream: &mut CharStream) -> Parsed<UserSpecifier> {
+             let userspec = if stream.eat_char('%') {
+@@ -339,6 +340,7 @@ pub type Modifier = Box<dyn Fn(&mut Tag)>;
+ // to be more general, we impl Parse for Meta<Tag> so a future tag like "AFOOBAR" can be added with no problem
+ 
+ impl Parse for MetaOrTag {
++    #[::creusot_std::macros::trusted]
+     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+         use Meta::*;
+ 
+@@ -748,6 +750,7 @@ fn get_directive<'a>(
+ /// parameter = name [+-]?= ...
+ /// ```
+ impl Parse for defaults::SettingsModifier {
++    #[::creusot_std::macros::trusted]
+     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+         let id_pos = stream.get_pos();
+ 
+@@ -878,3 +881,5 @@ impl Parse for defaults::SettingsModifier {
+ }
+ 
+ impl Many for defaults::SettingsModifier {}
++
++mod __awp_spec;
+diff --git a/src/sudoers/ast/__awp_spec.rs b/src/sudoers/ast/__awp_spec.rs
+new file mode 100644
+index 00000000..888f9a6c
+--- /dev/null
++++ b/src/sudoers/ast/__awp_spec.rs
+@@ -0,0 +1,65 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for Authenticate {
++    type DeepModelTy = ::creusot_std::logic::Int;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::None => 0,
++            Self::Passwd => 1,
++            Self::Nopasswd => 2,
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for EnvironmentControl {
++    type DeepModelTy = ::creusot_std::logic::Int;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Implicit => 0,
++            Self::Setenv => 1,
++            Self::Nosetenv => 2,
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for ExecControl {
++    type DeepModelTy = ::creusot_std::logic::Int;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Implicit => 0,
++            Self::Exec => 1,
++            Self::Noexec => 2,
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for Tag {
++    type DeepModelTy = (<Authenticate as ::creusot_std::model::DeepModel>::DeepModelTy, (<Option < ChDir > as ::creusot_std::model::DeepModel>::DeepModelTy, (<EnvironmentControl as ::creusot_std::model::DeepModel>::DeepModelTy, (<Option < String > as ::creusot_std::model::DeepModel>::DeepModelTy, (<ExecControl as ::creusot_std::model::DeepModel>::DeepModelTy, <Vec < Span > as ::creusot_std::model::DeepModel>::DeepModelTy)))));
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self { authenticate: f0, cwd: f1, env: f2, apparmor_profile: f3, noexec: f4, ignored: f5 } => (f0.deep_model(), (f1.deep_model(), (f2.deep_model(), (f3.deep_model(), (f4.deep_model(), f5.deep_model()))))),
++        }
++    }
++}
++
++impl<T: ::creusot_std::model::DeepModel> ::creusot_std::model::DeepModel for Qualified<T> {
++    type DeepModelTy = (::creusot_std::logic::Int, (::core::option::Option<<T as ::creusot_std::model::DeepModel>::DeepModelTy>, ::core::option::Option<<T as ::creusot_std::model::DeepModel>::DeepModelTy>));
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Allow(f0) => (0, (::core::option::Option::Some(f0.deep_model()), ::core::option::Option::None)),
++            Self::Forbid(f0) => (1, (::core::option::Option::None, ::core::option::Option::Some(f0.deep_model()))),
++        }
++    }
++}
+diff --git a/src/sudoers/basic_parser.rs b/src/sudoers/basic_parser.rs
+index 42a048a4..132c6f99 100644
+--- a/src/sudoers/basic_parser.rs
++++ b/src/sudoers/basic_parser.rs
+@@ -220,6 +220,7 @@ pub trait Token: Sized {
+ 
+ /// Implementation of the [Parse] trait for anything that implements [Token]
+ impl<T: Token> Parse for T {
++    #[::creusot_std::macros::trusted]
+     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+         fn accept_escaped<T: Token>(
+             pred: fn(char) -> bool,
+@@ -427,3 +428,5 @@ mod test {
+         );
+     }
+ }
++
++mod __awp_spec;
+diff --git a/src/sudoers/basic_parser/__awp_spec.rs b/src/sudoers/basic_parser/__awp_spec.rs
+new file mode 100644
+index 00000000..75eb6682
+--- /dev/null
++++ b/src/sudoers/basic_parser/__awp_spec.rs
+@@ -0,0 +1,14 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for Span {
++    type DeepModelTy = (<(usize , usize) as ::creusot_std::model::DeepModel>::DeepModelTy, <(usize , usize) as ::creusot_std::model::DeepModel>::DeepModelTy);
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self { start: f0, end: f1 } => (f0.deep_model(), f1.deep_model()),
++        }
++    }
++}
+diff --git a/src/sudoers/entry.rs b/src/sudoers/entry.rs
+index e031034e..4a39d516 100644
+--- a/src/sudoers/entry.rs
++++ b/src/sudoers/entry.rs
+@@ -62,6 +62,7 @@ fn root_runas() -> RunAs {
+ }
+ 
+ impl fmt::Display for Entry<'_> {
++    #[::creusot_std::macros::trusted]
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+         let Self {
+             run_as,
+diff --git a/src/sudoers/entry/verbose.rs b/src/sudoers/entry/verbose.rs
+index c9f06f11..bd12106c 100644
+--- a/src/sudoers/entry/verbose.rs
++++ b/src/sudoers/entry/verbose.rs
+@@ -10,6 +10,7 @@ use super::Entry;
+ pub struct Verbose<'a>(pub Entry<'a>);
+ 
+ impl fmt::Display for Verbose<'_> {
++    #[::creusot_std::macros::trusted]
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+         let Self(Entry {
+             run_as,
+diff --git a/src/sudoers/mod.rs b/src/sudoers/mod.rs
+index 12eec7de..e0908d6c 100644
+--- a/src/sudoers/mod.rs
++++ b/src/sudoers/mod.rs
+@@ -161,6 +161,7 @@ impl Sudoers {
+         }
+     }
+ 
++    #[::creusot_std::macros::trusted]
+     pub fn check<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+         &mut self,
+         am_user: &User,
+@@ -187,6 +188,7 @@ impl Sudoers {
+         }
+     }
+ 
++    #[::creusot_std::macros::trusted]
+     pub fn check_list_permission<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+         &mut self,
+         invoking_user: &User,
+@@ -231,6 +233,7 @@ impl Sudoers {
+         }
+     }
+ 
++    #[::creusot_std::macros::trusted]
+     pub fn check_validate_permission<User: UnixUser + PartialEq<User>>(
+         &mut self,
+         invoking_user: &User,
+@@ -286,6 +289,7 @@ impl Sudoers {
+             })
+     }
+ 
++    #[::creusot_std::macros::trusted]
+     pub fn matching_entries<'a, User: UnixUser + PartialEq<User>>(
+         &'a self,
+         invoking_user: &'a User,
+@@ -308,6 +312,7 @@ impl Sudoers {
+     }
+ }
+ 
++#[::creusot_std::macros::trusted]
+ /// Retrieve the chosen editor from a settings object, filtering based on whether the
+ /// environment is trusted (sudoedit) or maybe less so (visudo)
+ fn select_editor(settings: &Settings, trusted_env: bool) -> Option<(PathBuf, Vec<OsString>)> {
+@@ -365,6 +370,7 @@ fn peeking_take_while<'a, T>(
+     std::iter::from_fn(move || iter.next_if(&pred))
+ }
+ 
++#[::creusot_std::macros::trusted]
+ fn group_cmd_specs_per_runas<'a>(
+     cmnd_specs: impl Iterator<Item = (Option<&'a RunAs>, (Tag, &'a Spec<Command>))>,
+     cmnd_aliases: &'a VecOrd<Def<Command>>,
+@@ -491,6 +497,7 @@ impl<T> VecOrd<T> {
+ /// a special command like 'sudoedit'.
+ // This code is structure to allow easily reading the 'happy path'; i.e. as soon as something
+ // doesn't match, we escape using the '?' mechanism.
++#[::creusot_std::macros::trusted]
+ fn check_permission<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+     sudoers: &Sudoers,
+     am_user: &User,
+@@ -627,6 +634,7 @@ impl<'a> WithInfo for (Tag, &'a Spec<Command>) {
+     }
+ }
+ 
++#[::creusot_std::macros::trusted]
+ /// Now follow a collection of functions used as closures for `find_item`
+ fn match_user(user: &impl UnixUser) -> impl Fn(&UserSpecifier) -> bool + '_ {
+     move |spec| match spec {
+@@ -649,6 +657,7 @@ fn in_group(user: &impl UnixUser, group: &impl UnixGroup) -> bool {
+     user.in_group_by_gid(group.as_gid())
+ }
+ 
++#[::creusot_std::macros::trusted]
+ fn match_group(group: &impl UnixGroup) -> impl Fn(&Identifier) -> bool + '_ {
+     move |id| match id {
+         Identifier::ID(num) => group.as_gid() == GroupId::new(*num),
+@@ -656,6 +665,7 @@ fn match_group(group: &impl UnixGroup) -> impl Fn(&Identifier) -> bool + '_ {
+     }
+ }
+ 
++#[::creusot_std::macros::trusted]
+ fn match_group_alias(group: &impl UnixGroup) -> impl Fn(&UserSpecifier) -> bool + '_ {
+     move |spec| match spec {
+         UserSpecifier::User(ident) => match_group(group)(ident),
+@@ -719,6 +729,7 @@ fn match_identifier(user: &impl UnixUser, ident: &ast::Identifier) -> bool {
+     }
+ }
+ 
++#[::creusot_std::macros::trusted]
+ /// Process a sudoers-parsing file into a workable AST
+ fn analyze(
+     path: &Path,
+diff --git a/src/sudoers/tokens.rs b/src/sudoers/tokens.rs
+index 15b21a51..dc3cd55d 100644
+--- a/src/sudoers/tokens.rs
++++ b/src/sudoers/tokens.rs
+@@ -76,12 +76,15 @@ pub struct Hostname(pub String);
+ impl std::ops::Deref for Hostname {
+     type Target = String;
+ 
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(*result == self.0)]
+     fn deref(&self) -> &Self::Target {
+         &self.0
+     }
+ }
+ 
+ impl Token for Hostname {
++    #[::creusot_std::macros::trusted]
+     fn construct(text: String) -> Result<Self, String> {
+         // reject hostnames that resemble IPv4 addresses too closely
+         // (IPv6 addresses will already be reject since ':' is not in the accept-set)
+@@ -115,6 +118,7 @@ pub enum Meta<T> {
+ }
+ 
+ impl<T: Token> Token for Meta<T> {
++    #[::creusot_std::macros::trusted]
+     fn construct(raw: String) -> Result<Self, String> {
+         // `T` may accept whitespace resulting in `raw` having trailing whitespace which would make
+         // the first two checks below fail. this `cooked` version has no trailing whitespace
+@@ -187,6 +191,7 @@ pub type SimpleCommand = glob::Pattern;
+ impl Token for Command {
+     const MAX_LEN: usize = 1024;
+ 
++    #[::creusot_std::macros::trusted]
+     fn construct(s: String) -> Result<Self, String> {
+         // the tokenizer should not give us a token that consists of only whitespace
+         let mut cmd_iter = s.split_whitespace();
+@@ -469,6 +474,7 @@ pub struct Unquoted<T>(pub String, pub std::marker::PhantomData<T>);
+ impl<T: Token> Token for Unquoted<T> {
+     const MAX_LEN: usize = 1024;
+ 
++    #[::creusot_std::macros::trusted]
+     fn construct(text: String) -> Result<Self, String> {
+         let mut quoted = String::new();
+         for ch in text.chars() {
+@@ -485,3 +491,5 @@ impl<T: Token> Token for Unquoted<T> {
+         c != '"' && !c.is_control()
+     }
+ }
++
++mod __awp_spec;
+diff --git a/src/sudoers/tokens/__awp_spec.rs b/src/sudoers/tokens/__awp_spec.rs
+new file mode 100644
+index 00000000..7c232573
+--- /dev/null
++++ b/src/sudoers/tokens/__awp_spec.rs
+@@ -0,0 +1,27 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for ChDir {
++    type DeepModelTy = (::creusot_std::logic::Int, ::core::option::Option<<SudoPath as ::creusot_std::model::DeepModel>::DeepModelTy>);
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Path(f0) => (0, ::core::option::Option::Some(f0.deep_model())),
++            Self::Any => (1, ::core::option::Option::None),
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for Args {
++    type DeepModelTy = (::creusot_std::logic::Int, (::core::option::Option<<Box < [OsString] > as ::creusot_std::model::DeepModel>::DeepModelTy>, ::core::option::Option<<Box < [OsString] > as ::creusot_std::model::DeepModel>::DeepModelTy>));
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Prefix(f0) => (0, (::core::option::Option::Some(f0.deep_model()), ::core::option::Option::None)),
++            Self::Exact(f0) => (1, (::core::option::Option::None, ::core::option::Option::Some(f0.deep_model()))),
++        }
++    }
++}
+diff --git a/src/system/mod.rs b/src/system/mod.rs
+index a8c0dfbd..1874777f 100644
+--- a/src/system/mod.rs
++++ b/src/system/mod.rs
+@@ -197,6 +197,8 @@ impl fmt::Display for Hostname {
+ impl ops::Deref for Hostname {
+     type Target = str;
+ 
++    #[::creusot_std::macros::check(ghost)]
++    #[::creusot_std::macros::ensures(true)]
+     fn deref(&self) -> &str {
+         &self.inner
+     }

@@ -1,0 +1,20 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 39 0 39 24 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 40 4 40 15
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 38 10 38 24
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+
+constant const_ZERO_U32 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 31 4 31 27] : UInt32.t
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let zero_u32 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-const/p14/src/lib.rs" 39 0 39 24]
+  (return (x: UInt32.t)) = (! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- [%#slib] const_ZERO_U32 ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: UInt32.t = Any.any_l () ])
+  [ return (result: UInt32.t) -> {[@stop_split] [@expl:zero_u32 ensures] [%#slib'0] result = (0: UInt32.t)}
+    (! return {result}) ]

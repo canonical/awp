@@ -1,0 +1,15 @@
+verif/s_static_pos_rlib/n5c.coma
+verif/s_static_pos_rlib/t10.coma
+verif/s_static_pos_rlib/t11.coma
+verif/s_static_pos_rlib/t14_len.coma
+verif/s_static_pos_rlib/t14_proj.coma
+verif/s_static_pos_rlib/t2.coma
+verif/s_static_pos_rlib/t3.coma
+verif/s_static_pos_rlib/t4.coma
+verif/s_static_pos_rlib/t4_borrow.coma
+verif/s_static_pos_rlib/t5.coma
+verif/s_static_pos_rlib/t6.coma
+verif/s_static_pos_rlib/t7_ghost.coma
+verif/s_static_pos_rlib/t7_terminates.coma
+verif/s_static_pos_rlib/t9.coma
+verif/s_static_pos_rlib/use_oncelock.coma

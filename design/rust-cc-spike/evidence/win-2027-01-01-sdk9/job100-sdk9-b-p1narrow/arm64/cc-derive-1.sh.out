@@ -1,0 +1,31 @@
+d1 rc=1 ice=no
+d1 failed=[vc_f_true]
+d1-wrong rc=1 ice=no
+d1-wrong failed=[vc_eq_Q_T vc_f_true]
+d1-vc_f-proves as-expected
+d1-vc_fn-proves as-expected
+d1-vc_eq_Q_T-proves as-expected
+d1-vc_eq_Qn-proves as-expected
+d1-vc_partial_cmp_Qn-proves as-expected
+d1-f_true-fails as-expected
+ord rc=1 ice=no
+ord-pin rc=1 ice=no
+ord first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:10:21  delayed: 0
+ord-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:10:10  delayed: 0
+ord-E0277-no-ICE as-expected
+ord-pin-E0277 as-expected
+ordtotal rc=1 ice=no
+ordtotal-pin rc=1 ice=no
+ordtotal first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:8:25  delayed: 0
+ordtotal-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:8:10  delayed: 0
+ordtotal-E0277-no-ICE as-expected
+ordtotal-pin-E0277 as-expected
+d1-pin rc=1 ice=no
+d1-pin-E0277 as-expected
+d1-wrong-pin rc=1 ice=no
+d1-wrong-pin-E0277 as-expected
+caller-model rc=1 ice=no
+caller-model as-expected
+s1c-c1 failed=[]
+s1c-c2 failed=[vc_count_zeros vc_eq_Flag vc_eq_Level vc_eq_Maybe vc_eq_Name vc_eq_Q_T vc_eq_Span vc_eq_Tagged vc_eq_Version vc_eq_WithOs vc_partial_cmp_Flag vc_partial_cmp_Level vc_partial_cmp_Tagged vc_partial_cmp_Version vc_sum_to]
+s1c-c2-P1-fires as-expected

@@ -1,0 +1,152 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 24 0 24 67 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 25 13 25 15
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 24 46 24 48
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 23 11 23 43
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 17 78 21
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+let%span scollect = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/collect.rs" 312 4 312 41
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 125 26 128 17
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 48 14 48 47
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 52 15 52 32
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 53 15 53 32
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/iter.rs" 54 14 54 42
+
+use creusot.prelude.MutBorrow
+use creusot.int.UInt32
+use seq.Seq
+use creusot.prelude.Any
+
+type t_I
+
+type t_IntoIter
+
+predicate precondition_into_iter (self: ()) (args: t_I)
+
+axiom precondition_fndef: forall args: t_I [precondition_into_iter () args]. (let self = args in false)
+    -> precondition_into_iter () args
+
+predicate inv_IntoIter (_1: t_IntoIter)
+
+predicate postcondition_into_iter (self: ()) (args: t_I) (result: t_IntoIter)
+
+axiom postcondition_fndef:
+  forall args: t_I, result: t_IntoIter [postcondition_into_iter () args result]. postcondition_into_iter () args result
+    -> (let self = args in [%#scollect] inv_IntoIter result)
+
+predicate postcondition_once_into_iter (self: ()) (args: t_I) (result: t_IntoIter) =
+  postcondition_into_iter self args result
+
+meta "rewrite_def" predicate postcondition_once_into_iter
+
+let into_iter_I (self: t_I) (return (x: t_IntoIter)) =
+{[@stop_split] [@expl:into_iter requires] precondition_into_iter () self}
+  any
+  [ return (result: t_IntoIter) -> {[@stop_split] [@expl:into_iter ensures] postcondition_once_into_iter () self result}
+    (! return {result}) ]
+
+type t_Option_u32 = None | Some UInt32.t
+
+predicate invariant_refmut_IntoIter [@inline:trivial] (self: MutBorrow.t t_IntoIter) =
+  [%#sinvariant] inv_IntoIter self.current /\ inv_IntoIter self.final
+
+meta "rewrite_def" predicate invariant_refmut_IntoIter
+
+predicate inv_refmut_IntoIter [@inline:trivial] (_1: MutBorrow.t t_IntoIter) = invariant_refmut_IntoIter _1
+
+meta "rewrite_def" predicate inv_refmut_IntoIter
+
+predicate precondition_next (self: ()) (args: MutBorrow.t t_IntoIter)
+
+axiom precondition_fndef'0:
+  forall args: MutBorrow.t t_IntoIter [precondition_next () args]. (let self = args in [%#siterator] inv_refmut_IntoIter self)
+    -> precondition_next () args
+
+predicate produces_IntoIter (self: t_IntoIter) (visited: Seq.seq UInt32.t) (o: t_IntoIter)
+
+function produces_trans_IntoIter (a: t_IntoIter) (ab: Seq.seq UInt32.t) (b: t_IntoIter) (bc: Seq.seq UInt32.t) (c: t_IntoIter) : ()
+
+axiom produces_trans_IntoIter_spec:
+  forall a: t_IntoIter, ab: Seq.seq UInt32.t, b: t_IntoIter, bc: Seq.seq UInt32.t, c: t_IntoIter. ([%#siter'1] produces_IntoIter a ab b)
+    -> ([%#siter'2] produces_IntoIter b bc c) -> ([%#siter'3] produces_IntoIter a (Seq.(++) ab bc) c)
+
+function produces_refl_IntoIter (self: t_IntoIter) : ()
+
+axiom produces_refl_IntoIter_spec:
+  forall self: t_IntoIter. [%#siter'0] produces_IntoIter self (Seq.empty: Seq.seq UInt32.t) self
+
+predicate completed_IntoIter (self: MutBorrow.t t_IntoIter)
+
+predicate postcondition_next (self: ()) (args: MutBorrow.t t_IntoIter) (result: t_Option_u32)
+
+axiom postcondition_fndef'0:
+  forall args: MutBorrow.t t_IntoIter, result: t_Option_u32 [postcondition_next () args result]. postcondition_next () args result
+    -> (let self = args in [%#siter] match result with
+      | None -> completed_IntoIter self
+      | Some v -> produces_IntoIter self.current (Seq.singleton v) self.final
+      end)
+
+predicate postcondition_once_next (self: ()) (args: MutBorrow.t t_IntoIter) (result: t_Option_u32) =
+  postcondition_next self args result
+
+meta "rewrite_def" predicate postcondition_once_next
+
+let next_IntoIter (self: MutBorrow.t t_IntoIter) (return (x: t_Option_u32)) =
+{[@stop_split] [@expl:next requires] precondition_next () self}
+  any
+  [ return (result: t_Option_u32) -> {[@stop_split] [@expl:next ensures] postcondition_once_next () self result}
+    (! return {result}) ]
+
+predicate resolve_refmut_IntoIter [@inline:trivial] (_1: MutBorrow.t t_IntoIter) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_IntoIter
+
+predicate resolve_IntoIter (_1: t_IntoIter)
+
+let elim_Some (_x: t_Option_u32) (return (f0: UInt32.t)) = any
+  [ _k (f0: UInt32.t) -> {Some f0 = _x} (! return {f0})
+  | _chk -> (! {[@expl:elim Some] match _x with
+      | Some _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+predicate inv_I (_1: t_I)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let first_req_I [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 24 0 24 67] (it: t_I)
+  (return (x: t_Option_u32)) =
+{[@stop_split] [@expl:first_req_I requires] ([@stop_split] [@expl:first_req 'it' type invariant] [%#slib'0] inv_I it)
+  /\ ([@stop_split] [@expl:first_req requires] [%#slib'1] precondition_into_iter () it)}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = into_iter_I [%#slib] {it} (fun (_x: t_IntoIter) -> [ &_5 <- _x ] s1)
+    | s1 = [ &iter <- _5 ] s2
+    | s2 = MutBorrow.borrow_mut <t_IntoIter> {iter}
+        (fun (_bor: MutBorrow.t t_IntoIter) -> [ &_12 <- _bor ] -{inv_IntoIter _bor.final}- [ &iter <- _bor.final ] s3)
+      [ _ck -> (! {[@expl:type invariant] inv_IntoIter iter} any) ]
+    | s3 = MutBorrow.borrow_final <t_IntoIter> {_12.current} {MutBorrow.get_id _12}
+        (fun (_bor: MutBorrow.t t_IntoIter) ->
+          [ &_11 <- _bor ] -{inv_IntoIter _bor.final}-
+          [ &_12 <- { _12 with current = _bor.final } ] s4)
+      [ _ck -> (! {[@expl:type invariant] inv_IntoIter _12.current} any) ]
+    | s4 = next_IntoIter [%#slib] {_11} (fun (_x: t_Option_u32) -> [ &_10 <- _x ] s5)
+    | s5 = s6 [ _ck -> (! {[@expl:type invariant] inv_refmut_IntoIter _12} any) ]
+    | s6 = -{resolve_refmut_IntoIter _12}- s7
+    | s7 = s8 [ _ck -> (! {[@expl:type invariant] inv_IntoIter iter} any) ]
+    | s8 = -{resolve_IntoIter iter}- s9
+    | s9 = any [ br0 -> {_10 = None} (! bb9) | br1 (x0: UInt32.t) -> {_10 = Some x0} (! bb6) ] ]
+  | bb6 = s0
+    [ s0 = elim_Some {_10} (fun (r0: UInt32.t) -> [ &x <- r0 ] s1) | s1 = [ &_ret <- Some x ] s2 | s2 = return {_ret} ]
+  | bb9 = s0 [ s0 = [ &_ret <- None ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: t_Option_u32 = Any.any_l ()
+  | & it: t_I = it
+  | & _5: t_IntoIter = Any.any_l ()
+  | & iter: t_IntoIter = Any.any_l ()
+  | & _10: t_Option_u32 = Any.any_l ()
+  | & _11: MutBorrow.t t_IntoIter = Any.any_l ()
+  | & _12: MutBorrow.t t_IntoIter = Any.any_l ()
+  | & x: UInt32.t = Any.any_l () ]) [ return (result: t_Option_u32) -> (! return {result}) ]

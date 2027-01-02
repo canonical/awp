@@ -1,0 +1,14 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_call_closure0": { "prover": "alt-ergo", "time": 0.01 },
+      "vc_call_user": { "prover": "alt-ergo", "time": 0.016 },
+      "vc_closure0": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_elim_ID": { "prover": "alt-ergo", "time": 0.016 },
+      "vc_elim_Name": { "prover": "alt-ergo", "time": 0.019 },
+      "vc_elim_NonunixGroup": { "prover": "alt-ergo", "time": 0.016 },
+      "vc_match_user": { "prover": "alt-ergo", "time": 0.016 }
+    }
+  }
+}

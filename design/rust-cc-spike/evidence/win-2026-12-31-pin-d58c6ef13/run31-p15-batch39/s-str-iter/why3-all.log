@@ -1,0 +1,96 @@
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.07s
+     Running tests/why3.rs (target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.03s
+     Running `/home/r261231-spike-rust-cc-pr1/spike/work/creusot/target/debug/prelude-generator`
+Building prelude...
+Default tests, chunk 1/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 2/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 3/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 4/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 5/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 6/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 7/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 8/9 (445 files)...
+Proved (445 files) ✔
+Default tests, chunk 9/9 (444 files)...
+Proved (444 files) ✔
+Testing examples/bounded_mpmc_queue/relaxed.coma ... proved
+Testing examples/bounded_spsc_queue/relaxed.coma ... proved
+Testing examples/bounded_spsc_queue/sc.coma ... proved
+Testing examples/iterators/06_map_precond.coma ... replayed
+Testing examples/iterators/07_fuse.coma ... replayed
+Testing examples/iterators/17_filter.coma ... replayed
+Testing examples/iterators/19_chain.coma ... proved
+Testing examples/message_passing/relacq.coma ... proved
+Testing examples/message_passing/relacq_options.coma ... proved
+Testing examples/message_passing/rlx.coma ... proved
+Testing examples/parallel_add/rlx_generic.coma ... proved
+Testing examples/sequence_lock/relaxed.coma ... proved
+Testing examples/ticket_lock/relacq.coma ... proved
+Testing creusot-std/verif/creusot_std_rlib/logic/ra/nat/impl_RA_for_Nat/associative.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/filter/impl_IteratorSpec_for_Filter_I_F/produces_trans.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/filter_map/impl_IteratorSpec_for_FilterMap_I_F/produces_trans.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/fuse/impl_IteratorSpec_for_Fuse_I/produces_trans.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/map_inv/impl_IteratorSpec_for_MapInv_I_F/produces_trans.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/map_inv/impl_Iterator_for_MapInv_I_F/next.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/map_inv/impl_MapInv_I_F/preservation_inv.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/map_inv/impl_MapInv_I_F/produces_one.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/map_inv/impl_MapInv_I_F/produces_one_invariant.coma ... replayed
+Testing creusot-std/verif/creusot_std_rlib/std/iter/once/impl_IteratorSpec_for_Once_T/produces_trans.coma ... replayed
+Testing should_succeed/bug/387.coma ... syntax ok
+Testing should_succeed/bug/511.coma ... syntax ok
+Testing should_succeed/bug/653.coma ... syntax ok
+Testing should_succeed/closures/01_basic.coma ... syntax ok
+Testing should_succeed/closures/03_generic_bound.coma ... syntax ok
+Testing should_succeed/closures/04_generic_closure.coma ... syntax ok
+Testing should_succeed/closures/05_map.coma ... syntax ok
+Testing should_succeed/closures/07_mutable_capture.coma ... proved
+Testing should_succeed/closures/inference.coma ... proved
+Testing should_succeed/ghost/ghost_vec.coma ... proved
+Testing should_succeed/hashmap_list.coma ... proved
+Testing should_succeed/lang/float_ops.coma ... syntax ok
+Testing should_succeed/slices/03_std.coma ... proved
+Testing should_succeed/spec_tests.coma ... syntax ok
+Testing should_succeed/syntax/04_assoc_prec.coma ... syntax ok
+Testing should_succeed/syntax/05_pearlite.coma ... syntax ok
+Testing should_succeed/syntax/10_mutual_rec_types.coma ... syntax ok
+Testing should_succeed/traits/04.coma ... syntax ok
+Testing should_fail/bug/01_resolve_unsoundness.coma ... replayed
+Testing should_fail/bug/1204.coma ... replayed
+Testing should_fail/bug/2054-b.coma ... replayed
+Testing should_fail/bug/222.coma ... replayed
+Testing should_fail/bug/2367.coma ... replayed
+Testing should_fail/bug/2369.coma ... replayed
+Testing should_fail/bug/492.coma ... replayed
+Testing should_fail/bug/692.coma ... replayed
+Testing should_fail/bug/695.coma ... replayed
+Testing should_fail/bug/869.coma ... replayed
+Testing should_fail/bug/878.coma ... replayed
+Testing should_fail/bug/int-shift-full.coma ... replayed
+Testing should_fail/bug/specialize.coma ... replayed
+Testing should_fail/bug/subregion.coma ... replayed
+Testing should_fail/const_default.coma ... replayed
+Testing should_fail/const_inherited_contract.coma ... replayed
+Testing should_fail/final_borrows.coma ... replayed
+Testing should_fail/generic_deref_ghost.coma ... replayed
+Testing should_fail/generic_deref_snap.coma ... replayed
+Testing should_fail/guarded/02.coma ... replayed
+Testing should_fail/ignore_overflow.coma ... replayed
+Testing should_fail/impl_trait.coma ... replayed
+Testing should_fail/opaque_unproveable.coma ... replayed
+Testing should_fail/terminates/incorrect_variant.coma ... replayed
+Testing should_fail/traits/17_impl_refinement.coma ... replayed
+Testing should_fail/tuple_clone_not_too_strong.coma ... replayed
+Testing should_fail/type_invariants/borrows.coma ... replayed
+Testing should_fail/type_invariants/partial_instance.coma ... replayed
+Testing should_fail/unsupported/hash_map.coma ... replayed
+Testing should_fail/wrong_permissions.coma ... replayed
+Testing should_fail/zst.coma ... replayed
+Success!

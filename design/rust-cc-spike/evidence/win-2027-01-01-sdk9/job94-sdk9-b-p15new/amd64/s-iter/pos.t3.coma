@@ -1,0 +1,64 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 34 0 34 18 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 35 12 35 19
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 36 6 36 7
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 36 4 36 8
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 33 10 33 24
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 29 18 29 37
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 30 4 30 7
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 30 12 30 13
+let%span slib'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 30 8 30 13
+let%span sops = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 216 27 216 52
+let%span sops'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 217 26 217 60
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+
+predicate inv_closure0 [@inline:trivial] (_1: ()) = true
+
+meta "rewrite_def" predicate inv_closure0
+
+let adder (return (x: ())) = any
+  [ return (result: ()) -> {[@stop_split] [@expl:adder result type invariant] [%#slib'3] inv_closure0 result}
+    (! return {result}) ]
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 30 4 30 7] [@coma:extspec]
+  (self: ()) (x: UInt32.t) (return (x'0: UInt32.t)) = bb0
+  [ bb0 = s0
+    [ s0 = UInt32.add [%#slib'6] {x} {[%#slib'5] (1: UInt32.t)} (fun (_x: UInt32.t) -> [ &_ret <- _x ] s1)
+    | s1 = return {_ret} ] ] [ & _ret: UInt32.t = Any.any_l () | & x: UInt32.t = x ]
+  [ return (result: UInt32.t) -> return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+predicate precondition_closure0 (self: ()) (args: UInt32.t) = [%#slib'4] let x = args in closure0'pre self x
+
+meta "rewrite_def" predicate precondition_closure0
+
+predicate postcondition_closure0 (self: ()) (args: UInt32.t) (result: UInt32.t) =
+  [%#slib'4] let x = args in closure0'post'return self x result
+
+meta "rewrite_def" predicate postcondition_closure0
+
+let call_closure0 (self: ()) (args: UInt32.t) (return (x: UInt32.t)) =
+{[@stop_split] [@expl:call requires] [%#sops] precondition_closure0 self args}
+  any
+  [ return (result: UInt32.t) -> {[@stop_split] [@expl:call ensures] [%#sops'0] postcondition_closure0 self args result}
+    (! return {result}) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let t3 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 34 0 34 18]
+  (return (x: UInt32.t)) = (! bb0
+  [ bb0 = s0
+    [ s0 = adder [%#slib] (fun (_x: ()) -> [ &g <- _x ] s1)
+    | s1 = [ &_4 <- [%#slib'0] (1: UInt32.t) ] s2
+    | s2 = call_closure0 [%#slib'1] {g} {_4} (fun (_x: UInt32.t) -> [ &_ret <- _x ] s3)
+    | s3 = return {_ret} ] ]
+  [ & _ret: UInt32.t = Any.any_l () | & g: () = Any.any_l () | & _4: UInt32.t = Any.any_l () ])
+  [ return (result: UInt32.t) -> {[@stop_split] [@expl:t3 ensures] [%#slib'2] result = (2: UInt32.t)}
+    (! return {result}) ]

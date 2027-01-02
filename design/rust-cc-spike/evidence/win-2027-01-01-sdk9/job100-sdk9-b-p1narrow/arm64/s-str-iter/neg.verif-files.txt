@@ -1,0 +1,15 @@
+verif/s_str_iter_neg_rlib/n1.coma
+verif/s_str_iter_neg_rlib/n11.coma
+verif/s_str_iter_neg_rlib/n11_rsplitn.coma
+verif/s_str_iter_neg_rlib/n11_split.coma
+verif/s_str_iter_neg_rlib/n12.coma
+verif/s_str_iter_neg_rlib/n16.coma
+verif/s_str_iter_neg_rlib/n17.coma
+verif/s_str_iter_neg_rlib/n18.coma
+verif/s_str_iter_neg_rlib/n19.coma
+verif/s_str_iter_neg_rlib/n2.coma
+verif/s_str_iter_neg_rlib/n3.coma
+verif/s_str_iter_neg_rlib/n4.coma
+verif/s_str_iter_neg_rlib/n5.coma
+verif/s_str_iter_neg_rlib/rev_get.coma
+verif/s_str_iter_neg_rlib/split_step.coma

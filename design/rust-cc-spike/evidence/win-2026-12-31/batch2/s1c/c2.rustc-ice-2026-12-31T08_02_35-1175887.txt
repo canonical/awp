@@ -1,0 +1,42 @@
+thread 'rustc' panicked at /rustc-dev/11177f2235f0c842b00f82c558ad9480c0c3a895/compiler/rustc_middle/src/ty/normalize_erasing_regions.rs:201:13:
+Box<dyn Any>
+stack backtrace:
+   0:     0x79c91dcc57eb - <std[9c52a3d847edb493]::backtrace::Backtrace>::create
+   1:     0x79c91dcc5735 - <std[9c52a3d847edb493]::backtrace::Backtrace>::force_capture
+   2:     0x79c91cc3e4d1 - std[9c52a3d847edb493]::panicking::update_hook::<alloc[708031d80bbf3d74]::boxed::Box<rustc_driver_impl[2dba5908ec8305c6]::install_ice_hook::{closure#1}>>::{closure#0}
+   3:     0x79c91dcdb942 - std[9c52a3d847edb493]::panicking::panic_with_hook
+   4:     0x79c91cc6b754 - std[9c52a3d847edb493]::panicking::begin_panic::<rustc_errors[e20f42d58e3c6150]::ExplicitBug>::{closure#0}
+   5:     0x79c91cc645b6 - std[9c52a3d847edb493]::sys::backtrace::__rust_end_short_backtrace::<std[9c52a3d847edb493]::panicking::begin_panic<rustc_errors[e20f42d58e3c6150]::ExplicitBug>::{closure#0}, !>
+   6:     0x79c91cc624e7 - std[9c52a3d847edb493]::panicking::begin_panic::<rustc_errors[e20f42d58e3c6150]::ExplicitBug>
+   7:     0x79c91cc77301 - <rustc_errors[e20f42d58e3c6150]::diagnostic::BugAbort as rustc_errors[e20f42d58e3c6150]::diagnostic::EmissionGuarantee>::emit_producing_guarantee
+   8:     0x79c91d216c59 - rustc_middle[25b12ebd1448bbae]::util::bug::opt_span_bug_fmt::<rustc_span[392f289ade5a735c]::span_encoding::Span>::{closure#0}
+   9:     0x79c91d217072 - rustc_middle[25b12ebd1448bbae]::ty::context::tls::with_opt::<rustc_middle[25b12ebd1448bbae]::util::bug::opt_span_bug_fmt<rustc_span[392f289ade5a735c]::span_encoding::Span>::{closure#0}, !>::{closure#0}
+  10:     0x79c91d2014c0 - rustc_middle[25b12ebd1448bbae]::ty::context::tls::with_context_opt::<rustc_middle[25b12ebd1448bbae]::ty::context::tls::with_opt<rustc_middle[25b12ebd1448bbae]::util::bug::opt_span_bug_fmt<rustc_span[392f289ade5a735c]::span_encoding::Span>::{closure#0}, !>::{closure#0}, !>
+  11:     0x79c91a1ef2d4 - rustc_middle[25b12ebd1448bbae]::util::bug::bug_fmt
+  12:     0x79c91e86068b - <rustc_middle[25b12ebd1448bbae]::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder as rustc_type_ir[83104c4c1560451a]::fold::TypeFolder<rustc_middle[25b12ebd1448bbae]::ty::context::TyCtxt>>::fold_ty
+  13:     0x649899be9765 - <creusot[420dde6f2a64487b]::translation::pearlite::Term as rustc_type_ir[83104c4c1560451a]::fold::TypeFoldable<rustc_middle[25b12ebd1448bbae]::ty::context::TyCtxt>>::fold_with::<rustc_middle[25b12ebd1448bbae]::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder>
+  14:     0x649899be9b40 - <creusot[420dde6f2a64487b]::translation::pearlite::Term as rustc_type_ir[83104c4c1560451a]::fold::TypeFoldable<rustc_middle[25b12ebd1448bbae]::ty::context::TyCtxt>>::fold_with::<rustc_middle[25b12ebd1448bbae]::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder>
+  15:     0x649899be9b8a - <creusot[420dde6f2a64487b]::translation::pearlite::Term as rustc_type_ir[83104c4c1560451a]::fold::TypeFoldable<rustc_middle[25b12ebd1448bbae]::ty::context::TyCtxt>>::fold_with::<rustc_middle[25b12ebd1448bbae]::ty::normalize_erasing_regions::NormalizeAfterErasingRegionsFolder>
+  16:     0x649899a7cb75 - <rustc_middle[25b12ebd1448bbae]::ty::context::TyCtxt>::normalize_erasing_regions::<creusot[420dde6f2a64487b]::translation::pearlite::Term>
+  17:     0x649899c0977b - creusot[420dde6f2a64487b]::translation::pearlite::normalize::normalize
+  18:     0x649899a8ec2d - <creusot[420dde6f2a64487b]::translation::specification::PreContract>::normalize
+  19:     0x649899c079a8 - creusot[420dde6f2a64487b]::translation::traits::logic_refinement_term
+  20:     0x64989996c110 - <creusot[420dde6f2a64487b]::ctx::TranslationCtx>::trait_impl
+  21:     0x649899a3a473 - creusot[420dde6f2a64487b]::backend::traits::lower_impl
+  22:     0x649899c48c30 - <creusot[420dde6f2a64487b]::backend::Why3Generator>::translate
+  23:     0x649899c5a20b - creusot[420dde6f2a64487b]::translation::after_analysis
+  24:     0x649899986a83 - <creusot[420dde6f2a64487b]::callbacks::ToWhy as rustc_driver_impl[2dba5908ec8305c6]::Callbacks>::after_expansion
+  25:     0x79c91f5d7714 - rustc_interface[384a8f065e7fadce]::interface::run_compiler::<(), rustc_driver_impl[2dba5908ec8305c6]::run_compiler::{closure#0}>::{closure#2}
+  26:     0x79c91f628ca4 - std[9c52a3d847edb493]::sys::backtrace::__rust_begin_short_backtrace::<rustc_interface[384a8f065e7fadce]::util::run_in_thread_with_globals<rustc_interface[384a8f065e7fadce]::util::run_in_thread_pool_with_globals<rustc_interface[384a8f065e7fadce]::interface::run_compiler<(), rustc_driver_impl[2dba5908ec8305c6]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>
+  27:     0x79c91f628a6d - <std[9c52a3d847edb493]::thread::lifecycle::spawn_unchecked<rustc_interface[384a8f065e7fadce]::util::run_in_thread_with_globals<rustc_interface[384a8f065e7fadce]::util::run_in_thread_pool_with_globals<rustc_interface[384a8f065e7fadce]::interface::run_compiler<(), rustc_driver_impl[2dba5908ec8305c6]::run_compiler::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1} as core[f9b4b7d7ba77d436]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  28:     0x79c91f634cfa - <std[9c52a3d847edb493]::sys::thread::unix::Thread>::new::thread_start
+  29:     0x79c918aa3f1a - <unknown>
+  30:     0x79c918b3774c - <unknown>
+  31:                0x0 - <unknown>
+
+
+rustc version: 1.99.0-nightly (11177f223 2026-08-02)
+platform: x86_64-unknown-linux-gnu
+
+query stack during panic:
+end of query stack

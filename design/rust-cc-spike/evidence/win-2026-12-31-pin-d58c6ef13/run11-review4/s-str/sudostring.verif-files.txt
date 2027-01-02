@@ -1,0 +1,9 @@
+verif/s_str_sudostring_rlib/outside/both_x.coma
+verif/s_str_sudostring_rlib/outside/is_inc.coma
+verif/s_str_sudostring_rlib/outside/is_inc_claim.coma
+verif/s_str_sudostring_rlib/string/impl_Clone_for_SudoString/clone.coma
+verif/s_str_sudostring_rlib/string/impl_Clone_for_SudoString/clone__refines.coma
+verif/s_str_sudostring_rlib/string/impl_Eq_for_SudoString/assert_fields_are_eq.coma
+verif/s_str_sudostring_rlib/string/impl_PartialEq_for_SudoString/eq.coma
+verif/s_str_sudostring_rlib/string/include_ok.coma
+verif/s_str_sudostring_rlib/string/include_wrong.coma

@@ -1,0 +1,6 @@
+   Compiling libc v0.2.190
+   Compiling getrandom v0.4.3
+   Compiling uuid v1.28.0
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std-proc)
+   Compiling creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 1.71s

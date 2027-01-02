@@ -1,0 +1,111 @@
+awp carried patch P1 (awp design/rust-cc.md §5.5, A6), at Creusot d58c6ef13: derived equality.
+
+For a local, #[automatically_derived] impl of PartialEq (or one of its methods), Creusot's
+environment gets P: DeepModel for each type parameter P, the bound its own derive writes; the
+refinement of the inherited contract is normalised in that environment. Bounds only, discharged
+at each call; no trusted item.
+
+Scope (the person's decision of 2027-01-02, "Narrow P1 to PartialEq"): derived equality on generic
+types is supported (shown at level B: the derived eq proves its inherited contract, a caller gets
+it, a wrong model is caught; spike jobs 97-98). Derived ordering (PartialOrd, Ord) on generic types
+is left as at the pin, refused with E0277, because with the same bounds Creusot stopped with an
+ICE ("failed to normalize trait ref", delayed at creusot/src/validate/terminates.rs:927); the crate
+is kept as evidence (checks/cc-derive-1-ord.rs). Ordering may join later with its own fix and
+review. Non-generic derives are unaffected (no type parameter: P1 adds nothing).
+
+diff --git a/creusot/src/ctx.rs b/creusot/src/ctx.rs
+index fac5c9797..c69d38079 100644
+--- a/creusot/src/ctx.rs
++++ b/creusot/src/ctx.rs
+@@ -580,8 +580,70 @@ impl<'tcx> TranslationCtx<'tcx> {
+                 base_predicates.chain(additional_predicates).map(Predicate::expect_clause);
+             normalize_param_env_or_error(self.tcx, clauses.collect(), ObligationCause::dummy())
+         } else {
+-            self.tcx.param_env(def_id)
++            // awp carried patch P1 (awp design/rust-cc.md §5.5).
++            let extra = self.derived_comparison_predicates(def_id);
++            if extra.is_empty() {
++                return self.tcx.param_env(def_id);
++            }
++            let base_predicates =
++                caller_bounds(self.tcx, self.tcx.param_env(def_id)).map(Clause::as_predicate);
++            let clauses = base_predicates.chain(extra).map(Predicate::expect_clause);
++            normalize_param_env_or_error(self.tcx, clauses.collect(), ObligationCause::dummy())
++        }
++    }
++
++    /// awp carried patch P1 (awp `design/rust-cc.md` §5.5, Q16). For a local
++    /// impl of `core`'s `PartialEq` that carries `#[automatically_derived]`,
++    /// or a method of one: the additional predicates of `PartialEq`'s
++    /// `creusot-std` specification, instantiated at `Self = Rhs = P` for each
++    /// type parameter `P` of the impl (the bound Creusot's own derive writes:
++    /// `P: DeepModel`). `PartialEq` only (the person's decision of 2027-01-02):
++    /// a generic derived `PartialOrd` or `Ord` keeps the pin's E0277, since
++    /// with these bounds its termination check stopped with an ICE. Creusot's
++    /// environment only; rustc's `tcx.param_env` is untouched. Empty for every
++    /// other item.
++    pub(crate) fn derived_comparison_predicates(&self, def_id: DefId) -> Vec<Predicate<'tcx>> {
++        let mut out = Vec::new();
++        if !def_id.is_local() {
++            return out;
++        }
++        let impl_id = match self.tcx.def_kind(def_id) {
++            DefKind::Impl { of_trait: true } => def_id,
++            DefKind::AssocFn => {
++                match self.opt_associated_item(def_id).and_then(|a| a.impl_container(self.tcx)) {
++                    Some(i) => i,
++                    None => return out,
++                }
++            }
++            _ => return out,
++        };
++        if !self.tcx.is_automatically_derived(impl_id) {
++            return out;
++        }
++        let Some(trait_ref) = self.impl_opt_trait_ref(impl_id) else { return out };
++        let trait_id = trait_ref.skip_binder().def_id;
++        // by diagnostic item, and by lang item as before: on nightly-2026-12-06 `PartialEq` is no
++        // longer `lang_items().eq_trait()` (the spike's p1-debug run, 2026-12-31)
++        let comparison = self.tcx.get_diagnostic_name(trait_id) == Some(rustc_span::sym::PartialEq)
++            || Some(trait_id) == self.tcx.lang_items().eq_trait();
++        if !comparison {
++            return out;
++        }
++        for param in &self.tcx.generics_of(impl_id).own_params {
++            if !matches!(param.kind, ty::GenericParamDefKind::Type { .. }) {
++                continue;
++            }
++            let p = Ty::new_param(self.tcx, param.index, param.name);
++            for item in self.associated_items(trait_id).in_definition_order() {
++                let Some(es) = self.extern_spec(item.def_id) else { continue };
++                let args = ty::GenericArgs::for_item(self.tcx, item.def_id, |gp, _| match gp.kind {
++                    ty::GenericParamDefKind::Type { .. } => p.into(),
++                    _ => self.tcx.mk_param_from_def(gp),
++                });
++                out.extend(es.predicates_for(self.tcx, args));
++            }
+         }
++        out
+     }
+ 
+     pub(crate) fn typing_env(&self, def_id: DefId) -> TypingEnv<'tcx> {
+diff --git a/creusot/src/translation/traits.rs b/creusot/src/translation/traits.rs
+index dee7d752c..65346340e 100644
+--- a/creusot/src/translation/traits.rs
++++ b/creusot/src/translation/traits.rs
+@@ -131,7 +131,14 @@ fn logic_refinement_term<'tcx>(
+     trait_item_id: DefId,
+     refn_subst: GenericArgs<'tcx>,
+ ) -> Option<Refn<'tcx>> {
+-    let typing_env = TypingEnv::non_body_analysis(ctx.tcx, impl_item_id);
++    // awp carried patch P1: a derived comparison's refinement is normalized under P1's bounds
++    // (without them, `<Q<T> as DeepModel>::DeepModelTy` fails to normalize: a rustc ICE, spike
++    // S1(c) on `win`, 2026-12-31)
++    let typing_env = if ctx.derived_comparison_predicates(impl_item_id).is_empty() {
++        TypingEnv::non_body_analysis(ctx.tcx, impl_item_id)
++    } else {
++        TypingEnv::new(ctx.param_env(impl_item_id), TypingMode::non_body_analysis())
++    };
+ 
+     // Get the contract of the trait version
+     let mut trait_sig = EarlyBinder::bind(ctx.tcx, ctx.sig(trait_item_id).clone())

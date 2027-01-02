@@ -1,0 +1,10 @@
+repro rc=1 ice=no
+repro-e1m rc=1 ice=no
+repro-plain rc=1 ice=no
+repro unbound=0 syntax-error=0
+repro-e1m unbound=1 syntax-error=1
+repro-plain unbound=0 syntax-error=0
+unbound-in-diag-translation=0
+diag-prove rc=1
+repro-e1m-plain rc=1 ice=no
+repro-e1m-plain unbound=1 syntax-error=1

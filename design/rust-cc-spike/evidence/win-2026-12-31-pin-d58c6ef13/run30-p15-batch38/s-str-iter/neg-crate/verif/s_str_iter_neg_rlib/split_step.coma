@@ -1,0 +1,86 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 19 0 19 49 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 14 10 18 1
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 796 4 796 36
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 258 8 258 28
+let%span score'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 160 8 160 17
+let%span score'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 650 8 650 49
+let%span sstr_iter = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/str_iter.rs" 20 10 20 27
+let%span sstr_iter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/str_iter.rs" 22 4 27 5
+let%span sord = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/ord.rs" 70 8 70 21
+
+use creusot.prelude.Char
+use seq.Seq
+use int.Int
+
+predicate ge_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord] other <= self
+
+meta "rewrite_def" predicate ge_log_Int
+
+type t_RangeFrom_Int = { start: int }
+
+function index_Seq_char [@inline:trivial] (self: Seq.seq Char.t) (range: t_RangeFrom_Int) : Seq.seq Char.t =
+  [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_char
+
+function tail_char [@inline:trivial] (self: Seq.seq Char.t) : Seq.seq Char.t =
+  [%#score'1] index_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_char
+
+function cons_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (x: Seq.seq Char.t) : Seq.seq (Seq.seq Char.t)
+ = [%#score'0] Seq.cons x self
+
+meta "rewrite_def" function cons_Seq_char
+
+function index_Seq_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (range: t_RangeFrom_Int) : Seq.seq (Seq.seq Char.t)
+ = [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_Seq_char
+
+function tail_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) : Seq.seq (Seq.seq Char.t) =
+  [%#score'1] index_Seq_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_Seq_char
+
+function cons_char [@inline:trivial] (self: Seq.seq Char.t) (x: Char.t) : Seq.seq Char.t = [%#score'0] Seq.cons x self
+
+meta "rewrite_def" function cons_char
+
+function split_char (h: Seq.seq Char.t) (c: Char.t) : Seq.seq (Seq.seq Char.t)
+
+axiom split_char_def: forall h: Seq.seq Char.t, c: Char.t [split_char h c]. split_char h c
+    = ([%#sstr_iter'0] if Seq.length h = 0 then
+      Seq.singleton (Seq.empty: Seq.seq Char.t)
+    else
+      let p = split_char (tail_char h) c in if Seq.get h 0 = c then
+        cons_Seq_char p (Seq.empty: Seq.seq Char.t)
+      else
+        cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) (Seq.get h 0))
+    
+    )
+
+axiom split_char_spec:
+  forall h: Seq.seq Char.t, c: Char.t [split_char h c]. [%#sstr_iter] ge_log_Int (Seq.length (split_char h c)) 1
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+constant x : Char.t
+
+constant t : Seq.seq Char.t
+
+constant c : Char.t
+
+function split_step [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 19 0 19 49] (x: Char.t) (t: Seq.seq Char.t) (c: Char.t) : ()
+
+goal vc_split_step: Seq.(==) (tail_char (cons_char t x)) t
+  && tail_char (cons_char t x) = t
+  && ([@stop_split] [@expl:split_step ensures] [%#slib] split_char (cons_char t x) c
+  = (if x = c then
+    cons_Seq_char (split_char t c) (Seq.empty: Seq.seq Char.t)
+  else
+    cons_Seq_char (tail_Seq_char (split_char t c)) (cons_char (Seq.get (split_char t c) 0) x)
+  ))

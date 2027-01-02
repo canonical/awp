@@ -1,0 +1,352 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 637 0 637 75 *)
+
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+let%span smod = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 637 14 637 18
+let%span smod'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 637 39 637 75
+let%span smod'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/log/mod.rs" 13 38 13 57
+let%span smod'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/log/mod.rs" 13 38 13 63
+let%span smod'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/log/mod.rs" 13 38 13 57
+let%span smod'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/log/mod.rs" 13 38 13 63
+let%span smod'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 641 74 641 92
+let%span smod'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 641 53 641 93
+let%span smod'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 640 78 640 92
+let%span smod'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 640 56 640 93
+let%span smod'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 639 35 639 61
+let%span smod'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 638 4 638 15
+let%span smod'11 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 638 10 638 14
+let%span smod'12 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 722 20 722 24
+let%span smod'13 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 722 42 722 47
+let%span sstring = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/common/string.rs" 36 20 36 24
+let%span sstring'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/common/string.rs" 36 29 36 34
+let%span sinterface = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 25 35 25 39
+let%span sinterface'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 118 24 118 28
+let%span sinterface'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 118 30 118 34
+let%span sinterface'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 117 25 117 29
+let%span sinterface'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/system/interface.rs" 117 31 117 36
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+use creusot.slice.Slice64
+use creusot.int.UInt8
+
+type t_SudoString
+
+type t_Identifier = Name t_SudoString | ID UInt32.t
+
+type t_UserSpecifier = User t_Identifier | Group t_Identifier | NonunixGroup t_Identifier
+
+let elim_NonunixGroup (_x: t_UserSpecifier) (return (f0: t_Identifier)) = any
+  [ _k (f0: t_Identifier) -> {NonunixGroup f0 = _x} (! return {f0})
+  | _chk -> (! {[@expl:elim NonunixGroup] match _x with
+      | NonunixGroup _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+let elim_ID (_x: t_Identifier) (return (f0: UInt32.t)) = any
+  [ _k (f0: UInt32.t) -> {ID f0 = _x} (! return {f0})
+  | _chk -> (! {[@expl:elim ID] match _x with
+      | ID _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type t_OnceLock_SudoLogger
+
+constant static_LOGGER [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/log/mod.rs" 69 0 69 39] : t_OnceLock_SudoLogger
+
+let elim_Name (_x: t_Identifier) (return (f0: t_SudoString)) = any
+  [ _k (f0: t_SudoString) -> {Name f0 = _x} (! return {f0})
+  | _chk -> (! {[@expl:elim Name] match _x with
+      | Name _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+function discriminant_value_Identifier [@inline:trivial] (_1: t_Identifier) : UInt32.t = match _1 with
+    | Name _ -> (86649125: UInt32.t)
+    | ID _ -> (181786330: UInt32.t)
+    end
+
+meta "rewrite_def" function discriminant_value_Identifier
+
+let elim_Group (_x: t_UserSpecifier) (return (f0: t_Identifier)) = any
+  [ _k (f0: t_Identifier) -> {Group f0 = _x} (! return {f0})
+  | _chk -> (! {[@expl:elim Group] match _x with
+      | Group _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+type t_GroupId
+
+predicate inv_GroupId (_1: t_GroupId)
+
+let new (id: UInt32.t) (return (x: t_GroupId)) = any
+  [ return (result: t_GroupId) -> {[@stop_split] [@expl:new result type invariant] [%#sinterface] inv_GroupId result}
+    (! return {result}) ]
+
+type impl_32_UnixUser
+
+type closure0 = { c0: impl_32_UnixUser }
+
+type tup2_ref_impl_32_UnixUser_GroupId = { f0: impl_32_UnixUser; f1: t_GroupId }
+
+predicate inv_impl_32_UnixUser (_1: impl_32_UnixUser)
+
+predicate invariant_ref_impl_32_UnixUser [@inline:trivial] (self: impl_32_UnixUser) =
+  [%#sinvariant] inv_impl_32_UnixUser self
+
+meta "rewrite_def" predicate invariant_ref_impl_32_UnixUser
+
+predicate inv_ref_impl_32_UnixUser [@inline:trivial] (_1: impl_32_UnixUser) = invariant_ref_impl_32_UnixUser _1
+
+meta "rewrite_def" predicate inv_ref_impl_32_UnixUser
+
+predicate precondition_in_group_by_gid (self: ()) (args: tup2_ref_impl_32_UnixUser_GroupId)
+
+axiom precondition_fndef:
+  forall args: tup2_ref_impl_32_UnixUser_GroupId [precondition_in_group_by_gid () args]. (let {f0 = self; f1 = _gid} = args in ([%#sinterface'0] inv_ref_impl_32_UnixUser self)
+      /\ ([%#sinterface'1] inv_GroupId _gid)) -> precondition_in_group_by_gid () args
+
+predicate postcondition_in_group_by_gid (self: ()) (args: tup2_ref_impl_32_UnixUser_GroupId) (result: bool)
+
+axiom postcondition_fndef:
+  forall args: tup2_ref_impl_32_UnixUser_GroupId, result: bool [postcondition_in_group_by_gid () args result]. postcondition_in_group_by_gid () args result
+    -> (let {f0 = self; f1 = _gid} = args in true)
+
+predicate postcondition_once_in_group_by_gid (self: ()) (args: tup2_ref_impl_32_UnixUser_GroupId) (result: bool) =
+  postcondition_in_group_by_gid self args result
+
+meta "rewrite_def" predicate postcondition_once_in_group_by_gid
+
+let in_group_by_gid_impl_32_UnixUser (self: impl_32_UnixUser) (_gid: t_GroupId) (return (x: bool)) =
+{[@stop_split] [@expl:in_group_by_gid requires] precondition_in_group_by_gid () { f0 = self; f1 = _gid }}
+  any
+  [ return (result: bool) ->
+  {[@stop_split] [@expl:in_group_by_gid ensures] postcondition_once_in_group_by_gid () { f0 = self; f1 = _gid } result}
+    (! return {result}) ]
+
+type t_CStr
+
+predicate inv_SudoString (_1: t_SudoString)
+
+predicate invariant_ref_SudoString [@inline:trivial] (self: t_SudoString) = [%#sinvariant] inv_SudoString self
+
+meta "rewrite_def" predicate invariant_ref_SudoString
+
+predicate inv_ref_SudoString [@inline:trivial] (_1: t_SudoString) = invariant_ref_SudoString _1
+
+meta "rewrite_def" predicate inv_ref_SudoString
+
+predicate inv_CStr (_1: t_CStr)
+
+predicate invariant_ref_CStr [@inline:trivial] (self: t_CStr) = [%#sinvariant] inv_CStr self
+
+meta "rewrite_def" predicate invariant_ref_CStr
+
+predicate inv_ref_CStr [@inline:trivial] (_1: t_CStr) = invariant_ref_CStr _1
+
+meta "rewrite_def" predicate inv_ref_CStr
+
+let as_cstr (self: t_SudoString) (return (x: t_CStr)) =
+{[@stop_split] [@expl:as_cstr 'self' type invariant] [%#sstring] inv_ref_SudoString self}
+  any
+  [ return (result: t_CStr) -> {[@stop_split] [@expl:as_cstr result type invariant] [%#sstring'0] inv_ref_CStr result}
+    (! return {result}) ]
+
+type tup2_ref_impl_32_UnixUser_ref_CStr = { f0'0: impl_32_UnixUser; f1'0: t_CStr }
+
+predicate precondition_in_group_by_name (self: ()) (args: tup2_ref_impl_32_UnixUser_ref_CStr)
+
+axiom precondition_fndef'0:
+  forall args: tup2_ref_impl_32_UnixUser_ref_CStr [precondition_in_group_by_name () args]. (let {f0'0 = self; f1'0 = _name} = args in ([%#sinterface'2] inv_ref_impl_32_UnixUser self)
+      /\ ([%#sinterface'3] inv_ref_CStr _name)) -> precondition_in_group_by_name () args
+
+predicate postcondition_in_group_by_name (self: ()) (args: tup2_ref_impl_32_UnixUser_ref_CStr) (result: bool)
+
+axiom postcondition_fndef'0:
+  forall args: tup2_ref_impl_32_UnixUser_ref_CStr, result: bool [postcondition_in_group_by_name () args result]. postcondition_in_group_by_name () args result
+    -> (let {f0'0 = self; f1'0 = _name} = args in true)
+
+predicate postcondition_once_in_group_by_name (self: ()) (args: tup2_ref_impl_32_UnixUser_ref_CStr) (result: bool) =
+  postcondition_in_group_by_name self args result
+
+meta "rewrite_def" predicate postcondition_once_in_group_by_name
+
+let in_group_by_name_impl_32_UnixUser (self: impl_32_UnixUser) (_name: t_CStr) (return (x: bool)) =
+{[@stop_split] [@expl:in_group_by_name requires] precondition_in_group_by_name () { f0'0 = self; f1'0 = _name }}
+  any
+  [ return (result: bool) ->
+  {[@stop_split] [@expl:in_group_by_name ensures] postcondition_once_in_group_by_name () { f0'0 = self;
+                                                                                           f1'0 = _name } result}
+    (! return {result}) ]
+
+let elim_User (_x: t_UserSpecifier) (return (f0'1: t_Identifier)) = any
+  [ _k (f0'1: t_Identifier) -> {User f0'1 = _x} (! return {f0'1})
+  | _chk -> (! {[@expl:elim User] match _x with
+      | User _ -> true
+      | _ -> false
+      end}
+    any) ]
+
+predicate inv_Identifier (_1: t_Identifier)
+
+axiom inv_axiom [@rewrite]: forall _1: t_Identifier [inv_Identifier _1]. inv_Identifier _1
+    = match _1 with
+      | Name f0'1 -> inv_SudoString f0'1
+      | ID f0'1 -> true
+      end
+
+predicate invariant_ref_Identifier [@inline:trivial] (self: t_Identifier) = [%#sinvariant] inv_Identifier self
+
+meta "rewrite_def" predicate invariant_ref_Identifier
+
+predicate inv_ref_Identifier [@inline:trivial] (_1: t_Identifier) = invariant_ref_Identifier _1
+
+meta "rewrite_def" predicate inv_ref_Identifier
+
+let match_identifier_impl_32_UnixUser (user: impl_32_UnixUser) (ident: t_Identifier) (return (x: bool)) =
+{[@stop_split] [@expl:match_identifier_impl_32_UnixUser requires] ([@stop_split] [@expl:match_identifier 'user' type invariant] [%#smod'12] inv_ref_impl_32_UnixUser user)
+  /\ ([@stop_split] [@expl:match_identifier 'ident' type invariant] [%#smod'13] inv_ref_Identifier ident)}
+  any [ return (result: bool) -> (! return {result}) ]
+
+type t_SudoLogger
+
+type t_Option_ref_SudoLogger = None | Some t_SudoLogger
+
+type t_Level = Error | Warn | Info | Debug
+
+type t_Sink = AuthLog'0 | User'0 | DevLog'0
+
+type t_Arguments
+
+type t_Argument
+
+predicate inv_closure0 [@inline:trivial] (_1: closure0) = let {c0 = x0} = _1 in inv_ref_impl_32_UnixUser x0
+
+meta "rewrite_def" predicate inv_closure0
+
+predicate invariant_ref_closure0 [@inline:trivial] (self: closure0) = [%#sinvariant] inv_closure0 self
+
+meta "rewrite_def" predicate invariant_ref_closure0
+
+predicate inv_ref_closure0 [@inline:trivial] (_1: closure0) = invariant_ref_closure0 _1
+
+meta "rewrite_def" predicate inv_ref_closure0
+
+predicate inv_UserSpecifier (_1: t_UserSpecifier)
+
+axiom inv_axiom'0 [@rewrite]: forall _1: t_UserSpecifier [inv_UserSpecifier _1]. inv_UserSpecifier _1
+    = match _1 with
+      | User f0'1 -> inv_Identifier f0'1
+      | Group f0'1 -> inv_Identifier f0'1
+      | NonunixGroup f0'1 -> inv_Identifier f0'1
+      end
+
+predicate invariant_ref_UserSpecifier [@inline:trivial] (self: t_UserSpecifier) = [%#sinvariant] inv_UserSpecifier self
+
+meta "rewrite_def" predicate invariant_ref_UserSpecifier
+
+predicate inv_ref_UserSpecifier [@inline:trivial] (_1: t_UserSpecifier) = invariant_ref_UserSpecifier _1
+
+meta "rewrite_def" predicate inv_ref_UserSpecifier
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 638 4 638 15] [@coma:extspec]
+  (self: closure0) (spec: t_UserSpecifier) (return (x: bool)) =
+{[@stop_split] [@expl:closure0 requires] ([@stop_split] [@expl:closure 'self' type invariant] [%#smod'10] inv_ref_closure0 self)
+  /\ ([@stop_split] [@expl:closure 'spec' type invariant] [%#smod'11] inv_ref_UserSpecifier spec)}
+  bb0
+  [ bb0 = any
+    [ br0 (x0: t_Identifier) -> {spec = User x0} (! bb9)
+    | br1 (x0: t_Identifier) -> {spec = Group x0} (! bb3)
+    | br2 (x0: t_Identifier) -> {spec = NonunixGroup x0} (! bb6) ]
+  | bb6 = s0
+    [ s0 = elim_NonunixGroup {spec} (fun (r0: t_Identifier) -> [ &group <- r0 ] s1)
+    | s1 = any
+      [ br0 (x0: t_SudoString) -> {group = Name x0} (! bb18) | br1 (x0: UInt32.t) -> {group = ID x0} (! bb17) ] ]
+  | bb17 = s0
+    [ s0 = elim_ID {group} (fun (r0: UInt32.t) -> [ &num'0 <- r0 ] s1)
+    | s1 = [ &_43 <- [%#smod'1] static_LOGGER ] s2
+    | s2 = {[%#smod'2] false} any ]
+  | bb18 = s0
+    [ s0 = elim_Name {group} (fun (r0: t_SudoString) -> [ &name'0 <- r0 ] s1)
+    | s1 = [ &_23 <- [%#smod'3] static_LOGGER ] s2
+    | s2 = {[%#smod'4] false} any ]
+  | bb3 = s0
+    [ s0 = elim_Group {spec} (fun (r0: t_Identifier) -> [ &_3 <- discriminant_value_Identifier r0 ] s1)
+    | s1 = elim_Group {spec}
+        (fun (r0: t_Identifier) ->
+          any [ br0 (x0: t_SudoString) -> {r0 = Name x0} (! bb8) | br1 (x0: UInt32.t) -> {r0 = ID x0} (! bb7) ]) ]
+  | bb7 = s0
+    [ s0 = elim_Group {spec} (fun (r0: t_Identifier) -> elim_ID {r0} (fun (r0'0: UInt32.t) -> [ &num <- r0'0 ] s1))
+    | s1 = new [%#smod'5] {num} (fun (_x: t_GroupId) -> [ &_15 <- _x ] s2)
+    | s2 = in_group_by_gid_impl_32_UnixUser [%#smod'6] {self.c0} {_15} (fun (_x: bool) -> [ &_ret <- _x ] s3)
+    | s3 = return {_ret} ]
+  | bb8 = s0
+    [ s0 = elim_Group {spec}
+        (fun (r0: t_Identifier) -> elim_Name {r0} (fun (r0'0: t_SudoString) -> [ &name <- r0'0 ] s1))
+    | s1 = as_cstr [%#smod'7] {name} (fun (_x: t_CStr) -> [ &_11 <- _x ] s2)
+    | s2 = in_group_by_name_impl_32_UnixUser [%#smod'8] {self.c0} {_11} (fun (_x: bool) -> [ &_ret <- _x ] s3)
+    | s3 = return {_ret} ]
+  | bb9 = s0
+    [ s0 = elim_User {spec} (fun (r0: t_Identifier) -> [ &id <- r0 ] s1)
+    | s1 = match_identifier_impl_32_UnixUser [%#smod'9] {self.c0} {id} (fun (_x: bool) -> [ &_ret <- _x ] s2)
+    | s2 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l ()
+  | & self: closure0 = self
+  | & spec: t_UserSpecifier = spec
+  | & _3: UInt32.t = Any.any_l ()
+  | & id: t_Identifier = Any.any_l ()
+  | & name: t_SudoString = Any.any_l ()
+  | & _11: t_CStr = Any.any_l ()
+  | & num: UInt32.t = Any.any_l ()
+  | & _15: t_GroupId = Any.any_l ()
+  | & group: t_Identifier = Any.any_l ()
+  | & name'0: t_SudoString = Any.any_l ()
+  | & _21: t_Option_ref_SudoLogger = Any.any_l ()
+  | & _23: t_OnceLock_SudoLogger = Any.any_l ()
+  | & logger: t_SudoLogger = Any.any_l ()
+  | & _26: () = Any.any_l ()
+  | & _27: t_SudoLogger = Any.any_l ()
+  | & _28: t_Level = Any.any_l ()
+  | & _29: t_Sink = Any.any_l ()
+  | & _30: t_Arguments = Any.any_l ()
+  | & args: t_SudoString = Any.any_l ()
+  | & _32: t_SudoString = Any.any_l ()
+  | & args'0: Slice64.array t_Argument = Any.any_l ()
+  | & _34: t_Argument = Any.any_l ()
+  | & _37: Slice64.array UInt8.t = Any.any_l ()
+  | & _39: Slice64.array t_Argument = Any.any_l ()
+  | & num'0: UInt32.t = Any.any_l ()
+  | & _41: t_Option_ref_SudoLogger = Any.any_l ()
+  | & _43: t_OnceLock_SudoLogger = Any.any_l ()
+  | & logger'0: t_SudoLogger = Any.any_l ()
+  | & _46: () = Any.any_l ()
+  | & _47: t_SudoLogger = Any.any_l ()
+  | & _48: t_Level = Any.any_l ()
+  | & _49: t_Sink = Any.any_l ()
+  | & _50: t_Arguments = Any.any_l ()
+  | & args'1: UInt32.t = Any.any_l ()
+  | & _52: UInt32.t = Any.any_l ()
+  | & args'2: Slice64.array t_Argument = Any.any_l ()
+  | & _54: t_Argument = Any.any_l ()
+  | & _57: Slice64.array UInt8.t = Any.any_l ()
+  | & _59: Slice64.array t_Argument = Any.any_l () ] [ return (result: bool) -> return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let match_user_impl_32_UnixUser [#"/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/src/sudoers/mod.rs" 637 0 637 75]
+  (user: impl_32_UnixUser) (return (x: closure0)) =
+{[@stop_split] [@expl:match_user 'user' type invariant] [%#smod] inv_ref_impl_32_UnixUser user}
+  (! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- { c0 = user } ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: closure0 = Any.any_l () | & user: impl_32_UnixUser = user ])
+  [ return (result: closure0) -> {[@stop_split] [@expl:match_user result type invariant] [%#smod'0] inv_closure0 result}
+    (! return {result}) ]

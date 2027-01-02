@@ -1,0 +1,5 @@
+group_cmd_specs_per_runas coma=sudoers/group_cmd_specs_per_runas.coma
+peeking_take_while coma=sudoers/peeking_take_while.coma
+find_item coma=sudoers/find_item.coma
+get_aliases coma=sudoers/get_aliases.coma
+all=204 closure-or-specify=6

@@ -1,0 +1,6 @@
+generic rc=0 ice=no
+nongeneric rc=0 ice=no
+untrusted rc=1 ice=no
+generic errors=0 ice-lines=0
+nongeneric errors=0 ice-lines=0
+untrusted errors=2 ice-lines=0

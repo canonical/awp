@@ -1,0 +1,2 @@
+verif/s_static_content_rlib/n5.coma
+verif/s_static_content_rlib/n5a.coma

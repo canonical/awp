@@ -1,0 +1,78 @@
+Preparing worktree (detached HEAD d58c6ef13)
+HEAD is now at d58c6ef13 Fix a panic on `#[cfg]` attributes on function parameters
+   Compiling proc-macro2 v1.0.107
+   Compiling autocfg v1.5.1
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.229
+   Compiling num-traits v0.2.19
+   Compiling syn v3.0.9
+   Compiling libc v0.2.190
+   Compiling memchr v2.8.3
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.0
+   Compiling num-integer v0.1.47
+   Compiling cfg-if v1.0.5
+   Compiling anstyle-query v1.1.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling serde v1.0.229
+   Compiling anstyle v1.0.14
+   Compiling colorchoice v1.0.5
+   Compiling hashbrown v0.17.1
+   Compiling anstream v1.0.0
+   Compiling serde_derive v1.0.229
+   Compiling parking_lot_core v0.9.12
+   Compiling version_check v0.9.5
+   Compiling getrandom v0.3.4
+   Compiling zerocopy v0.8.63
+   Compiling zmij v1.0.23
+   Compiling ahash v0.8.12
+   Compiling num-bigint v0.4.8
+   Compiling aho-corasick v1.1.5
+   Compiling smallvec v1.16.3
+   Compiling foldhash v0.1.5
+   Compiling strsim v0.11.1
+   Compiling serde_json v1.0.154
+   Compiling equivalent v1.0.3
+   Compiling regex-syntax v0.8.11
+   Compiling scopeguard v1.2.0
+   Compiling clap_lex v1.1.1
+   Compiling heck v0.5.0
+   Compiling clap_derive v4.6.7
+   Compiling regex-automata v0.4.18
+   Compiling clap_builder v4.6.7
+   Compiling lock_api v0.4.14
+   Compiling indexmap v2.14.2
+   Compiling hashbrown v0.15.5
+   Compiling num-rational v0.4.2
+   Compiling num-iter v0.1.46
+   Compiling num-complex v0.4.6
+   Compiling typed-arena v2.0.2
+   Compiling arrayvec v0.5.2
+   Compiling once_cell v1.21.4
+   Compiling log v0.4.34
+   Compiling unicode-width v0.2.2
+   Compiling itoa v1.0.18
+   Compiling pretty v0.12.5
+   Compiling num v0.4.3
+   Compiling parking_lot v0.12.5
+   Compiling string-interner v0.19.0
+   Compiling clap v4.6.7
+   Compiling regex v1.13.1
+   Compiling jiff-core v0.1.1
+   Compiling either v1.19.0
+   Compiling fixedbitset v0.4.2
+   Compiling stable_deref_trait v1.2.1
+   Compiling once_map v0.4.24
+   Compiling petgraph v0.6.5 (https://github.com/xldenis/petgraph?rev=04cecb7#04cecb7a)
+   Compiling jiff v0.2.38
+   Compiling itertools v0.14.0
+   Compiling env_filter v2.0.0
+   Compiling why3 v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6p14/why3)
+   Compiling creusot-args v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6p14/creusot-args)
+   Compiling creusot-metadata v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6p14/creusot-metadata)
+   Compiling pathdiff v0.2.3
+   Compiling creusot v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6p14/creusot)
+   Compiling env_logger v0.11.11
+   Compiling creusot-rustc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot-p1p6p14/creusot-rustc)
+    Finished `release` profile [optimized] target(s) in 48.64s

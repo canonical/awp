@@ -1,0 +1,3 @@
+provers amd64 rc=0
+p1p6 build: /home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot-p1p6/target/release/creusot-rustc
+restore rc=0

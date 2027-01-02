@@ -1,0 +1,7 @@
+# E1 `trusted` (in scope: `TOOL-LIMIT` rows, `cannot-translate`) for S1 run (3), one per line:
+# <file> <line of the item's first pristine line> <the text that line must start with, no spaces trimmed>
+src/sudoers/mod.rs 722 /// Process a sudoers-parsing file into a workable AST
+src/sudoers/ast.rs 265     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+src/sudoers/ast.rs 342     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+src/sudoers/ast.rs 751     fn parse(stream: &mut CharStream) -> Parsed<Self> {
+src/sudoers/basic_parser.rs 223     fn parse(stream: &mut CharStream) -> Parsed<Self> {

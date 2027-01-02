@@ -1,0 +1,44 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-str/str/src/lib.rs" 11 0 11 30 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str/str/src/lib.rs" 12 9 12 14
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str/str/src/lib.rs" 12 4 12 14
+let%span scmp = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/cmp.rs" 22 26 22 75
+let%span smodel = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/model.rs" 99 8 99 28
+let%span sstring = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/string.rs" 19 8 19 19
+
+use creusot.prelude.Any
+use creusot.prelude.Char
+use seq.Seq
+
+function view_str (self: string) : Seq.seq Char.t
+
+function deep_model_str [@inline:trivial] (self: string) : Seq.seq Char.t = [%#sstring] view_str self
+
+meta "rewrite_def" function deep_model_str
+
+function deep_model_ref_str [@inline:trivial] (self: string) : Seq.seq Char.t = [%#smodel] deep_model_str self
+
+meta "rewrite_def" function deep_model_ref_str
+
+function deep_model_ref_ref_str [@inline:trivial] (self: string) : Seq.seq Char.t = [%#smodel] deep_model_ref_str self
+
+meta "rewrite_def" function deep_model_ref_ref_str
+
+let eq_ref_str (self: string) (other: string) (return (x: bool)) = any
+  [ return (result: bool) -> {[@stop_split] [@expl:eq ensures] [%#scmp] result
+    = (deep_model_ref_ref_str self = deep_model_ref_ref_str other)}
+    (! return {result}) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let eq_all [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-str/str/src/lib.rs" 11 0 11 30] (s: string)
+  (return (x: bool)) = (! bb0
+  [ bb0 = s0
+    [ s0 = bb0'0
+      [ bb0'0 = s0'0 [ s0'0 = [ &_ret'0 <- [%#slib] "ALL" ] s1'0 | s1'0 = _const_ret {_ret'0} ] ]
+      [ & _ret'0: string = Any.any_l () ] [ _const_ret (_const: string) -> [ &_5 <- _const ] s1 ]
+    | s1 = eq_ref_str [%#slib'0] {s} {_5} (fun (_x: bool) -> [ &_ret <- _x ] s2)
+    | s2 = return {_ret} ] ] [ & _ret: bool = Any.any_l () | & s: string = s | & _5: string = Any.any_l () ])
+  [ return (result: bool) -> (! return {result}) ]

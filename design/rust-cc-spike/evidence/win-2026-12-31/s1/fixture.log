@@ -1,0 +1,365 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.192
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.15.0 (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking awp-cc-rust-fixture v0.1.0 (/home/r261231-spike-rust-cc-pr1/spike/work/fixture)
+error[E0277]: the trait bound `Span: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:9:17
+   |
+ 9 | #[derive(Clone, PartialEq)]
+   |                 ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Span`
+  --> src/lib.rs:10:1
+   |
+10 | pub struct Span {
+   | ^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Version: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:19:5
+   |
+19 |     fn eq(&self, other: &Self) -> bool {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Version`
+  --> src/lib.rs:16:1
+   |
+16 | pub struct Version(pub u32);
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0271]: type mismatch resolving `<str as DeepModel>::DeepModelTy == <Name as DeepModel>::DeepModelTy`
+  --> src/lib.rs:34:5
+   |
+34 |     fn eq(&self, other: &str) -> bool {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ types differ
+
+error[E0277]: the trait bound `Name: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:34:5
+   |
+34 |     fn eq(&self, other: &str) -> bool {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Name`
+  --> src/lib.rs:31:1
+   |
+31 | pub struct Name(pub String);
+   | ^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Q<T>: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:55:10
+   |
+55 | #[derive(PartialEq)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Q<T>`
+  --> src/lib.rs:56:1
+   |
+56 | pub enum Q<T> {
+   | ^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `WithOs: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:62:10
+   |
+62 | #[derive(PartialEq)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `WithOs`
+  --> src/lib.rs:63:1
+   |
+63 | pub struct WithOs {
+   | ^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Level: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:69:23
+   |
+69 | #[derive(Clone, Copy, PartialEq, PartialOrd)]
+   |                       ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Level`
+  --> src/lib.rs:70:1
+   |
+70 | pub struct Level(pub u8);
+   | ^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Tagged: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:72:10
+   |
+72 | #[derive(PartialEq, PartialOrd)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Tagged`
+  --> src/lib.rs:73:1
+   |
+73 | pub enum Tagged {
+   | ^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Flag: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:79:23
+   |
+79 | #[derive(Clone, Copy, PartialEq, PartialOrd)]
+   |                       ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Flag`
+  --> src/lib.rs:80:1
+   |
+80 | pub enum Flag {
+   | ^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Maybe: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:86:10
+   |
+86 | #[derive(PartialEq)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Maybe`
+  --> src/lib.rs:87:1
+   |
+87 | pub enum Maybe {
+   | ^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Proj<T>: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:97:10
+   |
+97 | #[derive(PartialEq)]
+   |          ^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Proj<T>`
+  --> src/lib.rs:98:1
+   |
+98 | pub struct Proj<T: HasA>
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Version: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:25:5
+   |
+25 |     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Version`
+  --> src/lib.rs:16:1
+   |
+16 | pub struct Version(pub u32);
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Level: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:69:34
+   |
+69 | #[derive(Clone, Copy, PartialEq, PartialOrd)]
+   |                                  ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Level`
+  --> src/lib.rs:70:1
+   |
+70 | pub struct Level(pub u8);
+   | ^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Tagged: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:72:21
+   |
+72 | #[derive(PartialEq, PartialOrd)]
+   |                     ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Tagged`
+  --> src/lib.rs:73:1
+   |
+73 | pub enum Tagged {
+   | ^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Flag: creusot_std::model::DeepModel` is not satisfied
+  --> src/lib.rs:79:34
+   |
+79 | #[derive(Clone, Copy, PartialEq, PartialOrd)]
+   |                                  ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::model::DeepModel` is not implemented for `Flag`
+  --> src/lib.rs:80:1
+   |
+80 | pub enum Flag {
+   | ^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::model::DeepModel`:
+             &T
+             &mut T
+             ()
+             (T,)
+             (U, T)
+             (V, U, T)
+             (W, V, U, T)
+             (X, W, V, U, T)
+           and 49 others
+
+error[E0277]: the trait bound `Countdown: creusot_std::prelude::IteratorSpec` is not satisfied
+  --> src/lib.rs:44:5
+   |
+44 |     fn next(&mut self) -> Option<u8> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `creusot_std::prelude::IteratorSpec` is not implemented for `Countdown`
+  --> src/lib.rs:40:1
+   |
+40 | pub struct Countdown(pub u8);
+   | ^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `creusot_std::prelude::IteratorSpec`:
+             &mut I
+             creusot_std::logic::fmap::Iter<K, V>
+             creusot_std::logic::seq::Iter<T>
+             creusot_std::std::iter::MapInv<I, F>
+             std::array::IntoIter<T, N>
+             std::collections::hash_map::IntoIter<K, V, A>
+             std::collections::hash_map::Iter<'a, K, V>
+             std::collections::hash_map::IterMut<'a, K, V>
+           and 28 others
+
+Some errors have detailed explanations: E0271, E0277.
+For more information about an error, try `rustc --explain E0271`.
+error: could not compile `awp-cc-rust-fixture` (lib) due to 16 previous errors
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start
+rc=1

@@ -1,0 +1,4 @@
+proof files: 14 sha256: 95d56b46e8a5319d
+provers amd64 rc=0 amd64 ok: "provers": [ "alt-ergo", "z3", "cvc5", "cvc4" ], bin: alt-ergo cvc4 cvc5 why3 why3find z3  stashed: colibri2 
+replay-amd64 rc=0 attempts=1 Proved (14 files) ✔ 
+provers restore rc=0

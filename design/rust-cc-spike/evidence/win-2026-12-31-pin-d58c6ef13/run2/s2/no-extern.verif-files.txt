@@ -1,0 +1,1 @@
+verif/s2_no_extern_rlib/id.coma

@@ -1,0 +1,55 @@
+diff --git a/creusot-std/src/std.rs b/creusot-std/src/std.rs
+index bb92f1ed5..613bd182d 100644
+--- a/creusot-std/src/std.rs
++++ b/creusot-std/src/std.rs
+@@ -37,6 +37,8 @@ pub mod collections {
+ #[cfg(feature = "std")]
+ mod boxed;
+ #[cfg(feature = "std")]
++pub mod ffi;
++#[cfg(feature = "std")]
+ pub mod deque;
+ #[cfg(feature = "std")]
+ pub mod io;
+diff --git a/creusot-std/src/std/ffi.rs b/creusot-std/src/std/ffi.rs
+new file mode 100644
+index 000000000..7be4d025f
+--- /dev/null
++++ b/creusot-std/src/std/ffi.rs
+@@ -0,0 +1,36 @@
++// awp carried patch P2 (awp `design/rust-cc.md` §5.5, Q16): the deep
++// models of `OsString` and `OsStr`, the platform's bytes. Each `deep_model`
++// is an opaque logic function: it assumes nothing by itself, but it switches
++// on every `creusot-std` specification bounded by `DeepModel` for these two
++// types (tool assumption A6, Linux only).
++use crate::prelude::*;
++use std::ffi::{OsStr, OsString};
++
++impl DeepModel for OsStr {
++    type DeepModelTy = Seq<u8>;
++
++    #[logic(opaque)]
++    fn deep_model(self) -> Self::DeepModelTy {
++        dead
++    }
++}
++
++impl DeepModel for OsString {
++    type DeepModelTy = Seq<u8>;
++
++    #[logic(opaque)]
++    fn deep_model(self) -> Self::DeepModelTy {
++        dead
++    }
++}
++
++extern_spec! {
++    impl OsString {
++        // awp carried patch P2, the person's decision of 2026-12-31 (awp `design/rust-cc.md`
++        // §5.5, A6): `as_os_str` keeps the model, so that `OsString`'s model is the model of
++        // `self.as_os_str()` and a comparison across the two types sees one embedding.
++        #[check(terminates)]
++        #[ensures(result.deep_model() == self.deep_model())]
++        fn as_os_str(&self) -> &OsStr;
++    }
++}

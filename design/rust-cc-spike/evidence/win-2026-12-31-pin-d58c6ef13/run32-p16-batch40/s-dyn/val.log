@@ -1,0 +1,35 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling libc v0.2.192
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-dyn_val v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/val)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 21.40s
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/val/src/lib.rs", line 19, characters 1-37: proof failed
+Goal Coma.vc_fn_post: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/val/src/lib.rs", line 38, characters 1-39: proof failed
+Goal Coma.vc_once_false: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/val/src/lib.rs", line 33, characters 1-38: proof failed
+Goal Coma.vc_once_post: ✘ (1/2)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-dyn/val/src/lib.rs", line 24, characters 1-38: proof failed
+Goal Coma.vc_fn_false: ✘ (1/2)
+Error: 4 unproved files
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

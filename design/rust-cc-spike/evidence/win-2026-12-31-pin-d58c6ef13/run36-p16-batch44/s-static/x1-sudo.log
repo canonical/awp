@@ -1,0 +1,41 @@
+warning: `package.homepage` is redundant with `package.repository`
+ --> Cargo.toml:8:12
+  |
+7 | repository = "https://github.com/trifectatechfoundation/sudo-rs"
+  |              ---------------------------------------------------
+8 | homepage = "https://github.com/trifectatechfoundation/sudo-rs"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: `sudo-rs` (manifest) generated 1 warning
+   Compiling libc v0.2.189
+   Compiling glob v0.3.4
+   Compiling sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s-static/sudo-x1)
+error: do not use `println!`; use the `write!` macro instead
+   --> src/macros.rs:37:9
+    |
+ 35 | macro_rules! println {
+ 36 |     ($($tt:tt)*) => {
+ 37 |         compile_error!("do not use `println!`; use the `write!` macro instead")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: src/log/syslog.rs:201:13
+    |
+201 |             println!("awp-x1 n={n} panicked={}", run("a".repeat(n)));
+    |             -------------------------------------------------------- in this macro invocation
+
+error: do not use `println!`; use the `write!` macro instead
+   --> src/macros.rs:37:9
+    |
+ 35 | macro_rules! println {
+ 36 |     ($($tt:tt)*) => {
+ 37 |         compile_error!("do not use `println!`; use the `write!` macro instead")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: src/log/syslog.rs:203:9
+    |
+203 |         println!("awp-x1 nul panicked={}", run("\0".to_string()));
+    |         --------------------------------------------------------- in this macro invocation
+
+error: could not compile `sudo-rs` (lib test) due to 2 previous errors

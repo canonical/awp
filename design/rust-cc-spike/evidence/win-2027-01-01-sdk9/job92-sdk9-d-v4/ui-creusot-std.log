@@ -1,0 +1,29 @@
+   Compiling creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std)
+   Compiling creusot-tests v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/tests)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.72s
+     Running tests/ui.rs (target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef)
+Building creusot-rustc...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.05s
+Building cargo-creusot...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.05s
+Translating creusot-std... warnings
+[1m[33mwarning[0m[1m: unnecessary parentheses around function argument[0m
+  [1m[94m--> [0mcreusot-std/src/std/str_iter.rs:71:36
+   [1m[94m|[0m
+[1m[94m71[0m [1m[94m|[0m     proof_assert!(p.len() == 1 ==> (join_char(p.tail().cons(p[0].cons(x)), c) == p[0].cons(x) && join_char(p, c) == p[0]));
+   [1m[94m|[0m                                    [1m[33m^[0m                                                                                    [1m[33m^[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+[1m[96mhelp[0m: remove these parentheses
+   [1m[94m|[0m
+[1m[94m71[0m [91m- [0m    proof_assert!(p.len() == 1 ==> [91m([0mjoin_char(p.tail().cons(p[0].cons(x)), c) == p[0].cons(x) && join_char(p, c) == p[0][91m)[0m);
+[1m[94m71[0m [92m+ [0m    proof_assert!(p.len() == 1 ==> join_char(p.tail().cons(p[0].cons(x)), c) == p[0].cons(x) && join_char(p, c) == p[0]);
+   [1m[94m|[0m
+
+
+ok
+1 failures out of 1 tests
+error: test failed, to rerun pass `-p creusot-tests --test ui`
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef creusot-std` (exit status: 1)

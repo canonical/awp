@@ -1,0 +1,41 @@
+error[E0277]: the trait bound `Flatten<impl Iterator<Item = impl Iterator<Item = _>>>: IteratorSpec` is not satisfied
+   --> src/sudoers/mod.rs:516:28
+    |
+516 |       let allowed_commands = matching_user_specs.filter_map(|(runas, cmdspec)| {
+    |  ____________________________^
+517 | |         if let Some(RunAs { users, groups }) = runas {
+518 | |             let stays_in_group = in_group(request.user, request.group);
+519 | |             if request.user != am_user || (stays_in_group && !users.is_empty()) {
+...   |
+529 | |         Some(cmdspec)
+530 | |     });
+    | |______^ the trait `creusot_std::prelude::IteratorSpec` is not implemented for `Flatten<impl Iterator<Item = impl Iterator<Item = (Option<_>, _)>>>`
+    |
+    = help: the following other types implement trait `creusot_std::prelude::IteratorSpec`:
+              &mut I
+              creusot_std::logic::fmap::Iter<K, V>
+              creusot_std::logic::seq::Iter<T>
+              creusot_std::std::iter::MapInv<I, F>
+              std::array::IntoIter<T, N>
+              std::collections::hash_map::IntoIter<K, V, A>
+              std::collections::hash_map::Iter<'a, K, V>
+              std::collections::hash_map::IterMut<'a, K, V>
+            and 28 others
+    = note: the full name for the type has been written to '/home/r261231-spike-rust-cc-pr1/spike/work/s1-run3/target/creusot/debug/build/sudo-rs/2ade11e14f8bd1f9/out/sudo_rs-2ade11e14f8bd1f9.long-type-16487542625132674834.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `sudo-rs` (lib) due to 1 previous error; 72 warnings emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

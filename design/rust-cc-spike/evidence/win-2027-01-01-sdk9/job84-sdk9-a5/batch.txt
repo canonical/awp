@@ -1,0 +1,16 @@
+setup-sdk9.sh rc=0
+provers arm64 rc=0
+fast:   "fast": 1.0,   "provers": [ "alt-ergo", "z3", "cvc5" ],
+fast1-1 rc=1 Goal Coma.vc_rsplitn_shape: ✘ (35/36) 
+fast1-2 rc=1 Goal Coma.vc_rsplitn_shape: ✘ (35/36) 
+fast1-3 rc=1 Goal Coma.vc_join_concat: ✘ (7/8) Goal Coma.vc_rsplitn_shape: ✘ (35/36) 
+provers restore rc=0 (root and data why3find.json byte-equal to the originals, root also to git)
+regen1 rc=0 files=14 join_concat 5 {'prover': 'alt-ergo', 'time': 0.495} rsplitn_shape 19 {'prover': 'alt-ergo', 'time': 0.256} 
+regen1-replay1 rc=0 
+regen1-replay2 rc=1 Goal Coma.vc_produces_trans_Split_char: ✘ 
+regen2 rc=0 files=14 join_concat 5 {'prover': 'alt-ergo', 'time': 0.447} rsplitn_shape 19 {'prover': 'alt-ergo', 'time': 0.279} 
+regen2-replay1 rc=1 Goal Coma.vc_produces_trans_RSplitN_char: ✘ 
+regen2-replay2 rc=0 
+regen3 rc=0 files=14 join_concat 5 {'prover': 'alt-ergo', 'time': 0.546} rsplitn_shape 19 {'prover': 'alt-ergo', 'time': 0.285} 
+regen3-replay1 rc=1 Goal Coma.vc_produces_trans_RSplitN_char: ✘ 
+regen3-replay2 rc=1 Goal Coma.vc_produces_trans_RSplitN_char: ✘ Goal Coma.vc_produces_trans_Split_char: ✘ 

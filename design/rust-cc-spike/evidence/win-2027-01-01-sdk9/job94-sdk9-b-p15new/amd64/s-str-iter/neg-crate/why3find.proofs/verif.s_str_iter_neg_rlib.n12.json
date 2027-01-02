@@ -1,0 +1,29 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_chars": { "prover": "alt-ergo", "time": 0.015 },
+      "vc_n12": {
+        "tactic": "compute_specified",
+        "children": [
+          {
+            "tactic": "split_vc",
+            "children": [
+              { "prover": "alt-ergo", "time": 0.011 },
+              { "prover": "alt-ergo", "time": 0.011 },
+              { "prover": "alt-ergo", "time": 0.018 },
+              { "prover": "alt-ergo", "time": 0.014 },
+              null,
+              { "prover": "alt-ergo", "time": 0.003 },
+              { "prover": "alt-ergo", "time": 0.015 },
+              { "prover": "alt-ergo", "time": 0.009 },
+              { "prover": "alt-ergo", "time": 0.02 }
+            ]
+          }
+        ]
+      },
+      "vc_next_Chars": { "prover": "alt-ergo", "time": 0.013 },
+      "vc_size_hint_Chars": { "prover": "alt-ergo", "time": 0.015 }
+    }
+  }
+}

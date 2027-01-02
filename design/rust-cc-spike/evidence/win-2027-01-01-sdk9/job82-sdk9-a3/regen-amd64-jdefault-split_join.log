@@ -1,0 +1,5 @@
+Theory creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.Coma: ✔ (1)
+  Goal vc_split_join ✔ cvc5 (72ms)
+Cache 0/2
+Proofs ✔ (-) (none)
+Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔

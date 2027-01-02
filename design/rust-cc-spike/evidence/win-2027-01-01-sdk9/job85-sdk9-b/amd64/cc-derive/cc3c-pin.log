@@ -1,0 +1,16 @@
+error: can't find lib `cc_derive_cc3c_pin` at path `/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/cc-derive/cc3c-pin/src/lib.rs`
+--> /home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/cc-derive/cc3c-pin/Cargo.toml
+error: could not compile due to 1 previous target resolution error
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

@@ -1,0 +1,2 @@
+verif/s_os_os_rlib/view.coma
+verif/s_os_os_rlib/view_wrong.coma

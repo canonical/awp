@@ -1,0 +1,12 @@
+pos rc=0 ice=no
+neg rc=1 ice=no
+once-pos rc=0 ice=no
+once-loop rc=0 ice=no
+once-neg rc=1 ice=no
+once-twice rc=1 ice=no
+neg UNEXPECTED failed goals: 
+once-neg UNEXPECTED failed goals: 
+pos rc0-as-expected
+once-pos rc0-as-expected
+once-loop rc0-as-expected
+error[E0382]: use of moved value: `m`

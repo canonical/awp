@@ -1,0 +1,75 @@
+diff --git a/creusot/src/contracts_items/attributes.rs b/creusot/src/contracts_items/attributes.rs
+index f7f3a01ad..90295ef07 100644
+--- a/creusot/src/contracts_items/attributes.rs
++++ b/creusot/src/contracts_items/attributes.rs
+@@ -1,7 +1,7 @@
+ //! Defines all the internal creusot attributes.
+ 
+ use rustc_ast::{
+-    LitKind, MetaItemInner, Param,
++    AttrKind, LitKind, MetaItemInner, Param,
+     token::TokenKind,
+     tokenstream::{TokenStream, TokenTree},
+ };
+@@ -252,11 +252,12 @@ pub(crate) fn get_creusot_item(tcx: TyCtxt, def_id: DefId) -> Option<Symbol> {
+ pub(crate) fn is_open_inv_param(tcx: TyCtxt, p: &Param) -> bool {
+     let mut found = false;
+     for a in &p.attrs {
+-        if a.is_doc_comment() {
++        // Skip doc comments, as well as the synthetic attributes left behind by the expansion of
++        // `#[cfg]` and `#[cfg_attr]` (backport of upstream d58c6ef13).
++        let AttrKind::Normal(normal) = &a.kind else {
+             continue;
+-        }
+-
+-        let item = a.get_normal_item();
++        };
++        let item = &normal.item;
+ 
+         if item.path.segments.len() != 2 {
+             continue;
+diff --git a/tests/should_succeed/bug/cfg_param.rs b/tests/should_succeed/bug/cfg_param.rs
+new file mode 100644
+index 000000000..635c5627c
+--- /dev/null
++++ b/tests/should_succeed/bug/cfg_param.rs
+@@ -0,0 +1,39 @@
++extern crate creusot_std;
++
++use creusot_std::{
++    invariant::Invariant,
++    prelude::{Clone, *},
++};
++
++// `#[cfg]` and `#[cfg_attr]` attributes on function parameters used to make Creusot panic while
++// looking for `#[creusot::open_inv]` parameters.
++
++#[ensures(result == x)]
++pub fn cfg_param(#[cfg(creusot)] x: u32, #[cfg(not(creusot))] x: u64) -> u32 {
++    x
++}
++
++#[ensures(result == x)]
++pub fn cfg_attr_param(#[cfg_attr(creusot, allow(unused_mut))] mut x: u32) -> u32 {
++    x
++}
++
++#[derive(Clone, Copy)]
++pub struct IsZero(pub i32);
++
++impl Invariant for IsZero {
++    #[logic(open(self), prophetic)]
++    fn invariant(self) -> bool {
++        pearlite! { self.0 == 0i32 }
++    }
++}
++
++// The parameter must still be recognised as `#[creusot::open_inv]` after the expansion of
++// `#[cfg_attr]`, so that the call below need not establish the invariant.
++pub fn cfg_attr_open_inv(#[cfg_attr(creusot, creusot::open_inv)] _: IsZero) {}
++
++pub fn cfg_attr_open_inv_call() {
++    let mut a = IsZero(0);
++    a.0 -= 1;
++    cfg_attr_open_inv(a);
++}

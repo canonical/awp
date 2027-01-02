@@ -1,0 +1,7 @@
+src/sudoers/entry.rs 65 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+src/sudoers/entry/verbose.rs 13 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+src/sudoers/mod.rs 368 fn group_cmd_specs_per_runas<'a>(
+src/sudoers/mod.rs 190 pub fn check_list_permission<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 234 pub fn check_validate_permission<User: UnixUser + PartialEq<User>>(
+src/sudoers/mod.rs 494 fn check_permission<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 261 /// returns `User_Spec`s that match `invoking_user` and `hostname`

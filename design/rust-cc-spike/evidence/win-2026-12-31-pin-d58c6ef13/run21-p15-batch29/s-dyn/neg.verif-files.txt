@@ -1,0 +1,7 @@
+verif/s_dyn_neg_rlib/apply.coma
+verif/s_dyn_neg_rlib/apply_false.coma
+verif/s_dyn_neg_rlib/apply_ok.coma
+verif/s_dyn_neg_rlib/apply_ok_q.coma
+verif/s_dyn_neg_rlib/apply_post.coma
+verif/s_dyn_neg_rlib/apply_q_false.coma
+verif/s_dyn_neg_rlib/build_then_call.coma

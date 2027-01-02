@@ -1,0 +1,73 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-str_sudostring v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-str/sudostring)
+error: expected one of `(`, `.`, `::`, `;`, `?`, `}`, or an operator, found `@`
+  --> src/lib.rs:54:27
+   |
+54 |                 self.inner@.subsequence(0, self.inner@.len() - 1)
+   |                           ^ expected one of 7 possible tokens
+
+warning: unexpected `cfg` condition name: `creusot`
+  --> src/lib.rs:45:11
+   |
+45 |     #[cfg(creusot)]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 35 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+error[E0308]: mismatched types
+  --> src/lib.rs:18:78
+   |
+18 |         #[::creusot_std::macros::ensures(match result { Ok(s) => s.inner@ == string@.push_back('\0'), Err(_) => true })]
+   |                                                                           -- ^^^^^^^^^^^^^^^^^^^^^^^ expected `Seq<char>`, found `()`
+   |                                                                           |
+   |                                                                           arguments to this function are incorrect
+   |
+   = note: expected struct `creusot_std::logic::Seq<char>`
+           found unit type `()`
+note: method `push_back` modifies its receiver in-place
+  --> src/lib.rs:18:86
+   |
+18 |         #[::creusot_std::macros::ensures(match result { Ok(s) => s.inner@ == string@.push_back('\0'), Err(_) => true })]
+   |                                                                              ------- ^^^^^^^^^ this call modifies its receiver in-place
+   |                                                                              |
+   |                                                                              you probably want to use this value after calling the method...
+   = note: ...instead of the `()` output of method `push_back`
+note: function defined here
+  --> /home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/stubs.rs:9:8
+   |
+ 9 | pub fn equal<T: ?Sized>(_: T, _: T) -> bool {
+   |        ^^^^^
+
+For more information about this error, try `rustc --explain E0308`.
+warning: `s-str_sudostring` (lib) generated 1 warning
+error: could not compile `s-str_sudostring` (lib) due to 2 previous errors; 1 warning emitted
+Error: Compilation failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: <cargo_creusot::Runner>::compile
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

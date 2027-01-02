@@ -1,0 +1,112 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-dyn/neg/src/lib.rs" 11 0 11 39 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-dyn/neg/src/lib.rs" 12 4 12 8
+let%span sops = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 216 27 216 52
+let%span sops'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 217 26 217 60
+let%span sops'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 185 8 185 108
+let%span sops'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 191 8 191 94
+let%span sops'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 196 51 196 98
+let%span sops'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 140 15 140 59
+let%span sops'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 144 8 144 32
+let%span sops'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 149 46 149 65
+let%span sops'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 154 15 154 31
+let%span sops'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 155 15 155 28
+let%span sops'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 160 8 160 24
+let%span sops'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/ops.rs" 166 8 167 104
+
+use creusot.prelude.MutBorrow
+use creusot.int.UInt32
+use creusot.prelude.Any
+
+type dyn_Fn
+
+predicate precondition_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t)
+
+predicate precondition_Box_dyn_Fn_Global (self: dyn_Fn) (args: MutBorrow.t UInt32.t) = precondition_dyn_Fn self args
+
+meta "rewrite_def" predicate precondition_Box_dyn_Fn_Global
+
+predicate postcondition_once_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (result: ())
+
+predicate resolve_dyn_Fn (_1: dyn_Fn)
+
+predicate postcondition_mut_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (result_state: dyn_Fn) (result: ())
+
+function fn_mut_once_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (res: ()) : ()
+
+axiom fn_mut_once_dyn_Fn_spec:
+  forall self: dyn_Fn, args: MutBorrow.t UInt32.t, res: () [postcondition_once_dyn_Fn self args res]. [%#sops'10] postcondition_once_dyn_Fn self args res
+    = (exists res_state: dyn_Fn. postcondition_mut_dyn_Fn self args res_state res /\ resolve_dyn_Fn res_state)
+
+predicate hist_inv_dyn_Fn (self: dyn_Fn) (result_state: dyn_Fn)
+
+function hist_inv_trans_dyn_Fn (self: dyn_Fn) (b: dyn_Fn) (c: dyn_Fn) : ()
+
+axiom hist_inv_trans_dyn_Fn_spec:
+  forall self: dyn_Fn, b: dyn_Fn, c: dyn_Fn [hist_inv_dyn_Fn self b, hist_inv_dyn_Fn b c | hist_inv_dyn_Fn self b, hist_inv_dyn_Fn self c | hist_inv_dyn_Fn b c, hist_inv_dyn_Fn self c]. ([%#sops'7] hist_inv_dyn_Fn self b)
+    -> ([%#sops'8] hist_inv_dyn_Fn b c) -> ([%#sops'9] hist_inv_dyn_Fn self c)
+
+function hist_inv_refl_dyn_Fn (self: dyn_Fn) : ()
+
+axiom hist_inv_refl_dyn_Fn_spec: forall self: dyn_Fn [hist_inv_dyn_Fn self self]. [%#sops'6] hist_inv_dyn_Fn self self
+
+function postcondition_mut_hist_inv_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (res_state: dyn_Fn) (res: ()) : ()
+
+axiom postcondition_mut_hist_inv_dyn_Fn_spec:
+  forall self: dyn_Fn, args: MutBorrow.t UInt32.t, res_state: dyn_Fn, res: () [postcondition_mut_dyn_Fn self args res_state res | hist_inv_dyn_Fn self res_state]. ([%#sops'4] postcondition_mut_dyn_Fn self args res_state res)
+    -> ([%#sops'5] hist_inv_dyn_Fn self res_state)
+
+function fn_hist_inv_dyn_Fn (self: dyn_Fn) (res_state: dyn_Fn) : ()
+
+axiom fn_hist_inv_dyn_Fn_spec:
+  forall self: dyn_Fn, res_state: dyn_Fn [hist_inv_dyn_Fn self res_state]. [%#sops'3] hist_inv_dyn_Fn self res_state
+    = (self = res_state)
+
+predicate postcondition_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (result: ())
+
+function fn_once_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (res: ()) : ()
+
+axiom fn_once_dyn_Fn_spec:
+  forall self: dyn_Fn, args: MutBorrow.t UInt32.t, res: () [postcondition_once_dyn_Fn self args res]. [%#sops'2] postcondition_once_dyn_Fn self args res
+    = (postcondition_dyn_Fn self args res /\ resolve_dyn_Fn self)
+
+function fn_mut_dyn_Fn (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (res_state: dyn_Fn) (res: ()) : ()
+
+axiom fn_mut_dyn_Fn_spec:
+  forall self: dyn_Fn, args: MutBorrow.t UInt32.t, res_state: dyn_Fn, res: () [postcondition_mut_dyn_Fn self args res_state res]. [%#sops'1] postcondition_mut_dyn_Fn self args res_state res
+    = (postcondition_dyn_Fn self args res /\ self = res_state)
+
+predicate postcondition_Box_dyn_Fn_Global (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (result: ()) =
+  postcondition_dyn_Fn self args result
+
+meta "rewrite_def" predicate postcondition_Box_dyn_Fn_Global
+
+let call_Box_dyn_Fn_Global (self: dyn_Fn) (args: MutBorrow.t UInt32.t) (return (x: ())) =
+{[@stop_split] [@expl:call requires] [%#sops] precondition_Box_dyn_Fn_Global self args}
+  any
+  [ return (result: ()) ->
+  {[@stop_split] [@expl:call ensures] [%#sops'0] postcondition_Box_dyn_Fn_Global self args result}
+    (! return {result}) ]
+
+predicate resolve_refmut_u32 [@inline:trivial] (_1: MutBorrow.t UInt32.t) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_u32
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let apply [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-dyn/neg/src/lib.rs" 11 0 11 39] (m: dyn_Fn)
+  (x: MutBorrow.t UInt32.t) (return (x'0: ())) = (! bb0
+  [ bb0 = s0
+    [ s0 = MutBorrow.borrow_final <UInt32.t> {x.current} {MutBorrow.get_id x}
+        (fun (_bor: MutBorrow.t UInt32.t) -> [ &_5 <- _bor ] [ &x <- { x with current = _bor.final } ] s1)
+    | s1 = [ &_4 <- _5 ] s2
+    | s2 = call_Box_dyn_Fn_Global [%#slib] {m} {_4} (fun (_x: ()) -> [ &_ret <- _x ] s3)
+    | s3 = -{resolve_refmut_u32 x}- s4
+    | s4 = return {_ret} ] ]
+  [ & _ret: () = Any.any_l ()
+  | & m: dyn_Fn = m
+  | & x: MutBorrow.t UInt32.t = x
+  | & _4: MutBorrow.t UInt32.t = Any.any_l ()
+  | & _5: MutBorrow.t UInt32.t = Any.any_l () ]) [ return (result: ()) -> (! return {result}) ]

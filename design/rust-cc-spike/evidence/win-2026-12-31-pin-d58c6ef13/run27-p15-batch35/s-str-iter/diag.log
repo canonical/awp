@@ -1,0 +1,179 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-str-iter_diag v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/diag)
+warning: unexpected `cfg` condition name: `creusot`
+ --> src/lib.rs:8:7
+  |
+8 | #[cfg(creusot)]
+  |       ^^^^^^^
+  |
+  = help: expected names are: `docsrs`, `feature`, and `test` and 35 more
+  = help: consider using a Cargo feature instead
+  = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+           [lints.rust]
+           unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+  = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(creusot)");` to the top of the `build.rs`
+  = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+  = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unused import: `PendingExt`
+ --> src/lib.rs:9:34
+  |
+9 | use creusot_std::std::str_iter::{PendingExt, join_char, rsplitn_char, split_char};
+  |                                  ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `s-str-iter_diag` (lib) generated 2 warnings (run `cargo fix --lib -p s-str-iter_diag` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 25.72s
+File "verif/s_str_iter_diag_rlib/l3_49.coma", lines 95-209: proof failed
+Goal Coma.vc_l3_49: ✘ (46/50)
+File "verif/s_str_iter_diag_rlib/l3_47.coma", lines 95-207: proof failed
+Goal Coma.vc_l3_47: ✘ (44/48)
+File "verif/s_str_iter_diag_rlib/l3_48.coma", lines 95-209: proof failed
+Goal Coma.vc_l3_48: ✘ (45/49)
+File "verif/s_str_iter_diag_rlib/l3_50.coma", lines 95-211: proof failed
+Goal Coma.vc_l3_50: ✘ (47/51)
+File "verif/s_str_iter_diag_rlib/l3_53.coma", lines 95-214: proof failed
+Goal Coma.vc_l3_53: ✘ (50/54)
+File "verif/s_str_iter_diag_rlib/l3_54.coma", lines 95-216: proof failed
+Goal Coma.vc_l3_54: ✘ (51/55)
+File "verif/s_str_iter_diag_rlib/l3_52.coma", lines 95-214: proof failed
+Goal Coma.vc_l3_52: ✘ (49/53)
+File "verif/s_str_iter_diag_rlib/l3_55.coma", lines 95-217: proof failed
+Goal Coma.vc_l3_55: ✘ (52/56)
+File "verif/s_str_iter_diag_rlib/l3_51.coma", lines 95-212: proof failed
+Goal Coma.vc_l3_51: ✘ (47/52)
+File "verif/s_str_iter_diag_rlib/l3_59.coma", lines 95-225: proof failed
+Goal Coma.vc_l3_59: ✘ (56/60)
+File "verif/s_str_iter_diag_rlib/l3_56.coma", lines 95-219: proof failed
+Goal Coma.vc_l3_56: ✘ (53/57)
+File "verif/s_str_iter_diag_rlib/l3_58.coma", lines 95-223: proof failed
+Goal Coma.vc_l3_58: ✘ (55/59)
+File "verif/s_str_iter_diag_rlib/l3_60.coma", lines 95-227: proof failed
+Goal Coma.vc_l3_60: ✘ (57/61)
+File "verif/s_str_iter_diag_rlib/l3_62.coma", lines 108-244: proof failed
+Goal Coma.vc_l3_62: ✘ (59/63)
+File "verif/s_str_iter_diag_rlib/l3_57.coma", lines 95-221: proof failed
+Goal Coma.vc_l3_57: ✘ (54/58)
+File "verif/s_str_iter_diag_rlib/l3_61.coma", lines 95-229: proof failed
+Goal Coma.vc_l3_61: ✘ (58/62)
+File "verif/s_str_iter_diag_rlib/l3_63.coma", lines 108-246: proof failed
+Goal Coma.vc_l3_63: ✘ (60/64)
+File "verif/s_str_iter_diag_rlib/l3_65.coma", lines 108-250: proof failed
+Goal Coma.vc_l3_65: ✘ (62/66)
+File "verif/s_str_iter_diag_rlib/l3_68.coma", lines 119-276: proof failed
+Goal Coma.vc_l3_68: ✘ (65/69)
+File "verif/s_str_iter_diag_rlib/l3_66.coma", lines 119-263: proof failed
+Goal Coma.vc_l3_66: ✘ (63/67)
+File "verif/s_str_iter_diag_rlib/l3_64.coma", lines 108-248: proof failed
+Goal Coma.vc_l3_64: ✘ (61/65)
+File "verif/s_str_iter_diag_rlib/l3_67.coma", lines 119-274: proof failed
+Goal Coma.vc_l3_67: ✘ (64/68)
+File "verif/s_str_iter_diag_rlib/l3_72.coma", lines 119-284: proof failed
+Goal Coma.vc_l3_72: ✘ (69/73)
+File "verif/s_str_iter_diag_rlib/l3_71.coma", lines 119-282: proof failed
+Goal Coma.vc_l3_71: ✘ (68/72)
+File "verif/s_str_iter_diag_rlib/l3_69.coma", lines 119-278: proof failed
+Goal Coma.vc_l3_69: ✘ (66/70)
+File "verif/s_str_iter_diag_rlib/l3_73.coma", lines 119-286: proof failed
+Goal Coma.vc_l3_73: ✘ (70/74)
+File "verif/s_str_iter_diag_rlib/l3_70.coma", lines 119-280: proof failed
+Goal Coma.vc_l3_70: ✘ (67/71)
+File "verif/s_str_iter_diag_rlib/l3_76.coma", lines 119-292: proof failed
+Goal Coma.vc_l3_76: ✘ (73/77)
+File "verif/s_str_iter_diag_rlib/l3_74.coma", lines 119-288: proof failed
+Goal Coma.vc_l3_74: ✘ (71/75)
+File "verif/s_str_iter_diag_rlib/l3_75.coma", lines 119-290: proof failed
+Goal Coma.vc_l3_75: ✘ (72/76)
+File "verif/s_str_iter_diag_rlib/l3_77.coma", lines 119-294: proof failed
+Goal Coma.vc_l3_77: ✘ (74/78)
+File "verif/s_str_iter_diag_rlib/l3_78.coma", lines 119-296: proof failed
+Goal Coma.vc_l3_78: ✘ (75/79)
+File "verif/s_str_iter_diag_rlib/t5_56.coma", lines 95-228: proof failed
+Goal Coma.vc_t5_56: ✘ (53/57)
+File "verif/s_str_iter_diag_rlib/t5_59.coma", lines 95-233: proof failed
+Goal Coma.vc_t5_59: ✘ (56/60)
+File "verif/s_str_iter_diag_rlib/t5_55.coma", lines 95-226: proof failed
+Goal Coma.vc_t5_55: ✘ (52/56)
+File "verif/s_str_iter_diag_rlib/t5_57.coma", lines 95-229: proof failed
+Goal Coma.vc_t5_57: ✘ (54/58)
+File "verif/s_str_iter_diag_rlib/t5_60.coma", lines 95-235: proof failed
+Goal Coma.vc_t5_60: ✘ (57/61)
+File "verif/s_str_iter_diag_rlib/t5_58.coma", lines 95-231: proof failed
+Goal Coma.vc_t5_58: ✘ (55/59)
+File "verif/s_str_iter_diag_rlib/t5_62.coma", lines 108-252: proof failed
+Goal Coma.vc_t5_62: ✘ (59/63)
+File "verif/s_str_iter_diag_rlib/t5_61.coma", lines 95-237: proof failed
+Goal Coma.vc_t5_61: ✘ (58/62)
+File "verif/s_str_iter_diag_rlib/t5_64.coma", lines 108-256: proof failed
+Goal Coma.vc_t5_64: ✘ (61/65)
+File "verif/s_str_iter_diag_rlib/t5_63.coma", lines 108-254: proof failed
+Goal Coma.vc_t5_63: ✘ (60/64)
+File "verif/s_str_iter_diag_rlib/t5_65.coma", lines 108-258: proof failed
+Goal Coma.vc_t5_65: ✘ (62/66)
+File "verif/s_str_iter_diag_rlib/t5_69.coma", lines 119-286: proof failed
+Goal Coma.vc_t5_69: ✘ (66/70)
+File "verif/s_str_iter_diag_rlib/t5_67.coma", lines 119-273: proof failed
+Goal Coma.vc_t5_67: ✘ (64/68)
+File "verif/s_str_iter_diag_rlib/t5_70.coma", lines 119-288: proof failed
+Goal Coma.vc_t5_70: ✘ (67/71)
+File "verif/s_str_iter_diag_rlib/t5_66.coma", lines 108-260: proof failed
+Goal Coma.vc_t5_66: ✘ (63/67)
+File "verif/s_str_iter_diag_rlib/t5_75.coma", lines 119-298: proof failed
+Goal Coma.vc_t5_75: ✘ (72/76)
+File "verif/s_str_iter_diag_rlib/t5_68.coma", lines 119-284: proof failed
+Goal Coma.vc_t5_68: ✘ (65/69)
+File "verif/s_str_iter_diag_rlib/t5_71.coma", lines 119-290: proof failed
+Goal Coma.vc_t5_71: ✘ (68/72)
+File "verif/s_str_iter_diag_rlib/t5_73.coma", lines 119-294: proof failed
+Goal Coma.vc_t5_73: ✘ (70/74)
+File "verif/s_str_iter_diag_rlib/t5_72.coma", lines 119-292: proof failed
+Goal Coma.vc_t5_72: ✘ (69/73)
+File "verif/s_str_iter_diag_rlib/t5_76.coma", lines 119-300: proof failed
+Goal Coma.vc_t5_76: ✘ (73/77)
+File "verif/s_str_iter_diag_rlib/t5_78.coma", lines 119-304: proof failed
+Goal Coma.vc_t5_78: ✘ (75/79)
+File "verif/s_str_iter_diag_rlib/t5_74.coma", lines 119-296: proof failed
+Goal Coma.vc_t5_74: ✘ (71/75)
+File "verif/s_str_iter_diag_rlib/t5_80.coma", lines 119-308: proof failed
+Goal Coma.vc_t5_80: ✘ (77/81)
+File "verif/s_str_iter_diag_rlib/t5_77.coma", lines 119-302: proof failed
+Goal Coma.vc_t5_77: ✘ (74/78)
+File "verif/s_str_iter_diag_rlib/t5_79.coma", lines 119-306: proof failed
+Goal Coma.vc_t5_79: ✘ (76/80)
+File "verif/s_str_iter_diag_rlib/t5_82.coma", lines 119-312: proof failed
+Goal Coma.vc_t5_82: ✘ (79/83)
+File "verif/s_str_iter_diag_rlib/t5_81.coma", lines 119-310: proof failed
+Goal Coma.vc_t5_81: ✘ (78/82)
+File "verif/s_str_iter_diag_rlib/t5_84.coma", lines 119-315: proof failed
+Goal Coma.vc_t5_84: ✘ (81/85)
+File "verif/s_str_iter_diag_rlib/l3_80.coma", lines 119-299: proof failed
+Goal Coma.vc_l3_80: ✘ (76/81)
+File "verif/s_str_iter_diag_rlib/l3_79.coma", lines 119-297: proof failed
+Goal Coma.vc_l3_79: ✘ (75/80)
+File "verif/s_str_iter_diag_rlib/t5_83.coma", lines 119-313: proof failed
+Goal Coma.vc_t5_83: ✘ (80/84)
+Error: 64 unproved files
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

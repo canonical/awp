@@ -1,0 +1,43 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling getrandom v0.4.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling uuid v1.30.1
+   Compiling pearlite-syn v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/pearlite-syn)
+   Compiling creusot-std-proc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std-proc)
+    Checking creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std)
+    Checking s-char_char v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 21.29s
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+Warning: inexistent file in source location: No resolved file among [/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs]
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs", line 44, characters 1-36: proof failed
+Goal Coma.vc_is_nl_claim: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs", line 54, characters 1-36: proof failed
+Goal Coma.vc_default_claim: ✘
+File "/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs", line 49, characters 1-36: proof failed
+Goal Coma.vc_is_nl_wrong: ✘
+Error: 3 unproved files
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>
+   8: __libc_start_main
+   9: _start

@@ -1,0 +1,8 @@
+verif/u1_p14_p14_alone_rlib/impl_Q_T/W.coma
+verif/u1_p14_p14_alone_rlib/item.coma
+verif/u1_p14_p14_alone_rlib/kc.coma
+verif/u1_p14_p14_alone_rlib/one.coma
+verif/u1_p14_p14_alone_rlib/root.coma
+verif/u1_p14_p14_alone_rlib/w.coma
+verif/u1_p14_p14_alone_rlib/zero_field.coma
+verif/u1_p14_p14_alone_rlib/zero_u32.coma

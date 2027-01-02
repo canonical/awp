@@ -1,0 +1,36 @@
+(* <std::str::Chars<'a> as std::iter::IteratorSpec> *)
+
+use creusot.prelude.Char
+use seq.Seq
+
+type t_Chars
+
+function view_Chars (self: t_Chars) : Seq.seq Char.t
+
+predicate produces_Chars (self: t_Chars) (visited: Seq.seq Char.t) (o: t_Chars) =
+  view_Chars self = Seq.(++) visited (view_Chars o)
+
+function concat_assoc_char (self: Seq.seq Char.t) (other1: Seq.seq Char.t) (other2: Seq.seq Char.t) : ()
+
+axiom concat_assoc_char_spec:
+  forall self: Seq.seq Char.t, other1: Seq.seq Char.t, other2: Seq.seq Char.t. Seq.(++) (Seq.(++) self other1) other2
+    = Seq.(++) self (Seq.(++) other1 other2)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+constant a : t_Chars
+
+constant ab : Seq.seq Char.t
+
+constant b : t_Chars
+
+constant bc : Seq.seq Char.t
+
+constant c : t_Chars
+
+function produces_trans_Chars (a: t_Chars) (ab: Seq.seq Char.t) (b: t_Chars) (bc: Seq.seq Char.t) (c: t_Chars) : ()
+
+goal vc_produces_trans_Chars: produces_Chars a ab b
+  -> produces_Chars b bc c -> ([@stop_split] [@expl:produces_trans ensures] produces_Chars a (Seq.(++) ab bc) c)

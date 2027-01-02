@@ -1,0 +1,14 @@
+creusot fd4d85b2c237ef93147e99f6a0c04acfc89a6a17+awp.2
+creusot HEAD fd4d85b2c237ef93147e99f6a0c04acfc89a6a17
+creusot changed files (the patches):  M creusot-std/src/std.rs  M creusot/src/ctx.rs ?? creusot-std/src/std/ffi.rs 
+f29e0c757c54442e690ff2b3922c2015249b8ecf36abc3cf1792dba9c54ba6b1  patches/0001-derived-comparison-bounds.patch
+5e3d71551156db9494a78738fafb1b0262625396759ab21550ce2bd524db5db8  patches/0002-creusot-std-osstring-deep-model.patch
+toolchain in creusot/: nightly-2026-08-03-x86_64-unknown-linux-gnu (overridden by '/home/r261231-spike-rust-cc-pr1/spike/work/creusot/rust-toolchain')
+rustc in creusot/: rustc 1.99.0-nightly (11177f223 2026-08-02)
+cargo-creusot: /home/r261231-spike-rust-cc-pr1/.cargo/bin/cargo-creusot
+creusot-rustc: ls: cannot access '/home/r261231-spike-rust-cc-pr1/.cargo/bin/creusot-rustc': No such file or directory
+why3: Why3 platform, version 1.8.2+git
+why3find: why3find v1.3.0+dev
+provers (why3.conf):
+sudo-rs e4cfa9cf7b71e287dd5046633c0f5276072d147d HEAD e4cfa9cf7b71e287dd5046633c0f5276072d147d
+host: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 cpus

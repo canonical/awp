@@ -1,0 +1,8 @@
+row1 entry-display-fmt rc=run3 rc=1 at=src/sudoers/entry.rs:95:33 first=error[E0277]: the trait bound `Map<Iter<'_, usize>, {closure@mod.rs:491:27}>: DoubleEndedIteratorSpec` is not satisfied
+row2 verbose-display-fmt rc=run3 rc=1 at=src/sudoers/entry/verbose.rs:38:44 first=error[E0277]: the trait bound `Map<Iter<'_, usize>, {closure@mod.rs:491:27}>: DoubleEndedIteratorSpec` is not satisfied
+row3 matching_entries rc=run3 rc=1 at=src/sudoers/mod.rs:300:41 first=error[E0277]: the trait bound `impl Iterator<Item = (Option<&RunAs>, (Tag, &_))>: IteratorSpec` is not satisfied
+row4 group_cmd_specs_per_runas rc=run3 rc=0 at=none first=no error
+row5 check_list_permission rc=run3 rc=1 at=src/sudoers/mod.rs:198:28 first=error[E0277]: the trait bound `User: creusot_std::model::DeepModel` is not satisfied
+row6 check_validate_permission rc=run3 rc=1 at=src/sudoers/mod.rs:246:25 first=error[E0277]: the trait bound `Flatten<impl Iterator<Item = impl Iterator<Item = _>>>: IteratorSpec` is not satisfied
+row7 check_permission rc=run3 rc=1 at=src/sudoers/mod.rs:516:28 first=error[E0277]: the trait bound `Flatten<impl Iterator<Item = impl Iterator<Item = _>>>: IteratorSpec` is not satisfied
+row8 matching_user_specs rc=run3 rc=1 at=src/sudoers/mod.rs:279:9 first=error[E0277]: the trait bound `Flatten<FilterMap<Iter<'_, _>, {closure@...}>>: IteratorSpec` is not satisfied

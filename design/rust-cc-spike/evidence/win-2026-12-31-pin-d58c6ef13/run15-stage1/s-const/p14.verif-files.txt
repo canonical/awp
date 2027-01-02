@@ -1,0 +1,6 @@
+verif/s_const_p14_rlib/impl_Q_T/W.coma
+verif/s_const_p14_rlib/one.coma
+verif/s_const_p14_rlib/root.coma
+verif/s_const_p14_rlib/w.coma
+verif/s_const_p14_rlib/zero_field.coma
+verif/s_const_p14_rlib/zero_u32.coma

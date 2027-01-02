@@ -1,0 +1,12 @@
+str rc=1 ice=no
+bytes rc=1 ice=yes
+sudostring rc=1 ice=no
+sudostring-nul rc=1 ice=no
+str failed-goals-as-expected
+bytes still-refused-as-expected
+sudostring failed-goals-as-expected
+sudostring-nul failed-goals-as-expected
+is_all-string-constant-occurrences=1
+eq_all-string-constant-occurrences=1
+sudostring failed: vc_eq_SudoString vc_include_wrong vc_is_inc_claim
+sudostring-nul failed: vc_include_ok vc_include_wrong vc_is_inc_claim

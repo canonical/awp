@@ -1,0 +1,2 @@
+verif/s_str_iter_t8a_rlib/first.coma
+verif/s_str_iter_t8a_rlib/t8a.coma

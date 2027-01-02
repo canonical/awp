@@ -1,0 +1,28 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 98 0 98 28 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 99 11 99 12
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 98 15 98 28
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 83 20 83 32
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+use int.Int
+
+type t_S = { a: UInt32.t }
+
+predicate invariant_S [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 82 4 82 30] (self: t_S) =
+  [%#slib'1] UInt32.t'int self.a < 10
+
+predicate inv_S (_1: t_S)
+
+axiom inv_axiom [@rewrite]: forall _1: t_S [inv_S _1]. inv_S _1 = invariant_S _1
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let mk [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-iter/pos/src/lib.rs" 98 0 98 28] (return (x: t_S)) = (! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- { a = ([%#slib] (1: UInt32.t)) } ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: t_S = Any.any_l () ])
+  [ return (result: t_S) -> {[@stop_split] [@expl:mk result type invariant] [%#slib'0] inv_S result}
+    (! return {result}) ]

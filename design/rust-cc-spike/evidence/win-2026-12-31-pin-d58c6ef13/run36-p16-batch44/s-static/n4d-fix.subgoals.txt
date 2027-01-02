@@ -1,0 +1,1 @@
+DX vc_const_DX_def nfail=1 failing=[0] label=['DX result type invariant']

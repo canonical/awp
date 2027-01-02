@@ -1,0 +1,2 @@
+verif/s_static_c11_upstream_rlib/C.coma
+verif/s_static_c11_upstream_rlib/impl_Tr_for_u8/C.coma

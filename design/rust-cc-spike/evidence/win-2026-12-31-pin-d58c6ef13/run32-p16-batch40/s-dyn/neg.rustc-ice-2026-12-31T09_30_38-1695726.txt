@@ -1,0 +1,38 @@
+thread 'rustc' panicked at creusot/src/backend/resolve.rs:187:15:
+internal error: entered unreachable code: dyn [Binder { value: Trait(std::ops::Fn<(&mut u32,)>), bound_vars: [Region(BrAnon)] }, Binder { value: Projection(ExistentialProjection { def_id: DefId(2:4822 ~ core[ccf0]::ops::function::FnOnce::Output), args: [(&'^0 mut u32,)], term: Term::Ty(()), .. }), bound_vars: [Region(BrAnon)] }] + '{erased}
+stack backtrace:
+   0:     0x7aa0792de985 - <std[8544821c1b604210]::backtrace::Backtrace>::create
+   1:     0x7aa0792de8d5 - <std[8544821c1b604210]::backtrace::Backtrace>::force_capture
+   2:     0x7aa0781022b2 - std[8544821c1b604210]::panicking::update_hook::<alloc[46281bb9d147695b]::boxed::Box<rustc_driver_impl[f49d0d8faee1fc15]::install_ice_hook::{closure#1}>>::{closure#0}
+   3:     0x7aa0792f4ff2 - std[8544821c1b604210]::panicking::panic_with_hook
+   4:     0x7aa0792d2072 - std[8544821c1b604210]::panicking::panic_handler::{closure#0}
+   5:     0x7aa0792ca3d9 - std[8544821c1b604210]::sys::backtrace::__rust_end_short_backtrace::<std[8544821c1b604210]::panicking::panic_handler::{closure#0}, !>
+   6:     0x7aa0792d3e3d - __rustc[ccf037667136b996]::rust_begin_unwind
+   7:     0x7aa076a0a4ac - core[ccf037667136b996]::panicking::panic_fmt
+   8:     0x63d35bdf191c - creusot[beac81c8abad4140]::backend::resolve::structural_resolve::<creusot[beac81c8abad4140]::backend::module_context::elaborator::ExpansionProxy>
+   9:     0x63d35bdf2343 - creusot[beac81c8abad4140]::backend::resolve::elaborate_resolve_def::<creusot[beac81c8abad4140]::backend::module_context::elaborator::ExpansionProxy>
+  10:     0x63d35bbeb69c - creusot[beac81c8abad4140]::backend::module_context::elaborator::term::<creusot[beac81c8abad4140]::backend::module_context::elaborator::ExpansionProxy>
+  11:     0x63d35bc00012 - <creusot[beac81c8abad4140]::backend::module_context::elaborator::Expander>::expand_logic
+  12:     0x63d35bc0b2a6 - <creusot[beac81c8abad4140]::backend::module_context::elaborator::Expander>::expand
+  13:     0x63d35bc087bc - <creusot[beac81c8abad4140]::backend::module_context::elaborator::Expander>::build_graph
+  14:     0x63d35bc6257a - <creusot[beac81c8abad4140]::backend::module_context::Dependencies>::translate_deps
+  15:     0x63d35bbfd3d4 - <creusot[beac81c8abad4140]::backend::Why3Generator>::translate
+  16:     0x63d35bc670d1 - creusot[beac81c8abad4140]::translation::after_analysis
+  17:     0x63d35bb40bc7 - <creusot[beac81c8abad4140]::callbacks::ToWhy as rustc_driver_impl[f49d0d8faee1fc15]::Callbacks>::after_expansion
+  18:     0x7aa07add90dd - rustc_interface[21a01a01f1a5eb42]::interface::run_compiler::<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}
+  19:     0x7aa07af46f14 - <rustc_thread_pool[a2a926b4c7469051]::job::StackJob<rustc_thread_pool[a2a926b4c7469051]::latch::LatchRef<rustc_thread_pool[a2a926b4c7469051]::latch::LockLatch>, <rustc_thread_pool[a2a926b4c7469051]::registry::Registry>::in_worker_cold<<rustc_thread_pool[a2a926b4c7469051]::thread_pool::ThreadPool>::install<rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()> as rustc_thread_pool[a2a926b4c7469051]::job::Job>::execute
+  20:     0x7aa07af478f6 - <rustc_thread_pool[a2a926b4c7469051]::registry::WorkerThread>::wait_or_steal_until_cold
+  21:     0x7aa07af467e1 - <rustc_thread_pool[a2a926b4c7469051]::registry::ThreadBuilder>::run
+  22:     0x7aa07af4662c - std[8544821c1b604210]::sys::backtrace::__rust_begin_short_backtrace::<<rustc_thread_pool[a2a926b4c7469051]::ThreadPoolBuilder>::build_scoped<rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>
+  23:     0x7aa07af464ba - <std[8544821c1b604210]::thread::lifecycle::spawn_unchecked<<rustc_thread_pool[a2a926b4c7469051]::ThreadPoolBuilder>::build_scoped<rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#0}, rustc_interface[21a01a01f1a5eb42]::util::run_in_thread_pool_with_globals<rustc_interface[21a01a01f1a5eb42]::interface::run_compiler<(), rustc_driver_impl[f49d0d8faee1fc15]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#6}::{closure#0}::{closure#1}, ()>::{closure#0}::{closure#1}::{closure#0}, ()>::{closure#1} as core[ccf037667136b996]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  24:     0x7aa07ad7971d - <std[8544821c1b604210]::sys::thread::unix::Thread>::new::thread_start
+  25:     0x7aa073ca3f1a - <unknown>
+  26:     0x7aa073d3774c - <unknown>
+  27:                0x0 - <unknown>
+
+
+rustc version: 1.102.0-nightly (522d96a57 2026-12-05)
+platform: x86_64-unknown-linux-gnu
+
+query stack during panic:
+end of query stack

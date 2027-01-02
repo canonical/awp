@@ -1,0 +1,5 @@
+patch-set: 0001=d17b403ea7e4 0002=1125e85f030a 0003=e5b02af1d035 0004=39b6bbb564bb 0005=71f23017073f 0006=0a19d1faae0e 0007=cb9eb3125f43 0008=e4118afadbcc 0014=f686f0d051cb 0015=dc2ac4ab4790 0016=88dab4321786 
+pos rc=1 ice=no
+pos UNEXPECTED: failed=[vc_t14_len vc_t5] pos rc=1 ice=no
+neg rc=1 ice=no
+neg as-expected

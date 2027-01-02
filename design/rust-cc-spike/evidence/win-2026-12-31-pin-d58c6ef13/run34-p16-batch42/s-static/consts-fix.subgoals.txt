@@ -1,0 +1,1 @@
+X vc_const_X_def nfail=1 failing=[0] label=['X result type invariant']

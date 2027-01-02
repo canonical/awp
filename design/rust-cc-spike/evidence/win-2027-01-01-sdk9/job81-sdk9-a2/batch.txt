@@ -1,0 +1,12 @@
+setup-sdk9.sh rc=0
+placed=14 sha=7d2dfd4a4d32178b
+provers amd64 rc=0
+caches before: /home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/tests/.why3find 
+v1 () rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Error: 1 unproved file 
+v2 (--no-cache) rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed Goal Coma.vc_join_concat: ✘ (7/8) File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Error: 2 unproved files 
+caches before v3: /home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/tests/.why3find 
+v3 () rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Error: 1 unproved file 
+v4 (--update --no-cache) rc=1 
+v5 () rc=0 Proved (14 files) ✔ 
+v6 (--no-cache) rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed Goal Coma.vc_join_concat: ✘ (7/8) File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Error: 2 unproved files 
+provers restore rc=0

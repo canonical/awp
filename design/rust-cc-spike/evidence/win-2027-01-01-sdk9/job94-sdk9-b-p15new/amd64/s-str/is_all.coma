@@ -1,0 +1,41 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str/str/src/lib.rs" 7 0 7 30 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str/str/src/lib.rs" 8 16 8 21
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs" 437 38 437 42
+let%span smod'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs" 438 17 438 22
+let%span scmp = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/cmp.rs" 22 26 22 75
+let%span smodel = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/model.rs" 99 8 99 28
+let%span sstring = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/string.rs" 19 8 19 19
+
+use creusot.prelude.Char
+use seq.Seq
+use creusot.prelude.Any
+
+function view_str (self: string) : Seq.seq Char.t
+
+function deep_model_str [@inline:trivial] (self: string) : Seq.seq Char.t = [%#sstring] view_str self
+
+meta "rewrite_def" function deep_model_str
+
+function deep_model_ref_str [@inline:trivial] (self: string) : Seq.seq Char.t = [%#smodel] deep_model_str self
+
+meta "rewrite_def" function deep_model_ref_str
+
+let eq_str (self: string) (other: string) (return (x: bool)) = any
+  [ return (result: bool) -> {[@stop_split] [@expl:eq ensures] [%#scmp] result
+    = (deep_model_ref_str self = deep_model_ref_str other)}
+    (! return {result}) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let is_all [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str/str/src/lib.rs" 7 0 7 30] (s: string)
+  (return (x: bool)) = (! bb0
+  [ bb0 = s0
+    [ s0 = eq_str [%#slib] {s} {[%#slib] "ALL"} (fun (_x: bool) -> [ &_3 <- _x ] s1)
+    | s1 = any [ br0 -> {_3 = false} (! bb1) | br1 -> {_3} (! bb4) ] ]
+  | bb4 = s0 [ s0 = [ &_ret <- [%#smod] true ] s1 | s1 = return {_ret} ]
+  | bb1 = s0 [ s0 = [ &_ret <- [%#smod'0] false ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l () | & s: string = s | & _3: bool = Any.any_l () ])
+  [ return (result: bool) -> (! return {result}) ]

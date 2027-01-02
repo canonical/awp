@@ -1,0 +1,44 @@
+(* <std::str::RSplitN<'a, char> as std::iter::IteratorSpec> *)
+
+use seq.Seq
+use creusot.prelude.Char
+use int.Int
+
+type t_RSplitN_char
+
+function pending_RSplitN_char (self: t_RSplitN_char) : Seq.seq (Seq.seq Char.t)
+
+function view_str (self: string) : Seq.seq Char.t
+
+predicate produces_RSplitN_char (self: t_RSplitN_char) (visited: Seq.seq string) (o: t_RSplitN_char) =
+  Seq.length visited <= Seq.length (pending_RSplitN_char self)
+  /\ (forall i: int. 0 <= i /\ i < Seq.length visited
+      -> view_str (Seq.get visited i) = Seq.get (pending_RSplitN_char self) i)
+  /\ pending_RSplitN_char o
+  = Seq.([..]) (pending_RSplitN_char self) (Seq.length visited) (Seq.length (pending_RSplitN_char self))
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+constant a : t_RSplitN_char
+
+constant ab : Seq.seq string
+
+constant b : t_RSplitN_char
+
+constant bc : Seq.seq string
+
+constant c : t_RSplitN_char
+
+function produces_trans_RSplitN_char (a: t_RSplitN_char) (ab: Seq.seq string) (b: t_RSplitN_char) (bc: Seq.seq string) (c: t_RSplitN_char) : ()
+
+goal vc_produces_trans_RSplitN_char: produces_RSplitN_char a ab b
+  -> produces_RSplitN_char b bc c
+  -> Seq.length (pending_RSplitN_char b) = Seq.length (pending_RSplitN_char a) - Seq.length ab
+  && (forall i: int. 0 <= i /\ i < Seq.length bc
+      -> view_str (Seq.get bc i) = Seq.get (pending_RSplitN_char a) (Seq.length ab + i))
+  && (forall i: int. 0 <= i /\ i < Seq.length (Seq.(++) ab bc)
+      -> view_str (Seq.get (Seq.(++) ab bc) i) = Seq.get (pending_RSplitN_char a) i)
+  && Seq.(==) (pending_RSplitN_char c) (Seq.([..]) (pending_RSplitN_char a) (Seq.length (Seq.(++) ab bc)) (Seq.length (pending_RSplitN_char a)))
+  && ([@stop_split] [@expl:produces_trans ensures] produces_RSplitN_char a (Seq.(++) ab bc) c)

@@ -1,0 +1,24 @@
+   Compiling roxmltree v0.21.1
+   Compiling why3tests v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/why3tests)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.98s
+     Running tests/why3.rs (target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.02s
+     Running `/home/r261231-spike-rust-cc-pr1/spike/work/creusot/target/debug/prelude-generator`
+Building prelude...
+Default tests, chunk 1/1 (14 files)...
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_RSplitN_char/produces_refl.coma", line 29, characters 47-106: proof failed
+Goal Coma.vc_produces_refl_RSplitN_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_refl.coma", line 29, characters 47-104: proof failed
+Goal Coma.vc_produces_refl_Split_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_trans.coma", lines 36-38: proof failed
+Goal Coma.vc_produces_trans_Split_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_RSplitN_char/produces_trans.coma", lines 36-38: proof failed
+Goal Coma.vc_produces_trans_RSplitN_char: ✘
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-163: proof failed
+Goal Coma.vc_rsplitn_shape: ✘ (14/16)
+Error: 5 unproved files
+Failure!
+error: test failed, to rerun pass `-p why3tests --test why3`
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/spike/work/creusot/target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5 --update str_iter` (exit status: 1)

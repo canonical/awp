@@ -1,0 +1,11 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_produces_trans_RSplitN_char": {
+        "prover": "alt-ergo",
+        "time": 0.034
+      }
+    }
+  }
+}

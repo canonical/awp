@@ -1,0 +1,15 @@
+117a118,128
+>         // hints only (the shipped provers, creusot-sdk-plan.md R6): one unfolding of `join_char`
+>         // on each side, then the reassociation of the concatenations
+>         proof_assert!(
+>             join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(a.tail().concat(b), c))
+>         );
+>         proof_assert!(join_char(a, c) == a[0].snoc(c).concat(join_char(a.tail(), c)));
+>         proof_assert!(
+>             a[0].snoc(c).concat(join_char(a.tail(), c).snoc(c).concat(join_char(b, c))).ext_eq(
+>                 a[0].snoc(c).concat(join_char(a.tail(), c)).snoc(c).concat(join_char(b, c))
+>             )
+>         );
+119a131,132
+>         proof_assert!(join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(b, c)));
+>         proof_assert!(join_char(a, c) == a[0]);

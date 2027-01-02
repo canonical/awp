@@ -1,0 +1,29 @@
+setup-sdk9.sh rc=0
+harness carried full rc=0 Proved (14 files) ✔ 
+carried-full j=1 rsplitn_shape rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma) ✔ 
+carried-full j=1 join_concat rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma) ✔ 
+carried-full j=1 split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 
+carried-full j=default rsplitn_shape rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (35/36) 
+carried-full j=default join_concat rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma) ✔ 
+carried-full j=default split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 
+provers amd64 rc=0
+carried-amd64 j=default rsplitn_shape rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (35/36) 
+carried-amd64 j=default join_concat rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed Goal Coma.vc_join_concat: ✘ (7/8) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.Coma: ✘ (7/8) 
+carried-amd64 j=default split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 
+regen-amd64 j=1 rsplitn_shape rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (35/36) 
+regen-amd64 j=1 join_concat rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed Goal Coma.vc_join_concat: ✘ (7/8) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.Coma: ✘ (7/8) 
+regen-amd64 j=1 split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 
+regen-amd64 j=default rsplitn_shape rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (34/36) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (34/36) 
+regen-amd64 j=default join_concat rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed Goal Coma.vc_join_concat: ✘ (7/8) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.Coma: ✘ (7/8) 
+regen-amd64 j=default split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 
+provers arm64 rc=0
+regen-arm64 j=1 rsplitn_shape rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (35/36) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (35/36) 
+regen-arm64 j=1 join_concat rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma) ✔ 
+regen-arm64 j=1 split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 
+regen-arm64 j=default rsplitn_shape rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (34/36) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (34/36) 
+regen-arm64 j=default join_concat rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed Goal Coma.vc_join_concat: ✘ (7/8) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.Coma: ✘ (7/8) 
+regen-arm64 j=default split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 
+provers restore rc=0
+regen-full j=default rsplitn_shape rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed Goal Coma.vc_rsplitn_shape: ✘ (33/36) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (33/36) 
+regen-full j=default join_concat rc=1 File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed Goal Coma.vc_join_concat: ✘ (7/8) Theory creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.Coma: ✘ (7/8) 
+regen-full j=default split_join rc=0 Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/split_join.coma) ✔ 

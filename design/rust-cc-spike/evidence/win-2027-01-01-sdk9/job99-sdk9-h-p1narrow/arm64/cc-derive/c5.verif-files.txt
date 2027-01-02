@@ -1,0 +1,2 @@
+verif/cc_derive_c5_rlib/view.coma
+verif/cc_derive_c5_rlib/view_wrong.coma

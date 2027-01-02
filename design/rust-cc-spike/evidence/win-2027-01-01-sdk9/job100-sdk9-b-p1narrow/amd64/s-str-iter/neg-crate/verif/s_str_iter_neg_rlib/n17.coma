@@ -1,0 +1,187 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 266 0 266 35 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 267 4 267 13
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 267 19 267 20
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 267 4 267 21
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 267 4 267 28
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 264 11 264 31
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 265 10 265 29
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 197 14 197 46
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 200 12 200 27
+let%span sstr_iter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 335 18 335 34
+let%span sstr_iter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 246 20 246 47
+let%span sstr_iter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 241 20 241 72
+let%span sord = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/ord.rs" 58 8 58 20
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/str/mod.rs" 1099 4 1099 36
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 1385 12 1385 16
+let%span siterator'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 1385 4 1387 20
+let%span siterator'1 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 17 78 21
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 128 26 128 66
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 121 26 124 17
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 46 14 46 47
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 50 15 50 32
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 51 15 51 32
+let%span siter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 52 14 52 42
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+let%span sskip = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/skip.rs" 50 12 56 39
+let%span sskip'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/skip.rs" 63 12 68 68
+let%span sskip'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/skip.rs" 42 8 42 24
+let%span sskip'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/skip.rs" 29 8 29 28
+
+use creusot.prelude.Char
+use seq.Seq
+use creusot.int.UInt64
+use creusot.prelude.MutBorrow
+use creusot.prelude.Any
+use int.Int
+
+type t_Chars
+
+predicate inv_Chars (_1: t_Chars)
+
+function view_Chars (self: t_Chars) : Seq.seq Char.t
+
+function view_str (self: string) : Seq.seq Char.t
+
+let chars (self: string) (return (x: t_Chars)) = any
+  [ return (result: t_Chars) ->
+  {[@stop_split] [@expl:chars ensures] ([@stop_split] [@expl:chars result type invariant] [%#smod] inv_Chars result)
+    /\ ([@stop_split] [@expl:chars ensures] [%#sstr_iter] view_Chars result = view_str self)}
+    (! return {result}) ]
+
+type t_Skip_Chars
+
+function iter_Skip_Chars (self: t_Skip_Chars) : t_Chars
+
+predicate invariant_Skip_Chars [@inline:trivial] (self: t_Skip_Chars) = [%#sskip'1] inv_Chars (iter_Skip_Chars self)
+
+meta "rewrite_def" predicate invariant_Skip_Chars
+
+predicate inv_Skip_Chars (_1: t_Skip_Chars)
+
+axiom inv_axiom: forall _1: t_Skip_Chars [inv_Skip_Chars _1]. inv_Skip_Chars _1 -> invariant_Skip_Chars _1
+
+function n_Skip_Chars (self: t_Skip_Chars) : UInt64.t
+
+let skip_Chars (self: t_Chars) (n: UInt64.t) (return (x: t_Skip_Chars)) =
+{[@stop_split] [@expl:skip 'self' type invariant] [%#siterator] inv_Chars self}
+  any
+  [ return (result: t_Skip_Chars) ->
+  {[@stop_split] [@expl:skip_Chars ensures] ([@stop_split] [@expl:skip result type invariant] [%#siterator'0] inv_Skip_Chars result)
+    /\ ([@stop_split] [@expl:skip ensures] [%#siter] iter_Skip_Chars result = self /\ n_Skip_Chars result = n)}
+    (! return {result}) ]
+
+type t_Option_char = None | Some Char.t
+
+predicate invariant_refmut_Skip_Chars [@inline:trivial] (self: MutBorrow.t t_Skip_Chars) =
+  [%#sinvariant] inv_Skip_Chars self.current /\ inv_Skip_Chars self.final
+
+meta "rewrite_def" predicate invariant_refmut_Skip_Chars
+
+predicate inv_refmut_Skip_Chars [@inline:trivial] (_1: MutBorrow.t t_Skip_Chars) = invariant_refmut_Skip_Chars _1
+
+meta "rewrite_def" predicate inv_refmut_Skip_Chars
+
+predicate is_empty_log_char (self: Seq.seq Char.t)
+
+axiom is_empty_log_char_def: forall self: Seq.seq Char.t [is_empty_log_char self]. is_empty_log_char self
+    = ([%#score'0] Seq.length self = 0)
+
+axiom is_empty_log_char_spec: forall self: Seq.seq Char.t [is_empty_log_char self]. [%#score] is_empty_log_char self
+    = (self = (Seq.empty: Seq.seq Char.t))
+
+predicate gt_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord] other < self
+
+meta "rewrite_def" predicate gt_log_Int
+
+predicate produces_Chars (self: t_Chars) (visited: Seq.seq Char.t) (o: t_Chars) =
+  [%#sstr_iter'0] view_Chars self = Seq.(++) visited (view_Chars o)
+
+function produces_trans_Chars (a: t_Chars) (ab: Seq.seq Char.t) (b: t_Chars) (bc: Seq.seq Char.t) (c: t_Chars) : ()
+
+axiom produces_trans_Chars_spec:
+  forall a: t_Chars, ab: Seq.seq Char.t, b: t_Chars, bc: Seq.seq Char.t, c: t_Chars. ([%#siter'2] produces_Chars a ab b)
+    -> ([%#siter'3] produces_Chars b bc c) -> ([%#siter'4] produces_Chars a (Seq.(++) ab bc) c)
+
+function produces_refl_Chars (self: t_Chars) : ()
+
+axiom produces_refl_Chars_spec: forall self: t_Chars. [%#siter'1] produces_Chars self (Seq.empty: Seq.seq Char.t) self
+
+predicate resolve_char [@inline:trivial] (_1: Char.t) = true
+
+meta "rewrite_def" predicate resolve_char
+
+predicate produces_Skip_Chars (self: t_Skip_Chars) (visited: Seq.seq Char.t) (o: t_Skip_Chars) =
+  [%#sskip'0] is_empty_log_char visited /\ self = o
+  \/ UInt64.t'int (n_Skip_Chars o) = 0
+  /\ gt_log_Int (Seq.length visited) 0
+  /\ (exists s: Seq.seq Char.t. Seq.length s = UInt64.t'int (n_Skip_Chars self)
+    /\ produces_Chars (iter_Skip_Chars self) (Seq.(++) s visited) (iter_Skip_Chars o)
+    /\ (forall i: int. 0 <= i /\ i < Seq.length s -> resolve_char (Seq.get s i)))
+
+function produces_trans_Skip_Chars (a: t_Skip_Chars) (ab: Seq.seq Char.t) (b: t_Skip_Chars) (bc: Seq.seq Char.t) (c: t_Skip_Chars) : ()
+
+axiom produces_trans_Skip_Chars_spec:
+  forall a: t_Skip_Chars, ab: Seq.seq Char.t, b: t_Skip_Chars, bc: Seq.seq Char.t, c: t_Skip_Chars. ([%#siter'2] produces_Skip_Chars a ab b)
+    -> ([%#siter'3] produces_Skip_Chars b bc c) -> ([%#siter'4] produces_Skip_Chars a (Seq.(++) ab bc) c)
+
+function produces_refl_Skip_Chars (self: t_Skip_Chars) : ()
+
+axiom produces_refl_Skip_Chars_spec:
+  forall self: t_Skip_Chars. [%#siter'1] produces_Skip_Chars self (Seq.empty: Seq.seq Char.t) self
+
+predicate completed_Chars (self: MutBorrow.t t_Chars) =
+  [%#sstr_iter'1] view_Chars self.current = (Seq.empty: Seq.seq Char.t)
+  /\ view_Chars self.final = (Seq.empty: Seq.seq Char.t)
+
+predicate completed_Skip_Chars (self: MutBorrow.t t_Skip_Chars) =
+  [%#sskip] UInt64.t'int (n_Skip_Chars self.final) = 0
+  /\ (exists s: Seq.seq Char.t, i: MutBorrow.t t_Chars. Seq.length s <= UInt64.t'int (n_Skip_Chars self.current)
+    /\ produces_Chars (iter_Skip_Chars self.current) s i.current
+    /\ (forall i'0: int. 0 <= i'0 /\ i'0 < Seq.length s -> resolve_char (Seq.get s i'0))
+    /\ completed_Chars i /\ i.final = iter_Skip_Chars self.final)
+
+let next_Skip_Chars (self: MutBorrow.t t_Skip_Chars) (return (x: t_Option_char)) =
+{[@stop_split] [@expl:next 'self' type invariant] [%#siterator'1] inv_refmut_Skip_Chars self}
+  any
+  [ return (result: t_Option_char) -> {[@stop_split] [@expl:next ensures] [%#siter'0] match result with
+      | None -> completed_Skip_Chars self
+      | Some v -> produces_Skip_Chars self.current (Seq.singleton v) self.final
+      end}
+    (! return {result}) ]
+
+predicate resolve_Chars (_1: t_Chars)
+
+predicate resolve_Skip_Chars [@inline:trivial] (self: t_Skip_Chars) = [%#sskip'2] resolve_Chars (iter_Skip_Chars self)
+
+meta "rewrite_def" predicate resolve_Skip_Chars
+
+predicate resolve_Skip_Chars'0 (_1: t_Skip_Chars)
+
+axiom resolve_axiom: forall _1: t_Skip_Chars [resolve_Skip_Chars'0 _1]. resolve_Skip_Chars'0 _1 -> resolve_Skip_Chars _1
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let n17 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 266 0 266 35] (s: string)
+  (return (x: t_Option_char)) = {[@stop_split] [@expl:n17 requires] [%#slib'3] view_str s
+  = Seq.create 2 [|Char.of_int 97;Char.of_int 98|]}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = chars [%#slib] {s} (fun (_x: t_Chars) -> [ &_7 <- _x ] s1)
+    | s1 = skip_Chars [%#slib'1] {_7} {[%#slib'0] (1: UInt64.t)} (fun (_x: t_Skip_Chars) -> [ &_6 <- _x ] s2)
+    | s2 = MutBorrow.borrow_mut <t_Skip_Chars> {_6}
+        (fun (_bor: MutBorrow.t t_Skip_Chars) -> [ &_5 <- _bor ] -{inv_Skip_Chars _bor.final}- [ &_6 <- _bor.final ] s3)
+      [ _ck -> (! {[@expl:type invariant] inv_Skip_Chars _6} any) ]
+    | s3 = next_Skip_Chars [%#slib'2] {_5} (fun (_x: t_Option_char) -> [ &_ret <- _x ] s4)
+    | s4 = s5 [ _ck -> (! {[@expl:type invariant] inv_Skip_Chars _6} any) ]
+    | s5 = -{resolve_Skip_Chars'0 _6}- s6
+    | s6 = return {_ret} ] ]
+  [ & _ret: t_Option_char = Any.any_l ()
+  | & s: string = s
+  | & _5: MutBorrow.t t_Skip_Chars = Any.any_l ()
+  | & _6: t_Skip_Chars = Any.any_l ()
+  | & _7: t_Chars = Any.any_l () ])
+  [ return (result: t_Option_char) -> {[@stop_split] [@expl:n17 ensures] [%#slib'4] result = Some (Char.of_int 97)}
+    (! return {result}) ]

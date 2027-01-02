@@ -1,0 +1,77 @@
+theory Task
+
+type int
+
+type real
+
+type string
+
+predicate infix_eq 'a 'a
+
+(* use why3.BuiltIn.BuiltIn *)
+
+type bool =
+  | True
+  | False
+
+(* use why3.Bool.Bool *)
+
+type tuple0 =
+  | Tuple0 [@builtin]
+
+(* use why3.Tuple0.Tuple01 *)
+
+type unit [@builtin] = unit
+
+(* use why3.Unit.Unit *)
+
+type ptr
+
+function thin ptr : ptr
+
+type foreign
+
+(* use creusot.prelude.Opaque *)
+
+function any_l 'a : 'b
+
+(* use creusot.prelude.Any *)
+
+type t_UnsafeCell_u32
+
+type t_W =
+  | T_Wqtmk [@builtin] (f0:t_UnsafeCell_u32)
+
+(* meta model_record function f0 *)
+
+constant static_SW : t_W
+
+predicate inv_UnsafeCell_u32 t_UnsafeCell_u32
+
+predicate invariant_ref_UnsafeCell_u32 [@inline:trivial] (self:
+  t_UnsafeCell_u32) = inv_UnsafeCell_u32 self
+
+(* meta rewrite_def predicate invariant_ref_UnsafeCell_u32 *)
+
+predicate inv_ref_UnsafeCell_u32 [@inline:trivial] (us1:t_UnsafeCell_u32) =
+  invariant_ref_UnsafeCell_u32 us1
+
+(* meta rewrite_def predicate inv_ref_UnsafeCell_u32 *)
+
+(* meta compute_max_steps 1000000 *)
+
+(* meta select_lsinst "all" *)
+
+(* meta syntax_type type int, "int", 0 *)
+
+(* meta syntax_type type real, "real", 0 *)
+
+(* meta syntax_logic predicate infix_eq, "(%1 = %2)", 0 *)
+
+(* meta encoding:ignore_polymorphism_ls predicate infix_eq *)
+
+goal vc_t12 :
+  [@expl:get 'self' type invariant] [@hyp_name:Assert]
+  inv_UnsafeCell_u32 (static_SW.f0)
+
+end

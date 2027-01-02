@@ -1,0 +1,80 @@
+{
+  "goal": "<none>",
+  "prover": "alt-ergo@",
+  "timeout": 5.0,
+  "time": 0.38096,
+  "why3find time": 0.3974490165710449,
+  "result": "Valid"
+}
+{
+  "goal": "<none>",
+  "prover": "colibri2@",
+  "timeout": 5.0,
+  "time": 0.314776,
+  "why3find time": 0.2854039669036865,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat [join_concat ensures]",
+  "prover": "alt-ergo@",
+  "timeout": 0.16420689655172416,
+  "time": 0.014742,
+  "why3find time": 0.020663022994995117,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat",
+  "prover": "alt-ergo@",
+  "timeout": 0.16420689655172416,
+  "time": 0.018956,
+  "why3find time": 0.010322093963623047,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat [variant decreases]",
+  "prover": "alt-ergo@",
+  "timeout": 0.16420689655172416,
+  "time": 0.005029,
+  "why3find time": 0.02058100700378418,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat [join_concat requires]",
+  "prover": "alt-ergo@",
+  "timeout": 0.16420689655172416,
+  "time": 0.010158,
+  "why3find time": 0.010522127151489258,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat",
+  "prover": "alt-ergo@",
+  "timeout": 0.16420689655172416,
+  "time": 0.008126,
+  "why3find time": 0.02061295509338379,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat",
+  "prover": "alt-ergo@",
+  "timeout": 0.16420689655172416,
+  "time": 0.011633,
+  "why3find time": 0.020608901977539062,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat",
+  "prover": "alt-ergo@",
+  "timeout": 0.16420689655172416,
+  "time": 0.004652,
+  "why3find time": 0.010380983352661133,
+  "result": "Valid"
+}
+{
+  "goal": "vc_join_concat [join_concat ensures]",
+  "prover": "colibri2@",
+  "timeout": 0.5211523178807946,
+  "time": 0.250476,
+  "why3find time": 0.2749819755554199,
+  "result": "Valid"
+}

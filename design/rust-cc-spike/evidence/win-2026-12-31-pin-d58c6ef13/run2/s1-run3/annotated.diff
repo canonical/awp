@@ -1,0 +1,216 @@
+diff --git a/src/common/path.rs b/src/common/path.rs
+index a980434c..054aa14e 100644
+--- a/src/common/path.rs
++++ b/src/common/path.rs
+@@ -103,3 +103,5 @@ impl From<&'_ str> for SudoPath {
+         Self::new(value.into()).unwrap()
+     }
+ }
++
++mod __awp_spec;
+diff --git a/src/common/path/__awp_spec.rs b/src/common/path/__awp_spec.rs
+new file mode 100644
+index 00000000..5b2bdb39
+--- /dev/null
++++ b/src/common/path/__awp_spec.rs
+@@ -0,0 +1,14 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for SudoPath {
++    type DeepModelTy = <String as ::creusot_std::model::DeepModel>::DeepModelTy;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self { inner: f0 } => f0.deep_model(),
++        }
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index a649ff6b..c52ef290 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -5,17 +5,27 @@ pub(crate) mod gettext;
+ 
+ #[cfg(feature = "apparmor")]
+ pub(crate) mod apparmor;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod common;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod cutils;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod defaults;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod exec;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod log;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod pam;
+ pub(crate) mod sudoers;
++#[::creusot_std::macros::trusted]
+ pub(crate) mod system;
+ 
++#[::creusot_std::macros::trusted]
+ mod su;
++#[::creusot_std::macros::trusted]
+ mod sudo;
++#[::creusot_std::macros::trusted]
+ mod visudo;
+ 
+ pub use su::main as su_main;
+diff --git a/src/sudoers/ast.rs b/src/sudoers/ast.rs
+index d34530dd..5cda3efd 100644
+--- a/src/sudoers/ast.rs
++++ b/src/sudoers/ast.rs
+@@ -878,3 +878,5 @@ impl Parse for defaults::SettingsModifier {
+ }
+ 
+ impl Many for defaults::SettingsModifier {}
++
++mod __awp_spec;
+diff --git a/src/sudoers/ast/__awp_spec.rs b/src/sudoers/ast/__awp_spec.rs
+new file mode 100644
+index 00000000..888f9a6c
+--- /dev/null
++++ b/src/sudoers/ast/__awp_spec.rs
+@@ -0,0 +1,65 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for Authenticate {
++    type DeepModelTy = ::creusot_std::logic::Int;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::None => 0,
++            Self::Passwd => 1,
++            Self::Nopasswd => 2,
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for EnvironmentControl {
++    type DeepModelTy = ::creusot_std::logic::Int;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Implicit => 0,
++            Self::Setenv => 1,
++            Self::Nosetenv => 2,
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for ExecControl {
++    type DeepModelTy = ::creusot_std::logic::Int;
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Implicit => 0,
++            Self::Exec => 1,
++            Self::Noexec => 2,
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for Tag {
++    type DeepModelTy = (<Authenticate as ::creusot_std::model::DeepModel>::DeepModelTy, (<Option < ChDir > as ::creusot_std::model::DeepModel>::DeepModelTy, (<EnvironmentControl as ::creusot_std::model::DeepModel>::DeepModelTy, (<Option < String > as ::creusot_std::model::DeepModel>::DeepModelTy, (<ExecControl as ::creusot_std::model::DeepModel>::DeepModelTy, <Vec < Span > as ::creusot_std::model::DeepModel>::DeepModelTy)))));
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self { authenticate: f0, cwd: f1, env: f2, apparmor_profile: f3, noexec: f4, ignored: f5 } => (f0.deep_model(), (f1.deep_model(), (f2.deep_model(), (f3.deep_model(), (f4.deep_model(), f5.deep_model()))))),
++        }
++    }
++}
++
++impl<T: ::creusot_std::model::DeepModel> ::creusot_std::model::DeepModel for Qualified<T> {
++    type DeepModelTy = (::creusot_std::logic::Int, (::core::option::Option<<T as ::creusot_std::model::DeepModel>::DeepModelTy>, ::core::option::Option<<T as ::creusot_std::model::DeepModel>::DeepModelTy>));
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Allow(f0) => (0, (::core::option::Option::Some(f0.deep_model()), ::core::option::Option::None)),
++            Self::Forbid(f0) => (1, (::core::option::Option::None, ::core::option::Option::Some(f0.deep_model()))),
++        }
++    }
++}
+diff --git a/src/sudoers/basic_parser.rs b/src/sudoers/basic_parser.rs
+index 42a048a4..227fdab8 100644
+--- a/src/sudoers/basic_parser.rs
++++ b/src/sudoers/basic_parser.rs
+@@ -427,3 +427,5 @@ mod test {
+         );
+     }
+ }
++
++mod __awp_spec;
+diff --git a/src/sudoers/basic_parser/__awp_spec.rs b/src/sudoers/basic_parser/__awp_spec.rs
+new file mode 100644
+index 00000000..75eb6682
+--- /dev/null
++++ b/src/sudoers/basic_parser/__awp_spec.rs
+@@ -0,0 +1,14 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for Span {
++    type DeepModelTy = (<(usize , usize) as ::creusot_std::model::DeepModel>::DeepModelTy, <(usize , usize) as ::creusot_std::model::DeepModel>::DeepModelTy);
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self { start: f0, end: f1 } => (f0.deep_model(), f1.deep_model()),
++        }
++    }
++}
+diff --git a/src/sudoers/tokens.rs b/src/sudoers/tokens.rs
+index 15b21a51..b7f037e4 100644
+--- a/src/sudoers/tokens.rs
++++ b/src/sudoers/tokens.rs
+@@ -485,3 +485,5 @@ impl<T: Token> Token for Unquoted<T> {
+         c != '"' && !c.is_control()
+     }
+ }
++
++mod __awp_spec;
+diff --git a/src/sudoers/tokens/__awp_spec.rs b/src/sudoers/tokens/__awp_spec.rs
+new file mode 100644
+index 00000000..7c232573
+--- /dev/null
++++ b/src/sudoers/tokens/__awp_spec.rs
+@@ -0,0 +1,27 @@
++#![cfg(creusot)]
++#![allow(unused_imports)]
++use super::*;
++
++impl ::creusot_std::model::DeepModel for ChDir {
++    type DeepModelTy = (::creusot_std::logic::Int, ::core::option::Option<<SudoPath as ::creusot_std::model::DeepModel>::DeepModelTy>);
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Path(f0) => (0, ::core::option::Option::Some(f0.deep_model())),
++            Self::Any => (1, ::core::option::Option::None),
++        }
++    }
++}
++
++impl ::creusot_std::model::DeepModel for Args {
++    type DeepModelTy = (::creusot_std::logic::Int, (::core::option::Option<<Box < [OsString] > as ::creusot_std::model::DeepModel>::DeepModelTy>, ::core::option::Option<<Box < [OsString] > as ::creusot_std::model::DeepModel>::DeepModelTy>));
++
++    #[::creusot_std::macros::logic]
++    fn deep_model(self) -> Self::DeepModelTy {
++        match self {
++            Self::Prefix(f0) => (0, (::core::option::Option::Some(f0.deep_model()), ::core::option::Option::None)),
++            Self::Exact(f0) => (1, (::core::option::Option::None, ::core::option::Option::Some(f0.deep_model()))),
++        }
++    }
++}

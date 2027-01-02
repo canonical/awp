@@ -1,0 +1,16 @@
+{
+  "goal": "<none>",
+  "prover": "cvc5@",
+  "timeout": 5.0,
+  "time": 0.413476,
+  "why3find time": 0.43832898139953613,
+  "result": "Valid"
+}
+{
+  "goal": "vc_split_join",
+  "prover": "cvc5@",
+  "timeout": 0.1910702402957486,
+  "time": 0.045445,
+  "why3find time": 0.061543941497802734,
+  "result": "Valid"
+}

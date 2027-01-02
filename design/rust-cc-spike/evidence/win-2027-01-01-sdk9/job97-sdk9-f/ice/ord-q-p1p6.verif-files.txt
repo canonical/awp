@@ -1,0 +1,2 @@
+verif/ice_ord_q_p1p6_rlib/impl_PartialEq_for_Q_T/eq.coma
+verif/ice_ord_q_p1p6_rlib/impl_PartialOrd_for_Q_T/partial_cmp.coma

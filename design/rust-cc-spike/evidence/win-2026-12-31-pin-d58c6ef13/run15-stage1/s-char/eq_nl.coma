@@ -1,0 +1,15 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs" 61 0 61 29 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs" 62 9 62 13
+
+use creusot.prelude.Char
+use creusot.prelude.Any
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let eq_nl [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs" 61 0 61 29] (c: Char.t)
+  (return (x: bool)) = (! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- c = ([%#slib] Char.of_int 10) ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l () | & c: Char.t = c ]) [ return (result: bool) -> (! return {result}) ]

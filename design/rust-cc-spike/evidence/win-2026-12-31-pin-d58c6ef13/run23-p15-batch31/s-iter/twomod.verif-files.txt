@@ -1,0 +1,3 @@
+verif/s_iter_twomod_rlib/a/halves.coma
+verif/s_iter_twomod_rlib/a/impl_P/new.coma
+verif/s_iter_twomod_rlib/b/total.coma

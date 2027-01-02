@@ -1,0 +1,36 @@
+eq-plain rc=1 ice=no
+eq-plain-p1p6 rc=1 ice=no
+eq-plain-pin rc=1 ice=no
+eq-plain first-error:  | delayed:  | failed=[vc_f_true ] coma=6 [f f_true fn impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Qn/partial_cmp ]
+eq-plain-p1p6 first-error:  | delayed:  | failed=[vc_f_true ] coma=6 [f f_true fn impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Qn/partial_cmp ]
+eq-plain-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied | delayed:  | failed=[] coma= []
+eq rc=1 ice=no
+eq-p1p6 rc=1 ice=no
+eq-pin rc=1 ice=no
+eq first-error:  | delayed:  | failed=[vc_f_true ] coma=6 [f f_true fn impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Qn/partial_cmp ]
+eq-p1p6 first-error:  | delayed:  | failed=[vc_f_true ] coma=6 [f f_true fn impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Qn/partial_cmp ]
+eq-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied | delayed:  | failed=[] coma= []
+ord-q rc=1 ice=yes
+ord-q-p1p6 rc=1 ice=yes
+ord-q-pin rc=1 ice=no
+ord-q first-error: error: internal compiler error: failed to normalize trait ref | delayed:  = note: delayed at creusot/src/validate/terminates.rs:927:23  | failed=[] coma=2 [impl_PartialEq_for_Q_T/eq impl_PartialOrd_for_Q_T/partial_cmp ]
+ord-q-p1p6 first-error: error: internal compiler error: failed to normalize trait ref | delayed:  = note: delayed at creusot/src/validate/terminates.rs:927:23  | failed=[] coma=2 [impl_PartialEq_for_Q_T/eq impl_PartialOrd_for_Q_T/partial_cmp ]
+ord-q-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied | delayed:  | failed=[] coma= []
+ord rc=1 ice=yes
+ord-p1p6 rc=1 ice=yes
+ord-pin rc=1 ice=no
+ord first-error: error: internal compiler error: failed to normalize trait ref | delayed:  = note: delayed at creusot/src/validate/terminates.rs:927:23  | failed=[] coma=4 [impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Q_T/partial_cmp impl_PartialOrd_for_Qn/partial_cmp ]
+ord-p1p6 first-error: error: internal compiler error: failed to normalize trait ref | delayed:  = note: delayed at creusot/src/validate/terminates.rs:927:23  | failed=[] coma=4 [impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Q_T/partial_cmp impl_PartialOrd_for_Qn/partial_cmp ]
+ord-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied | delayed:  | failed=[] coma= []
+qn rc=0 ice=no
+qn-p1p6 rc=0 ice=no
+qn-pin rc=0 ice=no
+qn first-error:  | delayed:  | failed=[] coma=3 [fn impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Qn/partial_cmp ]
+qn-p1p6 first-error:  | delayed:  | failed=[] coma=3 [fn impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Qn/partial_cmp ]
+qn-pin first-error:  | delayed:  | failed=[] coma=3 [fn impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Qn/partial_cmp ]
+cc-derive-1 rc=1 ice=yes
+cc-derive-1-p1p6 rc=1 ice=yes
+cc-derive-1-pin rc=1 ice=no
+cc-derive-1 first-error: error: internal compiler error: failed to normalize trait ref | delayed:  = note: delayed at creusot/src/validate/terminates.rs:927:23  | failed=[] coma=7 [f f_true fn impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Q_T/partial_cmp impl_PartialOrd_for_Qn/partial_cmp ]
+cc-derive-1-p1p6 first-error: error: internal compiler error: failed to normalize trait ref | delayed:  = note: delayed at creusot/src/validate/terminates.rs:927:23  | failed=[] coma=7 [f f_true fn impl_PartialEq_for_Q_T/eq impl_PartialEq_for_Qn/eq impl_PartialOrd_for_Q_T/partial_cmp impl_PartialOrd_for_Qn/partial_cmp ]
+cc-derive-1-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied | delayed:  | failed=[] coma= []

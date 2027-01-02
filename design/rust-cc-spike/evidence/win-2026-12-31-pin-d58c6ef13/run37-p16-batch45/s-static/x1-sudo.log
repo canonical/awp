@@ -1,0 +1,175 @@
+warning: `package.homepage` is redundant with `package.repository`
+ --> Cargo.toml:8:12
+  |
+7 | repository = "https://github.com/trifectatechfoundation/sudo-rs"
+  |              ---------------------------------------------------
+8 | homepage = "https://github.com/trifectatechfoundation/sudo-rs"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: `sudo-rs` (manifest) generated 1 warning
+   Compiling libc v0.2.189
+   Compiling glob v0.3.4
+   Compiling sudo-rs v0.2.15 (/home/r261231-spike-rust-cc-pr1/spike/work/s-static/sudo-x1)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.96s
+     Running unittests src/lib.rs (target/debug/build/sudo-rs/befac104720098c6/out/sudo_rs-befac104720098c6)
+
+running 1 test
+awp-x1 n=0 panicked=false
+awp-x1 n=100 panicked=false
+awp-x1 n=935 panicked=false
+
+thread 'log::syslog::awp_x1::awp_x1_lengths' (4005867) panicked at src/log/syslog.rs:93:42:
+slice index starts at 1 but ends at 0
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/panicking.rs:80:14
+   2: core::slice::index::slice_index_fail
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/panic.rs:152:9
+   3: <core::ops::range::Range<usize> as core::slice::index::SliceIndex<[u8]>>::index
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/slice/index.rs:413:13
+   4: <[u8] as core::ops::index::Index<core::ops::range::Range<usize>>>::index
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/slice/index.rs:19:15
+   5: sudo_rs::log::syslog::suggested_break
+             at ./src/log/syslog.rs:93:42
+   6: <sudo_rs::log::syslog::internal::SysLogMessageWriter as core::fmt::Write>::write_str
+             at ./src/log/syslog.rs:107:37
+   7: core::fmt::write
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:1665:20
+   8: <&dyn core::fmt::Display as core::fmt::Display>::fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:2806:62
+   9: <core::fmt::rt::Argument>::fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/rt.rs:152:76
+  10: core::fmt::write
+  11: <&mut sudo_rs::log::syslog::internal::SysLogMessageWriter as core::fmt::Write::write_fmt::SpecWriteFmt>::spec_write_fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:238:21
+  12: <sudo_rs::log::syslog::internal::SysLogMessageWriter as core::fmt::Write>::write_fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:243:14
+  13: <sudo_rs::log::syslog::Syslog as sudo_rs::log::Log>::log
+             at ./src/log/syslog.rs:143:17
+  14: sudo_rs::log::syslog::awp_x1::run::{closure#0}
+             at ./src/log/syslog.rs:196:49
+  15: std::panicking::catch_unwind::do_call::<sudo_rs::log::syslog::awp_x1::run::{closure#0}, ()>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:573:43
+  16: __rust_try
+  17: std::panicking::catch_unwind::<(), sudo_rs::log::syslog::awp_x1::run::{closure#0}>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:541:19
+  18: std::panic::catch_unwind::<sudo_rs::log::syslog::awp_x1::run::{closure#0}, ()>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panic.rs:359:14
+  19: sudo_rs::log::syslog::awp_x1::run
+             at ./src/log/syslog.rs:196:9
+  20: sudo_rs::log::syslog::awp_x1::awp_x1_lengths
+             at ./src/log/syslog.rs:201:55
+  21: sudo_rs::log::syslog::awp_x1::awp_x1_lengths::{closure#0}
+             at ./src/log/syslog.rs:199:24
+  22: <sudo_rs::log::syslog::awp_x1::awp_x1_lengths::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ops/function.rs:250:5
+  23: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+awp-x1 n=936 panicked=true
+awp-x1 n=937 panicked=false
+
+thread 'log::syslog::awp_x1::awp_x1_lengths' (4005867) panicked at src/log/syslog.rs:93:42:
+slice index starts at 1 but ends at 0
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/panicking.rs:80:14
+   2: core::slice::index::slice_index_fail
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/panic.rs:152:9
+   3: <core::ops::range::Range<usize> as core::slice::index::SliceIndex<[u8]>>::index
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/slice/index.rs:413:13
+   4: <[u8] as core::ops::index::Index<core::ops::range::Range<usize>>>::index
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/slice/index.rs:19:15
+   5: sudo_rs::log::syslog::suggested_break
+             at ./src/log/syslog.rs:93:42
+   6: <sudo_rs::log::syslog::internal::SysLogMessageWriter as core::fmt::Write>::write_str
+             at ./src/log/syslog.rs:107:37
+   7: core::fmt::write
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:1665:20
+   8: <&dyn core::fmt::Display as core::fmt::Display>::fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:2806:62
+   9: <core::fmt::rt::Argument>::fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/rt.rs:152:76
+  10: core::fmt::write
+  11: <&mut sudo_rs::log::syslog::internal::SysLogMessageWriter as core::fmt::Write::write_fmt::SpecWriteFmt>::spec_write_fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:238:21
+  12: <sudo_rs::log::syslog::internal::SysLogMessageWriter as core::fmt::Write>::write_fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/fmt/mod.rs:243:14
+  13: <sudo_rs::log::syslog::Syslog as sudo_rs::log::Log>::log
+             at ./src/log/syslog.rs:143:17
+  14: sudo_rs::log::syslog::awp_x1::run::{closure#0}
+             at ./src/log/syslog.rs:196:49
+  15: std::panicking::catch_unwind::do_call::<sudo_rs::log::syslog::awp_x1::run::{closure#0}, ()>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:573:43
+  16: __rust_try
+  17: std::panicking::catch_unwind::<(), sudo_rs::log::syslog::awp_x1::run::{closure#0}>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:541:19
+  18: std::panic::catch_unwind::<sudo_rs::log::syslog::awp_x1::run::{closure#0}, ()>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panic.rs:359:14
+  19: sudo_rs::log::syslog::awp_x1::run
+             at ./src/log/syslog.rs:196:9
+  20: sudo_rs::log::syslog::awp_x1::awp_x1_lengths
+             at ./src/log/syslog.rs:201:55
+  21: sudo_rs::log::syslog::awp_x1::awp_x1_lengths::{closure#0}
+             at ./src/log/syslog.rs:199:24
+  22: <sudo_rs::log::syslog::awp_x1::awp_x1_lengths::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ops/function.rs:250:5
+  23: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+awp-x1 n=1890 panicked=true
+awp-x1 n=1891 panicked=false
+awp-x1 n=2000 panicked=false
+
+thread 'log::syslog::awp_x1::awp_x1_lengths' (4005867) panicked at src/log/syslog.rs:56:82:
+called `Result::unwrap()` on an `Err` value: InteriorNul { position: 24 }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed::unwrap_failed_inner
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/result.rs:1878:9
+   3: core::result::unwrap_failed::<core::ffi::c_str::FromBytesWithNulError>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/result.rs:1880:5
+   4: <core::result::Result<&core::ffi::c_str::CStr, core::ffi::c_str::FromBytesWithNulError>>::unwrap
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/result.rs:1232:23
+   5: <sudo_rs::log::syslog::internal::SysLogMessageWriter>::commit_to_syslog
+             at ./src/log/syslog.rs:56:82
+   6: <sudo_rs::log::syslog::internal::SysLogMessageWriter as core::ops::drop::Drop>::drop
+             at ./src/log/syslog.rs:68:18
+   7: core::ptr::drop_glue::<sudo_rs::log::syslog::internal::SysLogMessageWriter>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ptr/mod.rs:844:1
+   8: <sudo_rs::log::syslog::Syslog as sudo_rs::log::Log>::log
+             at ./src/log/syslog.rs:144:5
+   9: sudo_rs::log::syslog::awp_x1::run::{closure#0}
+             at ./src/log/syslog.rs:196:49
+  10: std::panicking::catch_unwind::do_call::<sudo_rs::log::syslog::awp_x1::run::{closure#0}, ()>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:573:43
+  11: __rust_try
+  12: std::panicking::catch_unwind::<(), sudo_rs::log::syslog::awp_x1::run::{closure#0}>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panicking.rs:541:19
+  13: std::panic::catch_unwind::<sudo_rs::log::syslog::awp_x1::run::{closure#0}, ()>
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/std/src/panic.rs:359:14
+  14: sudo_rs::log::syslog::awp_x1::run
+             at ./src/log/syslog.rs:196:9
+  15: sudo_rs::log::syslog::awp_x1::awp_x1_lengths
+             at ./src/log/syslog.rs:203:49
+  16: sudo_rs::log::syslog::awp_x1::awp_x1_lengths::{closure#0}
+             at ./src/log/syslog.rs:199:24
+  17: <sudo_rs::log::syslog::awp_x1::awp_x1_lengths::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ops/function.rs:250:5
+  18: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+awp-x1 nul panicked=true
+test log::syslog::awp_x1::awp_x1_lengths ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 182 filtered out; finished in 0.02s
+

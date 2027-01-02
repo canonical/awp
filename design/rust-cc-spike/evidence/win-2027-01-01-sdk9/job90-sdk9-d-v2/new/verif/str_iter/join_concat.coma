@@ -1,0 +1,74 @@
+use creusot.prelude.Char
+use seq.Seq
+use int.Int
+
+predicate ge_log_Int [@inline:trivial] (self: int) (other: int) = other <= self
+
+meta "rewrite_def" predicate ge_log_Int
+
+type t_RangeFrom_Int = { start: int }
+
+function index_Seq_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (range: t_RangeFrom_Int) : Seq.seq (Seq.seq Char.t)
+ = Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_Seq_char
+
+function tail_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) : Seq.seq (Seq.seq Char.t) =
+  index_Seq_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_Seq_char
+
+function join_char (ps: Seq.seq (Seq.seq Char.t)) (c: Char.t) : Seq.seq Char.t
+
+axiom join_char_def: forall ps: Seq.seq (Seq.seq Char.t), c: Char.t [join_char ps c]. join_char ps c
+    = (if Seq.length ps = 0 then
+      Seq.empty: Seq.seq Char.t
+    else
+      if Seq.length ps = 1 then Seq.get ps 0 else Seq.(++) (Seq.snoc (Seq.get ps 0) c) (join_char (tail_Seq_char ps) c)
+    )
+
+predicate gt_log_Int [@inline:trivial] (self: int) (other: int) = other < self
+
+meta "rewrite_def" predicate gt_log_Int
+
+predicate well_founded_relation_Int [@inline:trivial] (self: int) (other: int) =
+  ge_log_Int self 0 /\ gt_log_Int self other
+
+meta "rewrite_def" predicate well_founded_relation_Int
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+constant a : Seq.seq (Seq.seq Char.t)
+
+constant b : Seq.seq (Seq.seq Char.t)
+
+constant c : Char.t
+
+function join_concat (a: Seq.seq (Seq.seq Char.t)) (b: Seq.seq (Seq.seq Char.t)) (c: Char.t) : ()
+
+goal vc_join_concat: ge_log_Int (Seq.length a) 1 /\ ge_log_Int (Seq.length b) 1
+  -> ge_log_Int (Seq.length (Seq.(++) a b)) 2
+  && Seq.get (Seq.(++) a b) 0 = Seq.get a 0
+  && (if ge_log_Int (Seq.length a) 2 then
+    tail_Seq_char (Seq.(++) a b) = Seq.(++) (tail_Seq_char a) b
+    && (([@stop_split] [@expl:join_concat requires] ge_log_Int (Seq.length (tail_Seq_char a)) 1
+        /\ ge_log_Int (Seq.length b) 1)
+      /\ ([@expl:variant decreases] well_founded_relation_Int (Seq.length a) (Seq.length (tail_Seq_char a))))
+    /\ (([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) (tail_Seq_char a) b) c
+      = Seq.(++) (Seq.snoc (join_char (tail_Seq_char a) c) c) (join_char b c))
+    -> join_char (Seq.(++) a b) c = Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (Seq.(++) (tail_Seq_char a) b) c)
+    && join_char a c = Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)
+    && Seq.(==) (Seq.(++) (Seq.snoc (join_char (tail_Seq_char a) c) c) (join_char b c)) (Seq.(++) (join_char (tail_Seq_char a) c) (Seq.(++) (Seq.singleton c) (join_char b c)))
+    && Seq.(==) (Seq.(++) (Seq.snoc (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) c) (join_char b c)) (Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.(++) (Seq.singleton c) (join_char b c)))
+    && Seq.(==) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (Seq.(++) (join_char (tail_Seq_char a) c) (Seq.(++) (Seq.singleton c) (join_char b c)))) (Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.(++) (Seq.singleton c) (join_char b c)))
+    && ([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
+    = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c)))
+  else
+    tail_Seq_char (Seq.(++) a b) = b
+    && join_char (Seq.(++) a b) c = Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char b c)
+    && join_char a c = Seq.get a 0
+    && ([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
+    = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c))
+  )

@@ -1,0 +1,24 @@
+diff --git a/creusot/src/ctx.rs b/creusot/src/ctx.rs
+index 08a71608a..4b63d11f1 100644
+--- a/creusot/src/ctx.rs
++++ b/creusot/src/ctx.rs
+@@ -615,7 +615,10 @@ impl<'tcx> TranslationCtx<'tcx> {
+             }
+             _ => return out,
+         };
+-        if !self.tcx.is_automatically_derived(impl_id) {
++        let derived = self.tcx.is_automatically_derived(impl_id);
++        let tr = self.impl_opt_trait_ref(impl_id).map(|t| t.skip_binder().def_id);
++        eprintln!("awp-p1-debug item={def_id:?} impl={impl_id:?} derived={derived} trait={tr:?}");
++        if !derived {
+             return out;
+         }
+         let Some(trait_ref) = self.impl_opt_trait_ref(impl_id) else { return out };
+@@ -641,6 +644,7 @@ impl<'tcx> TranslationCtx<'tcx> {
+                 out.extend(es.predicates_for(self.tcx, args));
+             }
+         }
++        eprintln!("awp-p1-debug item={def_id:?} predicates={out:?}");
+         out
+     }
+ 

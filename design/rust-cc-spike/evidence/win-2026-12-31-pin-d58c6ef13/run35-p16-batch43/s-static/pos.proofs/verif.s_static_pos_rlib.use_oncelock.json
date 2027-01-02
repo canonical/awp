@@ -1,0 +1,6 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": { "vc_use_oncelock": { "prover": "alt-ergo", "time": 0.011 } }
+  }
+}

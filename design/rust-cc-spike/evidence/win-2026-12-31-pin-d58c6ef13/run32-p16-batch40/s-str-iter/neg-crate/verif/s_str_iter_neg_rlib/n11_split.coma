@@ -1,0 +1,220 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 108 0 108 18 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 107 10 107 118
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 14 10 18 1
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 20 4 20 4
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 796 4 796 36
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 258 8 258 28
+let%span score'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 160 8 160 17
+let%span score'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/seq/core.rs" 650 8 650 49
+let%span sstr_iter = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/str_iter.rs" 20 10 20 27
+let%span sstr_iter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/std/str_iter.rs" 22 4 27 5
+let%span sord = "/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-std/src/logic/ord.rs" 70 8 70 21
+
+use creusot.prelude.Char
+use seq.Seq
+use int.Int
+
+predicate ge_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord] other <= self
+
+meta "rewrite_def" predicate ge_log_Int
+
+type t_RangeFrom_Int = { start: int }
+
+function index_Seq_char [@inline:trivial] (self: Seq.seq Char.t) (range: t_RangeFrom_Int) : Seq.seq Char.t =
+  [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_char
+
+function tail_char [@inline:trivial] (self: Seq.seq Char.t) : Seq.seq Char.t =
+  [%#score'1] index_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_char
+
+function cons_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (x: Seq.seq Char.t) : Seq.seq (Seq.seq Char.t)
+ = [%#score'0] Seq.cons x self
+
+meta "rewrite_def" function cons_Seq_char
+
+function index_Seq_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (range: t_RangeFrom_Int) : Seq.seq (Seq.seq Char.t)
+ = [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_Seq_char
+
+function tail_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) : Seq.seq (Seq.seq Char.t) =
+  [%#score'1] index_Seq_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_Seq_char
+
+function cons_char [@inline:trivial] (self: Seq.seq Char.t) (x: Char.t) : Seq.seq Char.t = [%#score'0] Seq.cons x self
+
+meta "rewrite_def" function cons_char
+
+function split_char (h: Seq.seq Char.t) (c: Char.t) : Seq.seq (Seq.seq Char.t)
+
+axiom split_char_def: forall h: Seq.seq Char.t, c: Char.t [split_char h c]. split_char h c
+    = ([%#sstr_iter'0] if Seq.length h = 0 then
+      Seq.singleton (Seq.empty: Seq.seq Char.t)
+    else
+      let p = split_char (tail_char h) c in if Seq.get h 0 = c then
+        cons_Seq_char p (Seq.empty: Seq.seq Char.t)
+      else
+        cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) (Seq.get h 0))
+    
+    )
+
+axiom split_char_spec:
+  forall h: Seq.seq Char.t, c: Char.t [split_char h c]. [%#sstr_iter] ge_log_Int (Seq.length (split_char h c)) 1
+
+function split_step [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 19 0 19 49] (x: Char.t) (t: Seq.seq Char.t) (c: Char.t) : ()
+ = [%#slib'1] ()
+
+axiom split_step_spec: forall x: Char.t, t: Seq.seq Char.t, c: Char.t. [%#slib'0] split_char (cons_char t x) c
+    = (if x = c then
+      cons_Seq_char (split_char t c) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char t c)) (cons_char (Seq.get (split_char t c) 0) x)
+    )
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+function n11_split [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-str-iter/neg/src/lib.rs" 108 0 108 18] : ()
+
+goal vc_n11_split: Seq.(==) (Seq.create 1 [|Char.of_int 52|]) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 52))
+  && Seq.create 1 [|Char.of_int 52|] = cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 52)
+  && (([@stop_split] [@expl:split_step ensures] [%#slib'0] split_char (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 52)) (Char.of_int 46)
+    = (if Char.of_int 52 = Char.of_int 46 then
+      cons_Seq_char (split_char (Seq.empty: Seq.seq Char.t) (Char.of_int 46)) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char (Seq.empty: Seq.seq Char.t) (Char.of_int 46))) (cons_char (Seq.get (split_char (Seq.empty: Seq.seq Char.t) (Char.of_int 46)) 0) (Char.of_int 52))
+    ))
+  -> split_step (Char.of_int 52) (Seq.empty: Seq.seq Char.t) (Char.of_int 46) = ()
+  && Seq.(==) (tail_Seq_char (Seq.create 1 [|Seq.empty: Seq.seq Char.t|])) (Seq.empty: Seq.seq (Seq.seq Char.t))
+  && tail_Seq_char (Seq.create 1 [|Seq.empty: Seq.seq Char.t|]) = (Seq.empty: Seq.seq (Seq.seq Char.t))
+  && Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 52)) (Seq.create 1 [|Char.of_int 52|])
+  && cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 52) = Seq.create 1 [|Char.of_int 52|]
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> Seq.(==) (split_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46)) (Seq.create 1 [|Seq.create 1 [|Char.of_int 52|]|])
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> split_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46) = Seq.create 1 [|Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (cons_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46))
+  && Seq.create 2 [|Char.of_int 46;Char.of_int 52|] = cons_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46)
+  && (([@stop_split] [@expl:split_step ensures] [%#slib'0] split_char (cons_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46)) (Char.of_int 46)
+    = (if Char.of_int 46 = Char.of_int 46 then
+      cons_Seq_char (split_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46)) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46))) (cons_char (Seq.get (split_char (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46)) 0) (Char.of_int 46))
+    ))
+  -> split_step (Char.of_int 46) (Seq.create 1 [|Char.of_int 52|]) (Char.of_int 46) = ()
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> Seq.(==) (split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 52|]|])
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (cons_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 51))
+  && Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]
+    = cons_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 51)
+  && (([@stop_split] [@expl:split_step ensures] [%#slib'0] split_char (cons_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 51)) (Char.of_int 46)
+    = (if Char.of_int 51 = Char.of_int 46 then
+      cons_Seq_char (split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) (cons_char (Seq.get (split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) 0) (Char.of_int 51))
+    ))
+  -> split_step (Char.of_int 51) (Seq.create 2 [|Char.of_int 46;Char.of_int 52|]) (Char.of_int 46) = ()
+  && Seq.(==) (tail_Seq_char (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 52|]|])) (Seq.create 1 [|Seq.create 1 [|Char.of_int 52|]|])
+  && tail_Seq_char (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 52|]|])
+    = Seq.create 1 [|Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 51)) (Seq.create 1 [|Char.of_int 51|])
+  && cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 51) = Seq.create 1 [|Char.of_int 51|]
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> Seq.(==) (split_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.create 2 [|Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> split_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = Seq.create 2 [|Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (cons_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))
+  && Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]
+    = cons_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+  && (([@stop_split] [@expl:split_step ensures] [%#slib'0] split_char (cons_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Char.of_int 46)
+    = (if Char.of_int 46 = Char.of_int 46 then
+      cons_Seq_char (split_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) (cons_char (Seq.get (split_char (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) 0) (Char.of_int 46))
+    ))
+  -> split_step (Char.of_int 46) (Seq.create 3 [|Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46) = ()
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> Seq.(==) (split_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.create 3 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> split_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = Seq.create 3 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (cons_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 50))
+  && Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]
+    = cons_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 50)
+  && (([@stop_split] [@expl:split_step ensures] [%#slib'0] split_char (cons_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 50)) (Char.of_int 46)
+    = (if Char.of_int 50 = Char.of_int 46 then
+      cons_Seq_char (split_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) (cons_char (Seq.get (split_char (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) 0) (Char.of_int 50))
+    ))
+  -> split_step (Char.of_int 50) (Seq.create 4 [|Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = ()
+  && Seq.(==) (tail_Seq_char (Seq.create 3 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])) (Seq.create 2 [|Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+  && tail_Seq_char (Seq.create 3 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+    = Seq.create 2 [|Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 50)) (Seq.create 1 [|Char.of_int 50|])
+  && cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 50) = Seq.create 1 [|Char.of_int 50|]
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> Seq.(==) (split_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.create 3 [|Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> split_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = Seq.create 3 [|Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (cons_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))
+  && Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]
+    = cons_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+  && (([@stop_split] [@expl:split_step ensures] [%#slib'0] split_char (cons_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Char.of_int 46)
+    = (if Char.of_int 46 = Char.of_int 46 then
+      cons_Seq_char (split_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) (cons_char (Seq.get (split_char (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) 0) (Char.of_int 46))
+    ))
+  -> split_step (Char.of_int 46) (Seq.create 5 [|Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = ()
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> Seq.(==) (split_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.create 4 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> split_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = Seq.create 4 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (Seq.create 7 [|Char.of_int 49;Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (cons_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 49))
+  && Seq.create 7 [|Char.of_int 49;Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]
+    = cons_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 49)
+  && (([@stop_split] [@expl:split_step ensures] [%#slib'0] split_char (cons_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 49)) (Char.of_int 46)
+    = (if Char.of_int 49 = Char.of_int 46 then
+      cons_Seq_char (split_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) (cons_char (Seq.get (split_char (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) 0) (Char.of_int 49))
+    ))
+  -> split_step (Char.of_int 49) (Seq.create 6 [|Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = ()
+  && Seq.(==) (tail_Seq_char (Seq.create 4 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])) (Seq.create 3 [|Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+  && tail_Seq_char (Seq.create 4 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+    = Seq.create 3 [|Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 49)) (Seq.create 1 [|Char.of_int 49|])
+  && cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 49) = Seq.create 1 [|Char.of_int 49|]
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 7 [|Char.of_int 49;Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> Seq.(==) (split_char (Seq.create 7 [|Char.of_int 49;Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)) (Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+  && (([@stop_split] [@expl:split_char ensures] [%#sstr_iter] ge_log_Int (Seq.length (split_char (Seq.create 7 [|Char.of_int 49;Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46))) 1)
+  -> split_char (Seq.create 7 [|Char.of_int 49;Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+    = Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]
+  && Seq.length (Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|])
+    = 4
+  && Seq.get (Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]) 0
+    = Seq.create 1 [|Char.of_int 49|]
+  && Seq.get (Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]) 1
+    = Seq.create 1 [|Char.of_int 50|]
+  && Seq.get (Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]) 2
+    = Seq.create 1 [|Char.of_int 51|]
+  && Seq.get (Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]) 3
+    = Seq.create 1 [|Char.of_int 52|]
+  && ([@stop_split] [@expl:n11_split ensures] [%#slib] split_char (Seq.create 7 [|Char.of_int 49;Char.of_int 46;Char.of_int 50;Char.of_int 46;Char.of_int 51;Char.of_int 46;Char.of_int 52|]) (Char.of_int 46)
+  = Seq.create 4 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 51|];Seq.create 1 [|Char.of_int 52|]|]))))))))))))))))))))))

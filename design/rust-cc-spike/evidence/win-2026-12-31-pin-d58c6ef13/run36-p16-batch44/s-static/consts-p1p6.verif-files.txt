@@ -1,0 +1,3 @@
+verif/s_static_consts_p1p6_rlib/X.coma
+verif/s_static_consts_p1p6_rlib/c11_trusted_user.coma
+verif/s_static_consts_p1p6_rlib/c11_user.coma

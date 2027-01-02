@@ -1,0 +1,13 @@
+c5 rc=1 ice=no
+c5-view-proves-view_wrong-fails as-expected
+c3b rc=1 ice=no
+cc3b-pin rc=1 ice=no
+ccc3b-pin first-error: 
+ccc3b-pin-pin first-error: 
+c3c rc=1 ice=no
+cc3c-pin rc=1 ice=no
+ccc3c-pin first-error: 
+ccc3c-pin-pin first-error: 
+c3b-still-refused-as-at-pin UNEXPECTED: c3b rc=1 ice=no 
+c3c-refused-at-call as-expected
+c3c-pin-refused UNEXPECTED: 

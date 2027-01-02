@@ -1,0 +1,2 @@
+setup.sh skipped (build of batch17) 2026-12-31T10:51:36Z
+s1-run3.sh rc=0 2026-12-31T10:52:09Z

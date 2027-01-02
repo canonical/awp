@@ -1,0 +1,13 @@
+# DIAGNOSTIC ONLY (not a decision, not in X1a, not in the hatch table): the 9 later-round E1s of the
+# diagnostic run (`run3-e1-diagnostic.txt` rounds 1-9, spec §11), without its 12 class rows. With
+# run3-e1.txt and run3-e1-stage1.txt it lets S1 run (3) reach functions 3, 4, 6 and 11 (criterion
+# S1.5) and the proof step (C4). Same format as run3-e1.txt.
+src/sudoers/tokens.rs 85 fn construct(text: String) -> Result<Self, String> {
+src/sudoers/tokens.rs 118 fn construct(raw: String) -> Result<Self, String> {
+src/sudoers/tokens.rs 190 fn construct(s: String) -> Result<Self, String> {
+src/sudoers/tokens.rs 472 fn construct(text: String) -> Result<Self, String> {
+src/sudoers/mod.rs 164 pub fn check<User: UnixUser + PartialEq<User>, Group: UnixGroup>(
+src/sudoers/mod.rs 311 /// Retrieve the chosen editor from a settings object, filtering based on whether the
+src/sudoers/mod.rs 630 /// Now follow a collection of functions used as closures for `find_item`
+src/sudoers/mod.rs 652 fn match_group(group: &impl UnixGroup) -> impl Fn(&Identifier) -> bool + '_ {
+src/sudoers/mod.rs 659 fn match_group_alias(group: &impl UnixGroup) -> impl Fn(&UserSpecifier) -> bool + '_ {

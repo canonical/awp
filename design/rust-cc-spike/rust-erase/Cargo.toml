@@ -1,0 +1,16 @@
+[package]
+name = "awp-rust-erase"
+version = "0.0.1"
+edition = "2021"
+description = "Spike prototype of awp-rust-erase (design/rust-cc.md §4.3): the `deep-model` word only"
+publish = false
+
+[[bin]]
+name = "awp-rust-erase"
+path = "src/main.rs"
+
+[dependencies]
+# the versions creusot-std-proc locks at the pin (§4.3, 2S2)
+syn = { version = "=2.0.119", features = ["full", "extra-traits", "visit"] }
+proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+quote = "1"

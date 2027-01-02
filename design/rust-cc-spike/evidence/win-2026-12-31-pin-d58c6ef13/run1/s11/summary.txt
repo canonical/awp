@@ -1,0 +1,5 @@
+lock-pristine-entries=3
+lock-changed=1 sudo-rs 0.2.15
+lock-removed=0 
+lock-added=25 bumpalo 3.20.4 cfg-if 1.0.5 creusot-std 0.17.0-dev creusot-std-proc 0.17.0-dev futures-core 0.3.34 futures-task 0.3.34 futures-util 0.3.34 getrandom 0.4.3 js-sys 0.3.109 pearlite-syn 0.17.0-dev pin-project-lite 0.2.19 proc-macro2 1.0.113 quote 1.0.47 r-efi 6.0.0 rustversion 1.0.23 slab 0.4.12 syn 2.0.119 syn 3.0.14 tokio 1.55.1 unicode-ident 1.0.27 uuid 1.26.1 wasm-bindgen 0.2.132 wasm-bindgen-macro 0.2.132 wasm-bindgen-macro-support 0.2.132 wasm-bindgen-shared 0.2.132
+features-lost=0 features-gained=59

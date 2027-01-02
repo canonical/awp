@@ -1,0 +1,5 @@
+tests/should_fail/bug/2254.rs same
+tests/should_fail/bug/603.rs only-new
+tests/should_fail/impl_trait.rs only-new
+tests/should_fail/unsupported/char_pattern.rs same
+tests/should_succeed/lang/const.rs same

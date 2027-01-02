@@ -1,0 +1,15 @@
+Theory creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.Coma: ✔ (8)
+  Goal vc_join_concat ✔
+    compute_specified
+      split_vc
+        alt-ergo (10ms)
+        alt-ergo (21ms)
+        alt-ergo (22ms)
+        alt-ergo (19ms)
+        alt-ergo (13ms)
+        colibri2 (461ms)
+        alt-ergo (13ms)
+        alt-ergo (18ms)
+Cache 0/10
+Proofs ✔ (-) (none)
+Proved (creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma) ✔

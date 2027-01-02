@@ -1,0 +1,266 @@
+
+<><> Required setup - please read <><><><><><><><><><><><><><><><><><><><><><><>
+
+  In normal operation, opam only alters files within ~/.opam.
+
+  However, to best integrate with your system, some environment variables
+  should be set. If you allow it to, this initialisation step will update
+  your sh configuration by adding the following line to ~/.profile:
+
+    test -r '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' && . '/home/r261231-spike-rust-cc-pr1/.opam/opam-init/init.sh' > /dev/null 2> /dev/null || true
+
+  Otherwise, every time you want to access your opam installation, you will
+  need to run:
+
+    eval $(opam env)
+
+  You can always re-run this setup with 'opam init' later.
+
+[WARNING] Shell not updated in non-interactive mode: use --shell-setup
++ cargo run --bin creusot-install --
+info: syncing channel updates for nightly-2026-12-06-x86_64-unknown-linux-gnu
+info: latest update on 2026-12-06 for version 1.102.0-nightly (522d96a57 2026-12-05)
+info: downloading 6 components
+warn: the missing active toolchain `nightly-2026-12-06-x86_64-unknown-linux-gnu` has been auto-installed
+warn: this might cause rustup commands to take longer time to finish than expected
+info: you may opt out with `RUSTUP_AUTO_INSTALL=0` or `rustup set auto-install disable`
+   Compiling serde_core v1.0.229
+   Compiling libc v0.2.190
+   Compiling version_check v0.9.5
+   Compiling generic-array v0.14.7
+   Compiling proc-macro2 v1.0.107
+   Compiling typenum v1.20.1
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling utf8parse v0.2.2
+   Compiling hashbrown v0.17.1
+   Compiling cfg-if v1.0.5
+   Compiling equivalent v1.0.3
+   Compiling crc32fast v1.5.2
+   Compiling anstyle-parse v1.0.0
+   Compiling winnow v1.0.4
+   Compiling indexmap v2.14.2
+   Compiling colorchoice v1.0.5
+   Compiling option-ext v0.2.0
+   Compiling anstyle-query v1.1.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstyle v1.0.14
+   Compiling anyhow v1.0.104
+   Compiling anstream v1.0.0
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling dirs-sys v0.5.0
+   Compiling syn v3.0.9
+   Compiling toml_datetime v0.7.5+spec-1.1.0
+   Compiling serde_spanned v1.1.2
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling strsim v0.11.1
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling log v0.4.34
+   Compiling clap_lex v1.1.1
+   Compiling winnow v0.7.15
+   Compiling heck v0.5.0
+   Compiling bumpalo v3.20.3
+   Compiling simd-adler32 v0.3.10
+   Compiling zlib-rs v0.6.8
+   Compiling toml v0.9.12+spec-1.1.0
+   Compiling clap_derive v4.6.7
+   Compiling zopfli v0.8.4
+   Compiling clap_builder v4.6.7
+   Compiling digest v0.10.7
+   Compiling flate2 v1.1.10
+   Compiling directories v6.0.0
+   Compiling which v8.0.6
+   Compiling num_cpus v1.17.0
+   Compiling memchr v2.8.3
+   Compiling typed-path v0.12.3
+   Compiling cpufeatures v0.2.17
+   Compiling sha2 v0.10.9
+   Compiling clap v4.6.7
+   Compiling creusot-setup v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-setup)
+   Compiling zip v8.6.0
+   Compiling hex v0.4.3
+   Compiling creusot-install v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/creusot-install)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 8.61s
+     Running `target/debug/creusot-install`
+Installing Why3 and Why3find...
+[WARNING] Failed checks on creusot-deps package definition from source at file:///home/r261231-spike-rust-cc-pr1/.local/share/creusot:
+           warning 35: Missing field 'homepage'
+           warning 36: Missing field 'bug-reports'
+           warning 68: Missing field 'license'
+creusot-deps is now pinned to file:///home/r261231-spike-rust-cc-pr1/.local/share/creusot (version dev)
+[creusot-deps.dev] synchronised (file:///home/r261231-spike-rust-cc-pr1/.local/share/creusot)
+[WARNING] Failed checks in opam file from upstream of creusot-deps:
+           warning 35: Missing field 'homepage'
+           warning 36: Missing field 'bug-reports'
+           warning 68: Missing field 'license'
+The following actions will be performed:
+=== recompile 35 packages
+  ↻ base-domains         base                   [uses ocaml]
+  ↻ base-effects         base                   [uses ocaml]
+  ↻ base-nnp             base                   [uses base-domains]
+  ↻ cairo2               0.6.5                  [uses ocaml]
+  ↻ camlp-streams        5.0.1                  [uses ocaml]
+  ↻ camlzip              1.14                   [uses ocaml]
+  ↻ cpu                  2.0.0                  [uses ocaml]
+  ↻ creusot-deps         dev (pinned)
+  ↻ csexp                1.6.0                  [uses ocaml]
+  ↻ dune                 3.23.1                 [uses ocaml]
+  ↻ dune-configurator    3.23.1                 [uses ocaml]
+  ↻ dune-private-libs    3.23.1                 [uses ocaml]
+  ↻ dune-site            3.23.1                 [uses dune]
+  ↻ dyn                  3.23.1                 [uses ocaml]
+  ↻ fs-io                3.23.1                 [uses ocaml]
+  ↻ lablgtk3             3.1.5                  [uses ocaml]
+  ↻ lablgtk3-sourceview3 3.1.5                  [uses ocaml]
+  ↻ menhir               20260209               [uses ocaml]
+  ↻ menhirCST            20260209               [uses ocaml]
+  ↻ menhirGLR            20260209               [uses ocaml]
+  ↻ menhirLib            20260209               [uses ocaml]
+  ↻ menhirSdk            20260209               [uses ocaml]
+  ↻ ocaml-config         3                      [uses ocaml-base-compiler]
+  ↻ ocamlgraph           2.2.0                  [uses ocaml]
+  ↻ ordering             3.23.1                 [uses ocaml]
+  ↻ pp                   2.0.0                  [uses ocaml]
+  ↻ stdune               3.23.1                 [uses ocaml]
+  ↻ terminal_size        0.2.0                  [uses ocaml]
+  ↻ top-closure          3.23.1                 [uses ocaml]
+  ↻ why3                 git-05bf4ddf (pinned)  [uses ocaml]
+  ↻ why3-ide             git-05bf4ddf (pinned)  [uses ocaml]
+  ↻ why3find             git-89dd8721 (pinned)  [uses ocaml]
+  ↻ xdg                  3.23.1                 [uses ocaml]
+  ↻ yojson               3.0.0                  [uses ocaml]
+  ↻ zarith               1.14                   [uses ocaml]
+=== upgrade 4 packages
+  ↗ ocaml                5.3.0 to 5.5.2         [required by creusot-deps]
+  ↗ ocaml-base-compiler  5.3.0 to 5.5.2         [required by ocaml]
+  ↗ ocaml-compiler       5.3.0 to 5.5.2         [required by ocaml-base-compiler]
+  ↗ ocamlfind            1.9.8 to 1.9.9~preview [uses ocaml]
+=== install 1 package
+  ∗ compiler-cloning     enabled                [required by ocaml-compiler]
+
+<><> Processing actions <><><><><><><><><><><><><><><><><><><><><><><><><><><><>
+⬇ retrieved cairo2.0.6.5  (cached)
+⊘ removed   base-effects.base
+⊘ removed   base-nnp.base
+⊘ removed   base-domains.base
+∗ installed compiler-cloning.enabled
+⬇ retrieved camlp-streams.5.0.1  (cached)
+⬇ retrieved camlzip.1.14  (cached)
+⬇ retrieved cpu.2.0.0  (cached)
+⬇ retrieved csexp.1.6.0  (cached)
+⬇ retrieved creusot-deps.dev  (no changes)
+⊘ removed   creusot-deps.dev
+⬇ retrieved lablgtk3.3.1.5, lablgtk3-sourceview3.3.1.5  (cached)
+⬇ retrieved menhir.20260209, menhirCST.20260209, menhirGLR.20260209, menhirLib.20260209, menhirSdk.20260209  (cached)
+⬇ retrieved dune.3.23.1, dune-configurator.3.23.1, dune-private-libs.3.23.1, dune-site.3.23.1, dyn.3.23.1, fs-io.3.23.1, ordering.3.23.1, stdune.3.23.1, top-closure.3.23.1, xdg.3.23.1  (cached)
+⬇ retrieved ocaml-config.3  (cached)
+⬇ retrieved ocaml.5.5.2  (https://opam.ocaml.org/cache)
+⬇ retrieved ocamlgraph.2.2.0  (cached)
+⬇ retrieved pp.2.0.0  (cached)
+⬇ retrieved terminal_size.0.2.0  (cached)
+⬇ retrieved ocaml-compiler.5.5.2  (https://opam.ocaml.org/cache)
+⬇ retrieved ocamlfind.1.9.9~preview  (https://opam.ocaml.org/cache)
+⬇ retrieved why3find.git-89dd8721  (no changes)
+⊘ removed   why3find.git-89dd8721
+⊘ removed   cpu.2.0.0
+⊘ removed   dune-site.3.23.1
+⊘ removed   dune-private-libs.3.23.1
+⊘ removed   stdune.3.23.1
+⊘ removed   dyn.3.23.1
+⊘ removed   fs-io.3.23.1
+⊘ removed   ordering.3.23.1
+⊘ removed   pp.2.0.0
+⊘ removed   terminal_size.0.2.0
+⊘ removed   top-closure.3.23.1
+⊘ removed   xdg.3.23.1
+⬇ retrieved yojson.3.0.0  (cached)
+⊘ removed   yojson.3.0.0
+⬇ retrieved zarith.1.14  (cached)
+⬇ retrieved why3.git-05bf4ddf  (no changes)
+⬇ retrieved why3-ide.git-05bf4ddf  (no changes)
+⊘ removed   why3-ide.git-05bf4ddf
+⊘ removed   lablgtk3-sourceview3.3.1.5
+⊘ removed   lablgtk3.3.1.5
+⊘ removed   cairo2.0.6.5
+⊘ removed   camlp-streams.5.0.1
+⊘ removed   dune-configurator.3.23.1
+⊘ removed   csexp.1.6.0
+⊘ removed   why3.git-05bf4ddf
+⊘ removed   camlzip.1.14
+⊘ removed   menhir.20260209
+⊘ removed   menhirCST.20260209
+⊘ removed   menhirGLR.20260209
+⊘ removed   menhirLib.20260209
+⊘ removed   menhirSdk.20260209
+⊘ removed   ocamlgraph.2.2.0
+⊘ removed   dune.3.23.1
+⊘ removed   zarith.1.14
+[WARNING] While removing ocamlfind.1.9.8: cannot revert:
+  - permission change of:
+      - [hash] lib/ocaml
+
+⊘ removed   ocamlfind.1.9.8
+⊘ removed   ocaml.5.3.0
+⊘ removed   ocaml-config.3
+⊘ removed   ocaml-base-compiler.5.3.0
+⊘ removed   ocaml-compiler.5.3.0
+∗ installed ocaml-compiler.5.5.2
+∗ installed ocaml-base-compiler.5.5.2
+∗ installed ocaml-config.3
+∗ installed ocaml.5.5.2
+∗ installed base-domains.base
+∗ installed base-effects.base
+∗ installed base-nnp.base
+∗ installed ocamlfind.1.9.9~preview
+∗ installed camlzip.1.14
+∗ installed zarith.1.14
+∗ installed dune.3.23.1
+∗ installed csexp.1.6.0
+∗ installed camlp-streams.5.0.1
+∗ installed fs-io.3.23.1
+∗ installed menhirCST.20260209
+∗ installed menhirGLR.20260209
+∗ installed dune-configurator.3.23.1
+∗ installed menhirSdk.20260209
+∗ installed menhirLib.20260209
+∗ installed cpu.2.0.0
+∗ installed cairo2.0.6.5
+∗ installed ocamlgraph.2.2.0
+∗ installed ordering.3.23.1
+∗ installed pp.2.0.0
+∗ installed terminal_size.0.2.0
+∗ installed dyn.3.23.1
+∗ installed top-closure.3.23.1
+∗ installed menhir.20260209
+∗ installed xdg.3.23.1
+∗ installed lablgtk3.3.1.5
+∗ installed yojson.3.0.0
+∗ installed lablgtk3-sourceview3.3.1.5
+∗ installed stdune.3.23.1
+∗ installed dune-private-libs.3.23.1
+∗ installed dune-site.3.23.1
+∗ installed why3.git-05bf4ddf
+∗ installed why3find.git-89dd8721
+∗ installed why3-ide.git-05bf4ddf
+∗ installed creusot-deps.dev
+Done.
+
+<><> ocaml-compiler.5.5.2 installed successfully ><><><><><><><><><><><><><><><>
+=> This switch had to be compiled from sources, but future switches with the 🐌
+   same compiler version and configuration should assemble instantly.
+   Compiling prelude-generator v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/creusot/prelude-generator)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.24s
+     Running `target/debug/prelude-generator`
+Building prelude...
+Installing prelude...
+Installing cargo-creusot...
+Installing creusot-rustc...
+Install Alt-Ergo 2.6.4...Skipped download (cached)
+Install Z3 5.3.2...Skipped download (cached)
+Install CVC4 1.8...Skipped download (cached)
+Install CVC5 1.4.1...Skipped download (cached)
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0 87 71.04M  87 61.96M   0      0 61.76M      0   00:01   00:01         61.77M100 71.04M 100 71.04M   0      0 60.92M      0   00:01   00:01         61.77M100 71.04M 100 71.04M   0      0 60.91M      0   00:01   00:01         61.77M100 71.04M 100 71.04M   0      0 60.90M      0   00:01   00:01         61.77M
+Install Colibri2 0.7.1...

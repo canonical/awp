@@ -1,0 +1,23 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_chars": { "prover": "alt-ergo", "time": 0.018 },
+      "vc_n2": {
+        "tactic": "compute_specified",
+        "children": [
+          {
+            "tactic": "split_vc",
+            "children": [
+              { "prover": "alt-ergo", "time": 0.01 },
+              null,
+              { "prover": "alt-ergo", "time": 0.012 },
+              { "prover": "alt-ergo", "time": 0.009 }
+            ]
+          }
+        ]
+      },
+      "vc_next_Chars": { "prover": "alt-ergo", "time": 0.01 }
+    }
+  }
+}

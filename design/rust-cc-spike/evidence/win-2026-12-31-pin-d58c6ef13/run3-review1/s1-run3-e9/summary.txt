@@ -1,0 +1,4 @@
+e9-lines=8
+e1-trusted=sudo_rs::sudoers::analyze
+e1m-lines=10
+run3 rc=1 errors=2

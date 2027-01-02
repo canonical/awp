@@ -1,0 +1,55 @@
+pos-split as-expected
+pos rc=0 ice=no
+neg rc=1 ice=no
+pos as-expected
+neg as-expected
+p8-list-absent as-expected
+n1 rc=1 ice=no
+n6 rc=1 ice=no
+n7 rc=1 ice=no
+n8 rc=1 ice=no
+n10 rc=1 ice=no
+t4-literal rc=1 ice=no
+n1 as-expected
+n6 as-expected
+n8 as-expected
+t4-literal as-expected
+p8-t1 rc=1 ice=no
+p8-t1b rc=1 ice=no
+p8-t1 as-expected
+p8-t1 first-error: error[E0277]: the trait bound `<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec` is not satisfied --> src/lib.rs:12:14 | 12 | for x in it { 
+p8-t1b as-expected
+p8-t1b first-error: error[E0277]: the trait bound `<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec` is not satisfied --> src/lib.rs:13:14 | 13 | for x in it { 
+n7 as-expected
+n7 first-error: error[E0277]: the trait bound `<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec` is not satisfied --> src/lib.rs:6:14 | 6 | for x in it { 
+n10 as-expected
+n10 first-error: error[E0277]: the trait bound `<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec` is not satisfied --> src/lib.rs:10:14 | 10 | for x in it { 
+n9 rc=1 ice=no
+n9 as-expected
+m3b rc=1 ice=no
+m3b as-expected
+m3b first-error: error[E0277]: the trait bound `I: creusot_std::prelude::DoubleEndedIteratorSpec` is not satisfied --> src/lib.rs:9:5 | 9 | it.next_back() 
+reify rc=1 ice=no
+reify as-expected
+reify first-error: error[E0277]: the trait bound `<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec` is not satisfied --> src/lib.rs:7:14 | 7 | for x in it { 
+twomod rc=1 ice=no
+twomod as-expected
+twomod-sub rc=0 ice=no
+twomod-sub as-expected
+m3-logic rc=1 ice=no
+m3-logic as-expected
+m3-logic-contract rc=1 ice=no
+m3-logic-contract as-expected
+ancestor rc=1 ice=no
+ancestor as-expected
+m3-logic-p1p6 rc=1 ice=no
+m3-logic-pin rc=1 ice=no
+m3-logic-not-revealed as-expected
+m3-logic-not-revealed coma-files=1 vs-p1p6=same vs-pin=same pin: m3-logic-pin rc=1 ice=no 1 why3-fatal
+m3-logic-contract-p1p6 rc=1 ice=no
+m3-logic-contract-pin rc=1 ice=no
+m3-logic-contract-not-revealed as-expected
+m3-logic-contract-not-revealed coma-files=2 vs-p1p6=same vs-pin=same pin: m3-logic-contract-pin rc=1 ice=no 1 why3-fatal
+m3-terminates rc=0 ice=no
+m3-terminates-p1p6 rc=0 ice=no
+m3-terminates stage1: m3-terminates rc=0 ice=no failed=[] refused=0; p1p6: m3-terminates-p1p6 rc=0 ice=no failed=[] refused=0

@@ -1,0 +1,146 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 242 0 242 19 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 243 17 243 26
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 244 12 244 26
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 245 12 245 21
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 246 12 246 21
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 247 12 247 21
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 248 18 248 27
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 241 11 241 31
+let%span sstr_iter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 291 18 291 34
+let%span sstr_iter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 208 20 208 47
+let%span sstr_iter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 203 20 203 72
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/str/mod.rs" 1099 4 1099 36
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 189 18 189 22
+let%span siterator'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 17 78 21
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 215 26 215 26
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 217 26 222 17
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 121 26 124 17
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 46 14 46 47
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 50 15 50 32
+let%span siter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 51 15 51 32
+let%span siter'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 52 14 52 42
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/invariant.rs" 90 8 90 18
+let%span sinvariant'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+
+use creusot.prelude.Char
+use seq.Seq
+use creusot.int.UInt64
+use creusot.prelude.MutBorrow
+use creusot.prelude.Any
+use int.Int
+
+type t_Chars
+
+predicate inv_Chars (_1: t_Chars)
+
+function view_Chars (self: t_Chars) : Seq.seq Char.t
+
+function view_str (self: string) : Seq.seq Char.t
+
+let chars (self: string) (return (x: t_Chars)) = any
+  [ return (result: t_Chars) ->
+  {[@stop_split] [@expl:chars ensures] ([@stop_split] [@expl:chars result type invariant] [%#smod] inv_Chars result)
+    /\ ([@stop_split] [@expl:chars ensures] [%#sstr_iter] view_Chars result = view_str self)}
+    (! return {result}) ]
+
+type t_Option_usize = None | Some UInt64.t
+
+type tup2_usize_Option_usize = { f0: UInt64.t; f1: t_Option_usize }
+
+predicate invariant_ref_Chars [@inline:trivial] (self: t_Chars) = [%#sinvariant] inv_Chars self
+
+meta "rewrite_def" predicate invariant_ref_Chars
+
+predicate inv_ref_Chars [@inline:trivial] (_1: t_Chars) = invariant_ref_Chars _1
+
+meta "rewrite_def" predicate inv_ref_Chars
+
+predicate produces_Chars (self: t_Chars) (visited: Seq.seq Char.t) (o: t_Chars) =
+  [%#sstr_iter'0] view_Chars self = Seq.(++) visited (view_Chars o)
+
+function produces_trans_Chars (a: t_Chars) (ab: Seq.seq Char.t) (b: t_Chars) (bc: Seq.seq Char.t) (c: t_Chars) : ()
+
+axiom produces_trans_Chars_spec:
+  forall a: t_Chars, ab: Seq.seq Char.t, b: t_Chars, bc: Seq.seq Char.t, c: t_Chars. ([%#siter'3] produces_Chars a ab b)
+    -> ([%#siter'4] produces_Chars b bc c) -> ([%#siter'5] produces_Chars a (Seq.(++) ab bc) c)
+
+function produces_refl_Chars (self: t_Chars) : ()
+
+axiom produces_refl_Chars_spec: forall self: t_Chars. [%#siter'2] produces_Chars self (Seq.empty: Seq.seq Char.t) self
+
+predicate completed_Chars (self: MutBorrow.t t_Chars) =
+  [%#sstr_iter'1] view_Chars self.current = (Seq.empty: Seq.seq Char.t)
+  /\ view_Chars self.final = (Seq.empty: Seq.seq Char.t)
+
+let size_hint_Chars (self: t_Chars) (return (x: tup2_usize_Option_usize)) =
+{[@stop_split] [@expl:size_hint 'self' type invariant] [%#siterator] inv_ref_Chars self}
+  any
+  [ return (result: tup2_usize_Option_usize) ->
+  {[@stop_split] [@expl:size_hint_Chars ensures] ([@stop_split] [@expl:size_hint ensures #0] [%#siter] forall s: Seq.seq Char.t, i: MutBorrow.t t_Chars. produces_Chars self s i.current
+          /\ completed_Chars i -> UInt64.t'int result.f0 <= Seq.length s)
+    /\ ([@stop_split] [@expl:size_hint ensures #1] [%#siter'0] match result.f1 with
+      | Some r -> forall s: Seq.seq Char.t, i: t_Chars. produces_Chars self s i -> Seq.length s <= UInt64.t'int r
+      | None -> true
+      end)}
+    (! return {result}) ]
+
+type t_Option_char = None'0 | Some'0 Char.t
+
+predicate invariant_refmut_Chars [@inline:trivial] (self: MutBorrow.t t_Chars) =
+  [%#sinvariant'0] inv_Chars self.current /\ inv_Chars self.final
+
+meta "rewrite_def" predicate invariant_refmut_Chars
+
+predicate inv_refmut_Chars [@inline:trivial] (_1: MutBorrow.t t_Chars) = invariant_refmut_Chars _1
+
+meta "rewrite_def" predicate inv_refmut_Chars
+
+let next_Chars (self: MutBorrow.t t_Chars) (return (x: t_Option_char)) =
+{[@stop_split] [@expl:next 'self' type invariant] [%#siterator'0] inv_refmut_Chars self}
+  any
+  [ return (result: t_Option_char) -> {[@stop_split] [@expl:next ensures] [%#siter'1] match result with
+      | None'0 -> completed_Chars self
+      | Some'0 v -> produces_Chars self.current (Seq.singleton v) self.final
+      end}
+    (! return {result}) ]
+
+predicate resolve_Chars (_1: t_Chars)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let n12 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 242 0 242 19] (s: string)
+  (return (x: ())) = {[@stop_split] [@expl:n12 requires] [%#slib'5] view_str s
+  = Seq.create 2 [|Char.of_int 97;Char.of_int 98|]}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = chars [%#slib] {s} (fun (_x: t_Chars) -> [ &it <- _x ] s1)
+    | s1 = size_hint_Chars [%#slib'0] {it} (fun (_x: tup2_usize_Option_usize) -> [ &h <- _x ] s2)
+    | s2 = MutBorrow.borrow_mut <t_Chars> {it}
+        (fun (_bor: MutBorrow.t t_Chars) -> [ &_9 <- _bor ] -{inv_Chars _bor.final}- [ &it <- _bor.final ] s3)
+      [ _ck -> (! {[@expl:type invariant] inv_Chars it} any) ]
+    | s3 = next_Chars [%#slib'1] {_9} (fun (_x: t_Option_char) -> [ &a <- _x ] s4)
+    | s4 = MutBorrow.borrow_mut <t_Chars> {it}
+        (fun (_bor: MutBorrow.t t_Chars) -> [ &_11 <- _bor ] -{inv_Chars _bor.final}- [ &it <- _bor.final ] s5)
+      [ _ck -> (! {[@expl:type invariant] inv_Chars it} any) ]
+    | s5 = next_Chars [%#slib'2] {_11} (fun (_x: t_Option_char) -> [ &b <- _x ] s6)
+    | s6 = MutBorrow.borrow_mut <t_Chars> {it}
+        (fun (_bor: MutBorrow.t t_Chars) -> [ &_13 <- _bor ] -{inv_Chars _bor.final}- [ &it <- _bor.final ] s7)
+      [ _ck -> (! {[@expl:type invariant] inv_Chars it} any) ]
+    | s7 = next_Chars [%#slib'3] {_13} (fun (_x: t_Option_char) -> [ &c <- _x ] s8)
+    | s8 = s9 [ _ck -> (! {[@expl:type invariant] inv_Chars it} any) ]
+    | s9 = -{resolve_Chars it}- s10
+    | s10 = {[@expl:assertion] [%#slib'4] UInt64.t'int h.f0 = 2} s11
+    | s11 = return {_ret} ] ]
+  [ & _ret: () = Any.any_l ()
+  | & s: string = s
+  | & it: t_Chars = Any.any_l ()
+  | & h: tup2_usize_Option_usize = Any.any_l ()
+  | & a: t_Option_char = Any.any_l ()
+  | & _9: MutBorrow.t t_Chars = Any.any_l ()
+  | & b: t_Option_char = Any.any_l ()
+  | & _11: MutBorrow.t t_Chars = Any.any_l ()
+  | & c: t_Option_char = Any.any_l ()
+  | & _13: MutBorrow.t t_Chars = Any.any_l () ]) [ return (result: ()) -> (! return {result}) ]

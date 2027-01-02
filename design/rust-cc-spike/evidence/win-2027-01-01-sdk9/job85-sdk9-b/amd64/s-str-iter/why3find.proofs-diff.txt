@@ -1,0 +1,5 @@
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/s-str-iter/carried-proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/s-str-iter/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json
+16c16
+<               { "prover": "colibri2", "time": 0.461 },
+---
+>               { "prover": "alt-ergo", "time": 0.374 },

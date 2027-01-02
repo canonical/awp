@@ -1,0 +1,9 @@
+/// - no directory leading up to the file is editable by the user
+/// - no components are a symbolic link
+fn traversed_secure_open(
+    path: impl AsRef<Path>,
+    forbidden_user: &CurrentUser,
+    target_user: &User,
+    target_group: &Group,
+) -> io::Result<File> {
+    let path = path.as_ref();

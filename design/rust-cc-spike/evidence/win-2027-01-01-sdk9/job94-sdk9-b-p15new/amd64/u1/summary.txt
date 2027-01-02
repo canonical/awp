@@ -1,0 +1,13 @@
+pristine HEAD=d58c6ef13673db600733aa44a0baf1eb4af5b9e9 changed-files=0
+ui-pristine rc=0 seconds=53  All tests passed!
+ui-pristine creusot-std translation-unchanged
+ui-nine rc=1 seconds=53 4 failures out of 561 tests 
+ui-nine creusot-std translation-unchanged
+test-files examples=89 should_succeed=319 should_fail=152
+ui-diff tests/should_fail/bug/2254.rs only-new
+ui-diff tests/should_fail/impl_trait.rs only-new
+ui-diff tests/should_fail/unsupported/char_pattern.rs only-new
+ui-diff tests/should_succeed/lang/const.rs only-new
+impl-trait-nine rc=0 ice=no
+impl-trait-pristine rc=1 ice=no
+impl_trait nine-failed=[] impl-trait-nine rc=0 ice=no pristine-failed=[vc_main] impl-trait-pristine rc=1 ice=no

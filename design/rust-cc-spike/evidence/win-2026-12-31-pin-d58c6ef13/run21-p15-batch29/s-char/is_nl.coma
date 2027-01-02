@@ -1,0 +1,21 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs" 8 0 8 29 *)
+
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs" 438 17 438 22
+let%span smod'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/macros/mod.rs" 437 38 437 42
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs" 7 33 7 54
+
+use creusot.prelude.Char
+use creusot.prelude.Any
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let is_nl [#"/home/r261231-spike-rust-cc-pr1/spike/work/s-char/char/src/lib.rs" 8 0 8 29] (c: Char.t)
+  (return (x: bool)) = (! bb0
+  [ bb0 = any [ br0 -> {c = Char.of_int 10} (! bb3) | default -> -{c <> Char.of_int 10}- (! bb1) ]
+  | bb1 = s0 [ s0 = [ &_ret <- [%#smod] false ] s1 | s1 = return {_ret} ]
+  | bb3 = s0 [ s0 = [ &_ret <- [%#smod'0] true ] s1 | s1 = return {_ret} ] ]
+  [ & _ret: bool = Any.any_l () | & c: Char.t = c ])
+  [ return (result: bool) -> {[@stop_split] [@expl:is_nl ensures] [%#slib] result = (c = Char.of_int 10)}
+    (! return {result}) ]
