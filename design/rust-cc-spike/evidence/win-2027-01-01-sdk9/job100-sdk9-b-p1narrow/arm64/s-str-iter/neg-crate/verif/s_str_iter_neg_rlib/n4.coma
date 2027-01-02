@@ -1,0 +1,208 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 87 0 87 18 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 88 27 88 28
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 88 30 88 33
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 88 17 88 34
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 89 12 89 21
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 90 22 90 24
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 91 12 91 21
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 92 18 92 26
+let%span slib'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 86 11 86 26
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 796 4 796 36
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 160 8 160 17
+let%span score'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 258 8 258 28
+let%span score'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 650 8 650 49
+let%span sstr_iter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 343 18 343 67
+let%span sstr_iter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 221 8 221 32
+let%span sstr_iter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 290 28 290 98
+let%span sstr_iter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 296 20 298 101
+let%span sstr_iter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 47 4 54 5
+let%span sstr_iter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 20 10 20 27
+let%span sstr_iter'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 22 4 27 5
+let%span sstr_iter'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 34 4 40 5
+let%span sord = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/ord.rs" 70 8 70 21
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/str/mod.rs" 1985 4 1987 53
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 17 78 21
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 121 26 124 17
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 46 14 46 47
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 50 15 50 32
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 51 15 51 32
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 52 14 52 42
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+
+use creusot.int.UInt64
+use creusot.prelude.Char
+use seq.Seq
+use seq.Reverse
+use creusot.prelude.MutBorrow
+use creusot.prelude.Any
+use int.Int
+
+type t_RSplitN_char
+
+predicate inv_RSplitN_char (_1: t_RSplitN_char)
+
+function pending_RSplitN_char (self: t_RSplitN_char) : Seq.seq (Seq.seq Char.t)
+
+predicate ge_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord] other <= self
+
+meta "rewrite_def" predicate ge_log_Int
+
+type t_RangeFrom_Int = { start: int }
+
+function index_Seq_char [@inline:trivial] (self: Seq.seq Char.t) (range: t_RangeFrom_Int) : Seq.seq Char.t =
+  [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_char
+
+function tail_char [@inline:trivial] (self: Seq.seq Char.t) : Seq.seq Char.t =
+  [%#score'0] index_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_char
+
+function cons_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (x: Seq.seq Char.t) : Seq.seq (Seq.seq Char.t)
+ = [%#score'1] Seq.cons x self
+
+meta "rewrite_def" function cons_Seq_char
+
+function index_Seq_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (range: t_RangeFrom_Int) : Seq.seq (Seq.seq Char.t)
+ = [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_Seq_char
+
+function tail_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) : Seq.seq (Seq.seq Char.t) =
+  [%#score'0] index_Seq_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_Seq_char
+
+function cons_char [@inline:trivial] (self: Seq.seq Char.t) (x: Char.t) : Seq.seq Char.t = [%#score'1] Seq.cons x self
+
+meta "rewrite_def" function cons_char
+
+function split_char (h: Seq.seq Char.t) (c: Char.t) : Seq.seq (Seq.seq Char.t)
+
+axiom split_char_def: forall h: Seq.seq Char.t, c: Char.t [split_char h c]. split_char h c
+    = ([%#sstr_iter'5] if Seq.length h = 0 then
+      Seq.singleton (Seq.empty: Seq.seq Char.t)
+    else
+      let p = split_char (tail_char h) c in if Seq.get h 0 = c then
+        cons_Seq_char p (Seq.empty: Seq.seq Char.t)
+      else
+        cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) (Seq.get h 0))
+    
+    )
+
+axiom split_char_spec:
+  forall h: Seq.seq Char.t, c: Char.t [split_char h c]. [%#sstr_iter'4] ge_log_Int (Seq.length (split_char h c)) 1
+
+function join_char (ps: Seq.seq (Seq.seq Char.t)) (c: Char.t) : Seq.seq Char.t
+
+axiom join_char_def: forall ps: Seq.seq (Seq.seq Char.t), c: Char.t [join_char ps c]. join_char ps c
+    = ([%#sstr_iter'6] if Seq.length ps = 0 then
+      Seq.empty: Seq.seq Char.t
+    else
+      if Seq.length ps = 1 then Seq.get ps 0 else Seq.(++) (Seq.snoc (Seq.get ps 0) c) (join_char (tail_Seq_char ps) c)
+    )
+
+function rsplitn_char (h: Seq.seq Char.t) (c: Char.t) (n: int) : Seq.seq (Seq.seq Char.t) = [%#sstr_iter'3] if n
+  <= 0 then
+    Seq.empty: Seq.seq (Seq.seq Char.t)
+  else
+    let p = split_char h c in let k = Seq.length p - 1 in let m = if n - 1 < k then
+      n - 1
+    else
+      k
+     in Seq.snoc (Reverse.reverse (Seq.([..]) p (k - m + 1) (k + 1))) (join_char (Seq.([..]) p 0 (k - m + 1)) c)
+
+
+function rsplitn_pieces_char [@inline:trivial] (self: Char.t) (h: Seq.seq Char.t) (n: int) : Seq.seq (Seq.seq Char.t) =
+  [%#sstr_iter'0] rsplitn_char h self n
+
+meta "rewrite_def" function rsplitn_pieces_char
+
+function view_str (self: string) : Seq.seq Char.t
+
+let rsplitn_char'0 (self: string) (n: UInt64.t) (pat: Char.t) (return (x: t_RSplitN_char)) = any
+  [ return (result: t_RSplitN_char) ->
+  {[@stop_split] [@expl:rsplitn_char ensures] ([@stop_split] [@expl:rsplitn result type invariant] [%#smod] inv_RSplitN_char result)
+    /\ ([@stop_split] [@expl:rsplitn ensures] [%#sstr_iter] pending_RSplitN_char result
+    = rsplitn_pieces_char pat (view_str self) (UInt64.t'int n))}
+    (! return {result}) ]
+
+type t_Option_ref_str = None | Some string
+
+predicate invariant_refmut_RSplitN_char [@inline:trivial] (self: MutBorrow.t t_RSplitN_char) =
+  [%#sinvariant] inv_RSplitN_char self.current /\ inv_RSplitN_char self.final
+
+meta "rewrite_def" predicate invariant_refmut_RSplitN_char
+
+predicate inv_refmut_RSplitN_char [@inline:trivial] (_1: MutBorrow.t t_RSplitN_char) = invariant_refmut_RSplitN_char _1
+
+meta "rewrite_def" predicate inv_refmut_RSplitN_char
+
+predicate produces_RSplitN_char (self: t_RSplitN_char) (visited: Seq.seq string) (o: t_RSplitN_char) =
+  [%#sstr_iter'2] Seq.length visited <= Seq.length (pending_RSplitN_char self)
+  /\ (forall i: int. 0 <= i /\ i < Seq.length visited
+      -> view_str (Seq.get visited i) = Seq.get (pending_RSplitN_char self) i)
+  /\ pending_RSplitN_char o
+  = Seq.([..]) (pending_RSplitN_char self) (Seq.length visited) (Seq.length (pending_RSplitN_char self))
+
+function produces_trans_RSplitN_char (a: t_RSplitN_char) (ab: Seq.seq string) (b: t_RSplitN_char) (bc: Seq.seq string) (c: t_RSplitN_char) : ()
+
+axiom produces_trans_RSplitN_char_spec:
+  forall a: t_RSplitN_char, ab: Seq.seq string, b: t_RSplitN_char, bc: Seq.seq string, c: t_RSplitN_char. ([%#siter'1] produces_RSplitN_char a ab b)
+    -> ([%#siter'2] produces_RSplitN_char b bc c) -> ([%#siter'3] produces_RSplitN_char a (Seq.(++) ab bc) c)
+
+function produces_refl_RSplitN_char (self: t_RSplitN_char) : ()
+
+axiom produces_refl_RSplitN_char_spec:
+  forall self: t_RSplitN_char. [%#siter'0] produces_RSplitN_char self (Seq.empty: Seq.seq string) self
+
+predicate completed_RSplitN_char (self: MutBorrow.t t_RSplitN_char) =
+  [%#sstr_iter'1] pending_RSplitN_char self.current = (Seq.empty: Seq.seq (Seq.seq Char.t))
+  /\ pending_RSplitN_char self.final = (Seq.empty: Seq.seq (Seq.seq Char.t))
+
+let next_RSplitN_char (self: MutBorrow.t t_RSplitN_char) (return (x: t_Option_ref_str)) =
+{[@stop_split] [@expl:next 'self' type invariant] [%#siterator] inv_refmut_RSplitN_char self}
+  any
+  [ return (result: t_Option_ref_str) -> {[@stop_split] [@expl:next ensures] [%#siter] match result with
+      | None -> completed_RSplitN_char self
+      | Some v -> produces_RSplitN_char self.current (Seq.singleton v) self.final
+      end}
+    (! return {result}) ]
+
+predicate resolve_RSplitN_char (_1: t_RSplitN_char)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let n4 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 87 0 87 18] (s: string)
+  (return (x: ())) = {[@stop_split] [@expl:n4 requires] [%#slib'6] view_str s = Seq.create 1 [|Char.of_int 97|]}
+  (! bb0
+  [ bb0 = s0
+    [ s0 = rsplitn_char'0 [%#slib'1] {s} {[%#slib] (5: UInt64.t)} {[%#slib'0] Char.of_int 46}
+        (fun (_x: t_RSplitN_char) -> [ &it <- _x ] s1)
+    | s1 = MutBorrow.borrow_mut <t_RSplitN_char> {it}
+        (fun (_bor: MutBorrow.t t_RSplitN_char) ->
+          [ &_7 <- _bor ] -{inv_RSplitN_char _bor.final}-
+          [ &it <- _bor.final ] s2) [ _ck -> (! {[@expl:type invariant] inv_RSplitN_char it} any) ]
+    | s2 = next_RSplitN_char [%#slib'2] {_7} (fun (_x: t_Option_ref_str) -> [ &_6 <- _x ] s3)
+    | s3 = [ &a <- [%#slib'3] it ] s4
+    | s4 = MutBorrow.borrow_mut <t_RSplitN_char> {it}
+        (fun (_bor: MutBorrow.t t_RSplitN_char) ->
+          [ &_12 <- _bor ] -{inv_RSplitN_char _bor.final}-
+          [ &it <- _bor.final ] s5) [ _ck -> (! {[@expl:type invariant] inv_RSplitN_char it} any) ]
+    | s5 = next_RSplitN_char [%#slib'4] {_12} (fun (_x: t_Option_ref_str) -> [ &_11 <- _x ] s6)
+    | s6 = s7 [ _ck -> (! {[@expl:type invariant] inv_RSplitN_char it} any) ]
+    | s7 = -{resolve_RSplitN_char it}- s8
+    | s8 = {[@expl:assertion] [%#slib'5] it = a} s9
+    | s9 = return {_ret} ] ]
+  [ & _ret: () = Any.any_l ()
+  | & s: string = s
+  | & it: t_RSplitN_char = Any.any_l ()
+  | & _6: t_Option_ref_str = Any.any_l ()
+  | & _7: MutBorrow.t t_RSplitN_char = Any.any_l ()
+  | & a: t_RSplitN_char = Any.any_l ()
+  | & _11: t_Option_ref_str = Any.any_l ()
+  | & _12: MutBorrow.t t_RSplitN_char = Any.any_l () ]) [ return (result: ()) -> (! return {result}) ]

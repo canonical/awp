@@ -8,16 +8,18 @@
 #   cc-derive (cases (3), (5)); s1c (cases (1), (2)); s-iter and s-str-iter with the P8-dependent
 #   tests in their own crates (sdk9-s-iter.sh, sdk9-s-str-iter.sh); S1 run (3)'s diagnostic variant.
 # Once, under the amd64 set: U1 with the pristine `ui` run (sdk9-u1.sh) and S1 run (3) (translation
-# only; its first stop is recorded). Usage: sdk9-b.sh <patch P15 file, relative to the tree root>
+# only; its first stop is recorded). Usage: sdk9-b.sh <patch P15 file> [<patch P1 file>], each
+# relative to the tree root; cc-derive-1.sh (case (1) at level B) joined the per-set list at step 3a.
 SDK9_TAG=b; . "$(dirname "$0")/sdk9-env.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 P15=$ROOT/${1:?the patch P15 file}
+[ -n "${2:-}" ] && export SDK9_P1=$ROOT/$2   # optional: a reworked P1 in place of patches/0001 (step 3a)
 BASE=$OUT
 : > "$BASE/batch.txt"
 stamp() { echo "$1 $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$BASE/batch.txt"; }
 rc=0; sh "$HERE/setup-sdk9.sh" "$P15" || rc=$?
-stamp "setup-sdk9.sh rc=$rc p15=$(sha256sum "$P15" | cut -d' ' -f1)"
+stamp "setup-sdk9.sh rc=$rc p1=$(sha256sum "${SDK9_P1:-$ROOT/patches/0001-derived-comparison-bounds.patch}" | cut -c1-12) p15=$(sha256sum "$P15" | cut -d' ' -f1)"
 [ "$rc" = 0 ] || exit "$rc"
 rm -rf "$WORK/rust-erase" && cp -R "$ROOT/rust-erase" "$WORK/rust-erase" && chmod -R u+w "$WORK/rust-erase"
 rc=0; (cd "$WORK/rust-erase" && cargo build --release --locked) > "$BASE/build-rust-erase.log" 2>&1 || rc=$?
@@ -35,7 +37,7 @@ for set in amd64 arm64; do
   rc=0; sh "$HERE/sdk9-replay.sh" $set > "$OUT/sdk9-replay.sh.out" 2>&1 || rc=$?
   stamp "$set sdk9-replay.sh rc=$rc"
   (OUT=$BASE; export OUT; sh "$HERE/sdk9-provers.sh" $set) || { stamp "$set provers again FAILED"; continue; }
-  for s in s-dyn.sh s7-p4.sh s-str.sh s-char.sh s-const.sh s-deref.sh s-os.sh cc-derive.sh s1c.sh sdk9-s-iter.sh sdk9-s-str-iter.sh; do
+  for s in s-dyn.sh s7-p4.sh s-str.sh s-char.sh s-const.sh s-deref.sh s-os.sh cc-derive.sh cc-derive-1.sh s1c.sh sdk9-s-iter.sh sdk9-s-str-iter.sh; do
     rc=0; sh "$HERE/$s" > "$OUT/$s.out" 2>&1 || rc=$?
     stamp "$set $s rc=$rc"
   done

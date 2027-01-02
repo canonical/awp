@@ -2338,7 +2338,10 @@ soundness is not one):
 - **A6** (revisions 9 to 11, Q16, 9S3) The SDK's carried patch on
   `d58c6ef13` (§5.5, §5.6a): P1 adds to a derived comparison's verification
   environment, and to the environment its refinement is normalised in,
-  `T: DeepModel` (with its `DeepModelTy` bound) for each type parameter `T`.
+  `T: DeepModel` for each type parameter `T`, **for a derived `PartialEq`
+  only** (the person's decision of 2027-01-02: derived ordering on a
+  generic type is refused as at the pin, E0277, since with these bounds it
+  stopped with an ICE; §5.5).
   At a call these are not asked directly: the call asks `Q<X>: DeepModel`,
   and `X: DeepModel` follows only through the model impl's own bound
   (§5.5; *creusot-sdk-tree-review-1.md* m2 (a)). P1 also makes the
@@ -2611,17 +2614,36 @@ identity.
   `design/rust-cc-spike/patches/0001-derived-comparison-bounds.patch`: a
   new `pub(crate)` method `derived_comparison_predicates` of about 55 lines
   in `creusot/src/ctx.rs`, called from `param_env`'s `else` branch, plus a
-  hunk in `translation/traits.rs` `logic_refinement_term`). The trait is
-  matched by its diagnostic item (`PartialEq`, `PartialOrd`, `Ord`) and by
-  lang item as before: on `nightly-2026-12-06` `PartialEq` is no longer
-  `lang_items().eq_trait()`. For a local item that is an impl carrying
-  `#[automatically_derived]` of `core`'s `PartialEq`, `PartialOrd` or
-  `Ord`, or a method of one, the environment Creusot uses (not rustc's,
-  `tcx.param_env`, which is untouched) gains, for each type parameter `P`
-  of the impl, the additional predicates of that trait's `creusot-std`
-  specification instantiated at `Self = Rhs = P` (`P: DeepModel`, and the
-  `DeepModelTy` bound of `PartialOrd`/`Ord`, `std/cmp.rs:21-37` at
-  `d58c6ef13`), the same predicates `ctx.param_env` already adds for an
+  hunk in `translation/traits.rs` `logic_refinement_term`; sha256
+  `2c993e7822f2771f9139c5a1a71e7175eaed1e16967dfd6ff637d8744f21f6bc` since
+  2027-01-02, `d17b403ea7e4…` before). **Derived equality only** (the
+  person's decision of 2027-01-02, "Narrow P1 to PartialEq";
+  `creusot-sdk-plan-answers.md`, bench repo): the trait is matched by its
+  diagnostic item `PartialEq` and by the `eq` lang item as before (on
+  `nightly-2026-12-06` `PartialEq` is no longer `lang_items().eq_trait()`).
+  **Derived equality on generic types is supported when its model is
+  written in the crate** (the fixture's `cfg(creusot)` spec-module layout
+  is still open, below); **a generic type deriving `PartialOrd` or `Ord`
+  stops the crate with E0277, as at the pin.** **Why equality:** derived
+  equality on a generic type is shown at level B
+  (the derived `eq` proves its inherited contract, an in-scope caller gets
+  `result == (a.deep_model() == b.deep_model())`, a wrong model is caught;
+  spike jobs 97-98), and it adds no trusted item; with the same bounds a
+  derived `PartialOrd` on a generic type made Creusot stop with an ICE,
+  "failed to normalize trait ref" (delayed at
+  `creusot/src/validate/terminates.rs:927`), so **derived ordering
+  (`PartialOrd`, `Ord`) on a generic type is left as at the pin**: refused
+  with E0277 `T: DeepModel`, a clean refusal naming the bound, and a proof
+  that needs it is not available. The ICE's crate is kept as evidence
+  (`checks/cc-derive-1-ord.rs`); ordering may join later, with its own fix
+  and review (an increment, `creusot-sdk-plan.md` §8). Non-generic derives
+  are unaffected (no type parameter: P1 adds nothing). For a local item
+  that is an impl carrying `#[automatically_derived]` of `core`'s
+  `PartialEq`, or a method of one, the environment Creusot uses (not
+  rustc's, `tcx.param_env`, which is untouched) gains, for each type
+  parameter `P` of the impl, the additional predicates of `PartialEq`'s
+  `creusot-std` specification instantiated at `Self = Rhs = P` (`P:
+  DeepModel`, `std/cmp.rs:21-30` at `d58c6ef13`), the same predicates `ctx.param_env` already adds for an
   extern-specified item (`ctx.rs:570-585` at `d58c6ef13`) and the bounds Creusot's own
   derive writes (`creusot-std-proc/src/creusot/derive/partial_eq.rs:35-43`).
   At least five readers take that environment (9N2), and the patch record
@@ -3010,11 +3032,13 @@ made `#[logic(open)]`, and its non-generic twin `Qn` (`PartialEq`,
 b.deep_model()))` on `Q<u32>`, while the same with `ensures(result)`
 fails; with a wrong model of `Q` (`A(x)` and `B(x)` mapped to one value)
 `vc_eq_Q_T` fails. The bare pin refuses the generic derive (E0277
-`T: DeepModel`). **A derived `PartialOrd` on the generic `Q<T>` is not
-supported**: with P1 translation stops with an ICE, "failed to normalize
-trait ref" (delayed at `creusot/src/validate/terminates.rs:927`), the same
-with the P1-P6 build, fail-closed (nothing proves); it is recorded
-(`cc-derive-1-ord.rs`), not a positive case. The fixture's `s1c` c2,
+`T: DeepModel`). **A generic type deriving `PartialOrd` or `Ord` stops the
+crate with E0277, as at the pin** (P1 narrowed to `PartialEq`, 2027-01-02;
+`cc-derive-1-ord.rs`, spike jobs 99 and 100, and `-ordtotal.rs`, job 100,
+each with the bare pin's build as its control): with P1 as it was (`d17b403ea7e4…`) the
+`PartialOrd` crate stopped with an ICE, "failed to normalize trait ref"
+(delayed at `creusot/src/validate/terminates.rs:927`), jobs 97 and 98, and
+that crate is kept as the evidence of the narrowing. The fixture's `s1c` c2,
 where the generated models are plain `#[logic]` in a `cfg(creusot)` spec
 module, still fails its 13 comparison goals (`vc_eq_Q_T` among them); the
 same model written plainly in the crate proves (job 97, `eq-plain`), so the

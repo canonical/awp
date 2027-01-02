@@ -1,8 +1,23 @@
+awp carried patch P1 (awp design/rust-cc.md §5.5, A6), at Creusot d58c6ef13: derived equality.
+
+For a local, #[automatically_derived] impl of PartialEq (or one of its methods), Creusot's
+environment gets P: DeepModel for each type parameter P, the bound its own derive writes; the
+refinement of the inherited contract is normalised in that environment. Bounds only, discharged
+at each call; no trusted item.
+
+Scope (the person's decision of 2027-01-02, "Narrow P1 to PartialEq"): derived equality on generic
+types is supported (shown at level B: the derived eq proves its inherited contract, a caller gets
+it, a wrong model is caught; spike jobs 97-98). Derived ordering (PartialOrd, Ord) on generic types
+is left as at the pin, refused with E0277, because with the same bounds Creusot stopped with an
+ICE ("failed to normalize trait ref", delayed at creusot/src/validate/terminates.rs:927); the crate
+is kept as evidence (checks/cc-derive-1-ord.rs). Ordering may join later with its own fix and
+review. Non-generic derives are unaffected (no type parameter: P1 adds nothing).
+
 diff --git a/creusot/src/ctx.rs b/creusot/src/ctx.rs
-index fac5c9797..3ff735996 100644
+index fac5c9797..c69d38079 100644
 --- a/creusot/src/ctx.rs
 +++ b/creusot/src/ctx.rs
-@@ -580,8 +580,72 @@ impl<'tcx> TranslationCtx<'tcx> {
+@@ -580,8 +580,70 @@ impl<'tcx> TranslationCtx<'tcx> {
                  base_predicates.chain(additional_predicates).map(Predicate::expect_clause);
              normalize_param_env_or_error(self.tcx, clauses.collect(), ObligationCause::dummy())
          } else {
@@ -20,13 +35,15 @@ index fac5c9797..3ff735996 100644
 +    }
 +
 +    /// awp carried patch P1 (awp `design/rust-cc.md` §5.5, Q16). For a local
-+    /// impl of `core`'s `PartialEq`, `PartialOrd` or `Ord` that carries
-+    /// `#[automatically_derived]`, or a method of one: the additional
-+    /// predicates of that trait's `creusot-std` specification, instantiated
-+    /// at `Self = Rhs = P` for each type parameter `P` of the impl (the bounds
-+    /// Creusot's own derive writes: `P: DeepModel`, and the `DeepModelTy`
-+    /// bound of `PartialOrd`/`Ord`). Creusot's environment only; rustc's
-+    /// `tcx.param_env` is untouched. Empty for every other item.
++    /// impl of `core`'s `PartialEq` that carries `#[automatically_derived]`,
++    /// or a method of one: the additional predicates of `PartialEq`'s
++    /// `creusot-std` specification, instantiated at `Self = Rhs = P` for each
++    /// type parameter `P` of the impl (the bound Creusot's own derive writes:
++    /// `P: DeepModel`). `PartialEq` only (the person's decision of 2027-01-02):
++    /// a generic derived `PartialOrd` or `Ord` keeps the pin's E0277, since
++    /// with these bounds its termination check stopped with an ICE. Creusot's
++    /// environment only; rustc's `tcx.param_env` is untouched. Empty for every
++    /// other item.
 +    pub(crate) fn derived_comparison_predicates(&self, def_id: DefId) -> Vec<Predicate<'tcx>> {
 +        let mut out = Vec::new();
 +        if !def_id.is_local() {
@@ -49,12 +66,8 @@ index fac5c9797..3ff735996 100644
 +        let trait_id = trait_ref.skip_binder().def_id;
 +        // by diagnostic item, and by lang item as before: on nightly-2026-12-06 `PartialEq` is no
 +        // longer `lang_items().eq_trait()` (the spike's p1-debug run, 2026-12-31)
-+        let lang = self.tcx.lang_items();
-+        let comparison = matches!(
-+            self.tcx.get_diagnostic_name(trait_id),
-+            Some(rustc_span::sym::PartialEq | rustc_span::sym::PartialOrd | rustc_span::sym::Ord)
-+        ) || Some(trait_id) == lang.eq_trait()
-+            || Some(trait_id) == lang.partial_ord_trait();
++        let comparison = self.tcx.get_diagnostic_name(trait_id) == Some(rustc_span::sym::PartialEq)
++            || Some(trait_id) == self.tcx.lang_items().eq_trait();
 +        if !comparison {
 +            return out;
 +        }

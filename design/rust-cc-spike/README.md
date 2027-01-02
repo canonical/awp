@@ -5,7 +5,7 @@ are in `../rust-cc-spike.md`.
 
 | Path | What |
 |---|---|
-| `patches/0001-derived-comparison-bounds.patch` | P1 (§5.5) at the pin `d58c6ef13` (revision 11): compiled and used on `win` (second rebase); `patches/awp.3/` is the first rebase, `patches/at-fd4d85b2c/` the old pin's |
+| `patches/0001-derived-comparison-bounds.patch` | P1 (§5.5) at the pin `d58c6ef13` (revision 11; derived `PartialEq` only since 2027-01-02, `2c993e78…`): compiled and used on `win` (second rebase); `patches/awp.3/` is the first rebase, `patches/at-fd4d85b2c/` the old pin's |
 | `patches/0002-creusot-std-osstring-deep-model.patch` | P2 (§5.5) at `d58c6ef13`, with the trusted `as_os_str` specification |
 | `fixture/` | the fixture crate of S1(b)/(c) and the E1–E5 targets |
 | `scripts/setup.sh` | provisions Creusot at the pin `d58c6ef13` (v0.15.0 before) + P1/P2 and sudo-rs v0.2.15 on x86-64 Ubuntu (in an sl-awp-test Q63 spike slot: the packages come from `spike-packages`, no sudo) |
@@ -71,3 +71,4 @@ are in `../rust-cc-spike.md`.
 | `scripts/sdk9-u1.sh`, `sdk9-s-iter.sh`, `sdk9-s-str-iter.sh`, `cc-derive.sh`, `checks/cc-derive-3b.rs`, `cc-derive-3c.rs` | U1 with the pristine `ui` run; s-iter and s-str-iter with the P8-dependent tests in their own crates; the `cc-derive` cases (3) and (5) |
 | `scripts/sdk9-a.sh` … `sdk9-a5.sh`, `sdk9-b.sh`, `sdk9-c.sh`, `sdk9-d.sh`, `sdk9/` | the jobs 77 to 94 (`evidence/win-2027-01-01-sdk9/`); `sdk9/` holds the hint variants of `str_iter.rs` (`str_iter-v1.rs` … `-v5.rs`, v5 shipped), the carried one, job 77's regenerated proof files and the new P15 under its sha |
 | `checks/cc-derive-1.rs`, `-wrong.rs`, `-ord.rs`, `checks/cc-derive-1v/`, `checks/s7-p4-caller-model.rs`, `scripts/cc-derive-1.sh`, `sdk9-e.sh`, `sdk9-f.sh`, `sdk9-g.sh` | after the tree review: `cc-derive` case (1) at level B (m1), the located ICE of a generic derived `PartialOrd`, s7-p4's caller with its contract (m5), s1c's goals (m7), the fresh-cache replays of patch P15 (m4); jobs 95-98 |
+| `checks/cc-derive-1-ordtotal.rs`, `scripts/sdk9-h.sh`, `sdk9/0001-…2c993e7822f2.patch`, `upstream/creusot-derived-partialeq-bounds.md` | P1 narrowed to `PartialEq` (2027-01-02): the generic `Ord` crate, the reruns of jobs 99-100, the patch file under its sha, the upstream draft (not filed) |

@@ -250,7 +250,7 @@ rule.
 - **The nightly:** `nightly-2026-08-03` → **`nightly-2026-12-06`**
   (`rust-toolchain` at `d58c6ef13`; the parent has the same).
 - **P1 rebased** (`patches/0001-derived-comparison-bounds.patch`, sha256
-  `d17b403e…`; the old one is `patches/at-fd4d85b2c/`):
+  `d17b403e…`, narrowed to `PartialEq` on 2027-01-02 as `2c993e78…`, *P1 narrowed*, below; the old one is `patches/at-fd4d85b2c/`):
   - `param_env`'s `else` branch is the same text at the new pin; the
     `extern_spec` branch around it now also takes `inherited_extern_spec`
     (`cc7011e58`) and builds its clauses with `util::caller_bounds` and
@@ -1439,6 +1439,50 @@ contract as its `ensures`, and its negation `f_model_neg`: they fail exactly `vc
 *The first SDK's tree*; c1: none, it stops before proof) and asserts that c2 writes
 `impl_PartialEq_for_Q_T/eq.coma` (`s1c-c2-P1-fires as-expected`, both sets): if P1 stops firing,
 that line fails. `s1c.sh` itself is unchanged.
+
+## P1 narrowed to `PartialEq` (win, 2027-01-02)
+
+The person's decision of 2027-01-02, **"Narrow P1 to PartialEq"** (`creusot-sdk-plan-answers.md`,
+bench repo; `creusot-sdk-plan.md` §7 step 3a). **Derived equality on generic types is supported when
+its model is written in the crate** (the fixture's `cfg(creusot)` spec-module layout is still open:
+`s1c` c2); **a generic type deriving `PartialOrd` or `Ord` stops the crate with E0277, as at the pin.**
+Why: equality is the case shown proved end to end at level B (jobs 97-98), with no trusted item;
+with the same bounds ordering made Creusot stop with an ICE ("failed to normalize trait ref",
+`validate/terminates.rs:927`), so it is left as the pin's clean refusal; the ICE's crate is kept as
+evidence (`checks/cc-derive-1-ord.rs`); ordering may join later with its own fix and review.
+
+**The patch:** `0001-derived-comparison-bounds.patch`, sha256
+**`2c993e7822f2771f9139c5a1a71e7175eaed1e16967dfd6ff637d8744f21f6bc`** (was `d17b403ea7e4…`);
+2 files, +71 −2. Against `d17b403ea7e4…`: the trait test matches `PartialEq` only, by its diagnostic
+name or the `eq` lang item (`PartialOrd`, `Ord` and the `partial_ord` lang item dropped), the doc
+comment says so, and a preamble before the first `diff --git` (which `git apply` ignores) states the
+scope and the reason. Everything else is byte-equal; `traits.rs`'s hunk is unchanged. The nine files
+apply in name order with it, and so does the eleven-file series of patch P16's jobs (P8 included).
+Built as P15 was: the pin in the scratch clone, the edit, `git diff --cached --abbrev=9` (the same
+commands give `d17b403ea7e4…` byte for byte on the old text).
+
+**The reruns on the new nine-file tree** (both sets, fresh caches; `SDK9_P1` points `setup-sdk9.sh` at
+`sdk9/0001-…2c993e7822f2.patch`, so the shared tree's `patches/0001` stayed as it was for patch P16's
+jobs until the push):
+
+| Job | Script | Evidence | What |
+|---|---|---|---|
+| 99 | `sdk9-h.sh` | `job99-sdk9-h-p1narrow/` | the checks P1 touches: P15's fresh replay, cc-derive (3b, 3c, 5), cc-derive-1 (case (1) at level B, the generic `PartialOrd` crate, the bare-pin controls, m5, m7), s7-p4; U1 and S1 run (3) once |
+| 100 | `sdk9-b.sh … sdk9/0001-…2c993e7822f2.patch` | `job100-sdk9-b-p1narrow/` | **every record of step 1 (c) and step 2 again** (plan §7 step 3a), with cc-derive-1 (and the generic `Ord` crate) in the per-set list |
+
+**The result:** every `summary.txt` of job 100 equals job 94's, both sets (the P15 replay, s-dyn,
+s7-p4, s-str, s-char, s-const, s-deref, s-os, cc-derive, s1c, s-iter, s-str-iter, S1 run (3) and its
+diagnostic variant, U1), the `patch-set:` line aside (now `0001=2c993e7822f2`). The four `ui`
+differences are byte-equal to job 94's, the pristine run still passes, S1 run (3) still stops at E-d
+(`tokens.rs:234`): sudo-rs's scope reaches no generic derived ordering before it. `s-str-iter` keeps
+its named open set (`t5_split`, `n11_split`; `l3`, `l9` on the arm64 set). **`cc-derive-1`** (both
+sets, jobs 99 and 100): case (1) at level B unchanged (`vc_eq_Q_T`, `vc_eq_Qn`, `vc_partial_cmp_Qn`,
+`vc_f`, `vc_fn` prove; `vc_f_true` fails; the wrong model fails `vc_eq_Q_T`); **the generic
+`PartialOrd` crate and the generic `Ord` crate (`cc-derive-1-ordtotal.rs`, new) are each refused with
+E0277 `T: DeepModel` and no ICE**, each at its `PartialOrd` derive (`:10:21`, `:8:25`; the `Ord` crate in job 100 only); the bare
+pin refuses each at `PartialEq` (`:10:10`, `:8:10`); the bare pin also refuses case (1)'s two crates
+(E0277): P1 is what lets them translate. s7-p4 (clamp, caller, nomodel) and m5's `caller-model` as
+before.
 
 ## Next
 

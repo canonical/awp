@@ -1,0 +1,108 @@
+   Compiling creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std)
+   Compiling creusot-tests v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/tests)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.86s
+     Running tests/ui.rs (target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef)
+Building creusot-rustc...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.05s
+Building cargo-creusot...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.07s
+Translating creusot-std... ok
+[Jtests/should_fail/bug/2254.rs: failure
+tests/should_fail/bug/2254.stderr
+- 39 ┊            and 47 others
++ 39 ┊            and 49 others
+...- 61 ┊            and 47 others
+...+ 61 ┊            and 49 others
+[Jtests/should_fail/impl_trait.rs: failure
+tests/should_fail/impl_trait.coma
+- 15 ┊   type opaque
++ 15 ┊   predicate inv_unit [@inline:trivial] (_1: ()) = true
+- 17 ┊   predicate inv_opaque (_1: opaque)
++ 17 ┊   meta "rewrite_def" predicate inv_unit
+- 19 ┊   let returns_iterator (return (x: opaque)) = any
+- 20 ┊     [ return (result: opaque) -> {[@stop_split] [@expl:returns_iterator result type invariant] inv_opaque result}
++ 19 ┊   let returns_iterator (return (x: ())) = any
++ 20 ┊     [ return (result: ()) -> {[@stop_split] [@expl:returns_iterator result type invariant] inv_unit result}
+- 22 ┊ 
+- 23 ┊   predicate resolve_opaque (_1: opaque)
+- 24 ┊ 
+- 25 ┊   predicate invariant_ref_opaque [@inline:trivial] (self: opaque) = inv_opaque self
+- 26 ┊ 
+- 27 ┊   meta "rewrite_def" predicate invariant_ref_opaque
+- 28 ┊ 
+- 29 ┊   predicate inv_ref_opaque [@inline:trivial] (_1: opaque) = invariant_ref_opaque _1
+- 30 ┊ 
+- 31 ┊   meta "rewrite_def" predicate inv_ref_opaque
+- 32 ┊ 
+- 33 ┊   predicate precondition_a (self: ()) (args: opaque)
+- 35 ┊   axiom precondition_fndef: forall args: opaque [precondition_a () args]. (let self = args in inv_ref_opaque self)
+- 36 ┊       -> precondition_a () args
+- 37 ┊ 
+- 38 ┊   predicate postcondition_a (self: ()) (args: opaque) (result: bool)
+- 39 ┊ 
+- 40 ┊   axiom postcondition_fndef:
+- 41 ┊     forall args: opaque, result: bool [postcondition_a () args result]. postcondition_a () args result
+- 42 ┊       -> (let self = args in true)
+- 43 ┊ 
+- 44 ┊   predicate postcondition_once_a (self: ()) (args: opaque) (result: bool) = postcondition_a self args result
+- 45 ┊ 
+- 46 ┊   meta "rewrite_def" predicate postcondition_once_a
+- 47 ┊ 
+- 48 ┊   let a_opaque (self: opaque) (return (x: bool)) = {[@stop_split] [@expl:a requires] precondition_a () self}
+- 49 ┊     any
+- 50 ┊     [ return (result: bool) -> {[@stop_split] [@expl:a ensures] postcondition_once_a () self result}
+- 51 ┊       (! return {result}) ]
++ 23 ┊   let a_unit (self: ()) (return (x: bool)) = any
++ 24 ┊     [ return (result: bool) -> {[@stop_split] [@expl:a ensures] result} (! return {result}) ]
+...- 59 ┊       [ s0 = returns_iterator (fun (_x: opaque) -> [ &_4 <- _x ] s1)
+...- 60 ┊       | s1 = s2 [ _ck -> (! {[@expl:type invariant] inv_opaque _4} any) ]
+...- 61 ┊       | s2 = -{resolve_opaque _4}- s3
+...- 62 ┊       | s3 = a_opaque {_4} (fun (_x: bool) -> [ &x <- _x ] s4)
+...- 63 ┊       | s4 = {[@expl:assertion] x} s5
+...- 64 ┊       | s5 = return {_ret} ] ] [ & _ret: () = Any.any_l () | & x: bool = Any.any_l () | & _4: opaque = Any.any_l () ])
+...+ 32 ┊       [ s0 = returns_iterator (fun (_x: ()) -> [ &_4 <- _x ] s1)
+...+ 33 ┊       | s1 = a_unit {_4} (fun (_x: bool) -> [ &x <- _x ] s2)
+...+ 34 ┊       | s2 = {[@expl:assertion] x} s3
+...+ 35 ┊       | s3 = return {_ret} ] ] [ & _ret: () = Any.any_l () | & x: bool = Any.any_l () | & _4: () = Any.any_l () ])
+[Jtests/should_fail/unsupported/char_pattern.rs: failure
+tests/should_fail/unsupported/char_pattern.coma
++  1 ┊ module M_char_match_bad
++  2 ┊   use creusot.prelude.Char
++  3 ┊   use creusot.prelude.Any
++  4 ┊ 
++  5 ┊   meta "compute_max_steps" 1000000
++  6 ┊ 
++  7 ┊   meta "select_lsinst" "all"
++  8 ┊ 
++  9 ┊   let char_match_bad (x: Char.t) (return (x'0: ())) = (! bb0
++ 10 ┊     [ bb0 = any [ br0 -> {x = Char.of_int 97} (! bb4) | default -> -{x <> Char.of_int 97}- (! bb4) ]
++ 11 ┊     | bb4 = return {_ret} ] [ & _ret: () = Any.any_l () | & x: Char.t = x ])
++ 12 ┊     [ return (result: ()) -> (! return {result}) ]
++ 13 ┊ end
+tests/should_fail/unsupported/char_pattern.stderr
+-  1 ┊ error: match on char is currently unsupported
+-  2 ┊  --> char_pattern.rs:4:5
+-  3 ┊   |
+-  4 ┊ 4 |     match x {
+-  5 ┊   |     ^^^^^^^
+-  6 ┊ 
+-  7 ┊ error: aborting due to 1 previous error
+-  8 ┊ 
+[Jtests/should_succeed/lang/const.rs: failure
+tests/should_succeed/lang/const.coma
+- 738 ┊   constant const_STR : string
+- 739 ┊ 
+- 740 ┊   let set_STR (return) = bb0
+- 741 ┊     [ bb0 = s0 [ s0 = [ &_ret <- "Hello" ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ]
+- 742 ┊     [ return (_const: string) -> -{const_STR = _const}- return ]
++ 738 ┊   constant const_STR: string = "Hello"
+- 748 ┊   let str (return (x: string)) = (! set_STR
+- 749 ┊       (bb0
+- 750 ┊       [ bb0 = s0 [ s0 = [ &_ret <- const_STR ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ]))
++ 744 ┊   let str (return (x: string)) = (! bb0
++ 745 ┊     [ bb0 = s0 [ s0 = [ &_ret <- const_STR ] s1 | s1 = return {_ret} ] ] [ & _ret: string = Any.any_l () ])
+4 failures out of 561 tests
+error: test failed, to rerun pass `-p creusot-tests --test ui`
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef --quiet` (exit status: 1)

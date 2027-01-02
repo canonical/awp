@@ -67,9 +67,23 @@ for x in $(grep -o 'vc_[a-z_]*_Q_T' "$L/d1.log" | sort -u); do
   echo "B2 $x d1=$([ "$inF1" = 1 ] && echo fails || echo proves) d1-wrong=$([ "$inFW" = 1 ] && echo fails || echo proves)" >> "$S"
   [ "$inF1" = 0 ] && translated d1 && translated d1-wrong && { [ "$inFW" = 1 ] && ok "B2-$x" || bad "B2-$x" "proves with the wrong model"; }
 done
-# the derived `PartialOrd` of the generic `Q<T>`: recorded (job 97: an ICE with P1, fail-closed)
-crate ord "$HERE/checks/cc-derive-1-ord.rs"; run ord
-echo "ord recorded: $(grep '^ord rc=' "$S") first-error: $(grep -a -m1 '^error' "$L/ord.log") $(grep -a -m1 'delayed at' "$L/ord.log") failed=[$(g ord)]" >> "$S"
+# the derived `PartialOrd` of the generic `Q<T>`: with P1 narrowed to PartialEq (the person's
+# decision of 2027-01-02), refused as at the pin: E0277 `T: DeepModel`, no ICE (job 97, before the
+# narrowing: an ICE, "failed to normalize trait ref"). The bare pin's build as the control.
+WT=$WORK/creusot-plain
+for o in ord ordtotal; do   # a generic derived PartialOrd; and Ord (with Eq, PartialOrd)
+  crate $o "$HERE/checks/cc-derive-1-$o.rs"; run $o
+  crate $o-pin "$HERE/checks/cc-derive-1-$o.rs"; run $o-pin --creusot-rustc "$WT/target/release/creusot-rustc"
+  for w in $o $o-pin; do echo "$w first-error: $(grep -a -m1 -A1 '^error' "$L/$w.log" | tr -s ' \n' ' ' | cut -c1-200) delayed: $(grep -a -c 'delayed at' "$L/$w.log")" >> "$S"; done
+  if grep -q "^$o rc=[1-9][0-9]* ice=no" "$S" && grep -q 'DeepModel` is not satisfied' "$L/$o.log" && ! grep -q 'internal compiler error' "$L/$o.log"; then ok $o-E0277-no-ICE; else bad $o-E0277-no-ICE "$(grep "^$o rc=" "$S")"; fi
+  grep -q "^$o-pin rc=[1-9][0-9]* ice=no" "$S" && grep -q 'DeepModel` is not satisfied' "$L/$o-pin.log" && ok $o-pin-E0277 || bad $o-pin-E0277 "$(grep "^$o-pin rc=" "$S")"
+done
+# the bare pin's controls for case (1): the generic derive refused (E0277), so P1 is what enables B1-B3
+for v0 in d1 d1-wrong; do
+  src=$HERE/checks/cc-derive-1.rs; [ "$v0" = d1-wrong ] && src=$HERE/checks/cc-derive-1-wrong.rs
+  crate $v0-pin "$src"; run $v0-pin --creusot-rustc "$WT/target/release/creusot-rustc"
+  grep -q "^$v0-pin rc=[1-9][0-9]* ice=no" "$S" && grep -q 'T: creusot_std::model::DeepModel` is not satisfied' "$L/$v0-pin.log" && ok "$v0-pin-E0277" || bad "$v0-pin-E0277" "$(grep "^$v0-pin rc=" "$S")"
+done
 # m5
 crate caller-model "$HERE/checks/s7-p4-caller-model.rs"; run caller-model
 [ "$(g caller-model)" = "vc_f_false vc_f_model_neg vc_f_true" ] && ok caller-model || bad caller-model "failed=[$(g caller-model)]"

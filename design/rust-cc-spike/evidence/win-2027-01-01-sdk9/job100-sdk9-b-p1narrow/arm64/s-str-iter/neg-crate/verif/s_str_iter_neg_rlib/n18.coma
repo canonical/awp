@@ -1,0 +1,620 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 273 0 273 45 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 274 18 274 66
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 275 18 275 61
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 276 18 276 66
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 277 18 277 85
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 278 18 278 80
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 279 18 279 66
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 280 18 280 61
+let%span slib'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 281 18 281 68
+let%span slib'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 282 18 282 63
+let%span slib'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 283 18 283 60
+let%span slib'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 284 18 284 55
+let%span slib'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 285 18 285 55
+let%span slib'11 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 286 18 286 95
+let%span slib'12 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 287 18 287 90
+let%span slib'13 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 288 18 288 70
+let%span slib'14 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 289 18 289 65
+let%span slib'15 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 290 18 290 60
+let%span slib'16 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 291 18 291 86
+let%span slib'17 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 292 18 292 81
+let%span slib'18 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 293 18 293 66
+let%span slib'19 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 294 18 294 61
+let%span slib'20 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 295 18 295 89
+let%span slib'21 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 296 18 296 84
+let%span slib'22 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 297 18 297 67
+let%span slib'23 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 298 18 298 62
+let%span slib'24 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 299 18 299 73
+let%span slib'25 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 300 18 300 78
+let%span slib'26 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 301 18 301 86
+let%span slib'27 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 302 18 302 81
+let%span slib'28 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 303 18 303 73
+let%span slib'29 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 304 18 304 78
+let%span slib'30 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 305 18 305 86
+let%span slib'31 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 306 18 306 81
+let%span slib'32 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 307 18 307 55
+let%span slib'33 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 308 18 308 60
+let%span slib'34 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 309 18 309 60
+let%span slib'35 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 310 18 310 184
+let%span slib'36 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 311 18 311 73
+let%span slib'37 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 312 18 312 98
+let%span slib'38 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 313 18 313 77
+let%span slib'39 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 314 18 314 83
+let%span slib'40 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 315 18 315 126
+let%span slib'41 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 316 18 316 91
+let%span slib'42 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 317 18 317 150
+let%span slib'43 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 318 18 318 203
+let%span slib'44 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 319 18 319 155
+let%span slib'45 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 320 18 320 70
+let%span slib'46 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 321 18 321 75
+let%span slib'47 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 322 18 322 75
+let%span slib'48 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 323 18 323 94
+let%span slib'49 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 324 18 324 89
+let%span slib'50 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 325 27 325 28
+let%span slib'51 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 325 30 325 33
+let%span slib'52 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 325 17 325 34
+let%span slib'53 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 326 18 326 41
+let%span slib'54 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 327 18 327 46
+let%span slib'55 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 328 18 328 46
+let%span slib'56 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 329 27 329 28
+let%span slib'57 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 329 12 329 29
+let%span slib'58 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 329 12 329 36
+let%span slib'59 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 330 18 330 41
+let%span slib'60 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 331 18 331 46
+let%span slib'61 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 332 4 332 13
+let%span slib'62 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 271 11 271 36
+let%span slib'63 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 272 10 272 67
+let%span slib'64 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 14 10 18 1
+let%span slib'65 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 20 4 20 4
+let%span slib'66 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 26 10 26 38
+let%span slib'67 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 27 10 27 10
+let%span slib'68 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 28 34 28 36
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 258 8 258 28
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 160 8 160 17
+let%span score'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 796 4 796 36
+let%span score'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 650 8 650 49
+let%span sstr_iter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 20 10 20 27
+let%span sstr_iter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 22 4 27 5
+let%span sstr_iter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 34 4 40 5
+let%span sstr_iter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 47 4 54 5
+let%span sstr_iter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 343 18 343 67
+let%span sstr_iter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 221 8 221 32
+let%span sstr_iter'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 290 28 290 98
+let%span sstr_iter'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 296 20 298 101
+let%span sord = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/ord.rs" 70 8 70 21
+let%span sord'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/ord.rs" 58 8 58 20
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/str/mod.rs" 1985 4 1987 53
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 1458 12 1458 16
+let%span siterator'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 1458 4 1460 20
+let%span siterator'1 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 78 17 78 21
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 133 26 133 66
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 121 26 124 17
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 46 14 46 47
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 50 15 50 32
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 51 15 51 32
+let%span siter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 52 14 52 42
+let%span siter'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 285 20 285 59
+let%span siter'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 280 20 280 64
+let%span sinvariant = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/invariant.rs" 98 20 98 44
+let%span stake = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/take.rs" 60 12 61 95
+let%span stake'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/take.rs" 68 12 68 90
+let%span stake'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/take.rs" 39 8 39 24
+let%span stake'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/take.rs" 25 14 25 68
+let%span stake'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/take.rs" 46 8 46 28
+
+use seq.Seq
+use creusot.prelude.Char
+use seq.Reverse
+use creusot.int.UInt64
+use creusot.prelude.MutBorrow
+use creusot.prelude.Any
+use int.Int
+
+function cons_char [@inline:trivial] (self: Seq.seq Char.t) (x: Char.t) : Seq.seq Char.t = [%#score] Seq.cons x self
+
+meta "rewrite_def" function cons_char
+
+predicate ge_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord] other <= self
+
+meta "rewrite_def" predicate ge_log_Int
+
+type t_RangeFrom_Int = { start: int }
+
+function index_Seq_char [@inline:trivial] (self: Seq.seq Char.t) (range: t_RangeFrom_Int) : Seq.seq Char.t =
+  [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_char
+
+function tail_char [@inline:trivial] (self: Seq.seq Char.t) : Seq.seq Char.t =
+  [%#score'0] index_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_char
+
+function cons_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (x: Seq.seq Char.t) : Seq.seq (Seq.seq Char.t)
+ = [%#score] Seq.cons x self
+
+meta "rewrite_def" function cons_Seq_char
+
+function index_Seq_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (range: t_RangeFrom_Int) : Seq.seq (Seq.seq Char.t)
+ = [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_Seq_char
+
+function tail_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) : Seq.seq (Seq.seq Char.t) =
+  [%#score'0] index_Seq_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_Seq_char
+
+function split_char (h: Seq.seq Char.t) (c: Char.t) : Seq.seq (Seq.seq Char.t)
+
+axiom split_char_def: forall h: Seq.seq Char.t, c: Char.t [split_char h c]. split_char h c
+    = ([%#sstr_iter'0] if Seq.length h = 0 then
+      Seq.singleton (Seq.empty: Seq.seq Char.t)
+    else
+      let p = split_char (tail_char h) c in if Seq.get h 0 = c then
+        cons_Seq_char p (Seq.empty: Seq.seq Char.t)
+      else
+        cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) (Seq.get h 0))
+    
+    )
+
+axiom split_char_spec:
+  forall h: Seq.seq Char.t, c: Char.t [split_char h c]. [%#sstr_iter] ge_log_Int (Seq.length (split_char h c)) 1
+
+function split_step [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 19 0 19 49] (x: Char.t) (t: Seq.seq Char.t) (c: Char.t) : ()
+ = [%#slib'65] ()
+
+axiom split_step_spec: forall x: Char.t, t: Seq.seq Char.t, c: Char.t. [%#slib'64] split_char (cons_char t x) c
+    = (if x = c then
+      cons_Seq_char (split_char t c) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char t c)) (cons_char (Seq.get (split_char t c) 0) x)
+    )
+
+function join_char (ps: Seq.seq (Seq.seq Char.t)) (c: Char.t) : Seq.seq Char.t
+
+axiom join_char_def: forall ps: Seq.seq (Seq.seq Char.t), c: Char.t [join_char ps c]. join_char ps c
+    = ([%#sstr_iter'1] if Seq.length ps = 0 then
+      Seq.empty: Seq.seq Char.t
+    else
+      if Seq.length ps = 1 then Seq.get ps 0 else Seq.(++) (Seq.snoc (Seq.get ps 0) c) (join_char (tail_Seq_char ps) c)
+    )
+
+function rsplitn_char (h: Seq.seq Char.t) (c: Char.t) (n: int) : Seq.seq (Seq.seq Char.t) = [%#sstr_iter'2] if n
+  <= 0 then
+    Seq.empty: Seq.seq (Seq.seq Char.t)
+  else
+    let p = split_char h c in let k = Seq.length p - 1 in let m = if n - 1 < k then
+      n - 1
+    else
+      k
+     in Seq.snoc (Reverse.reverse (Seq.([..]) p (k - m + 1) (k + 1))) (join_char (Seq.([..]) p 0 (k - m + 1)) c)
+
+
+function rev_get [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 28 0 28 33] (s: Seq.seq (Seq.seq Char.t)) : ()
+ = [%#slib'68] ()
+
+axiom rev_get_spec: forall s: Seq.seq (Seq.seq Char.t). [%#slib'66] Seq.length (Reverse.reverse s) = Seq.length s
+
+axiom rev_get_spec'0: forall s: Seq.seq (Seq.seq Char.t). [%#slib'67] forall i: int. 0 <= i /\ i < Seq.length s
+      -> Seq.get (Reverse.reverse s) i = Seq.get s (Seq.length s - 1 - i)
+
+type t_RSplitN_char
+
+predicate inv_RSplitN_char (_1: t_RSplitN_char)
+
+function pending_RSplitN_char (self: t_RSplitN_char) : Seq.seq (Seq.seq Char.t)
+
+function rsplitn_pieces_char [@inline:trivial] (self: Char.t) (h: Seq.seq Char.t) (n: int) : Seq.seq (Seq.seq Char.t) =
+  [%#sstr_iter'4] rsplitn_char h self n
+
+meta "rewrite_def" function rsplitn_pieces_char
+
+function view_str (self: string) : Seq.seq Char.t
+
+let rsplitn_char'0 (self: string) (n: UInt64.t) (pat: Char.t) (return (x: t_RSplitN_char)) = any
+  [ return (result: t_RSplitN_char) ->
+  {[@stop_split] [@expl:rsplitn_char ensures] ([@stop_split] [@expl:rsplitn result type invariant] [%#smod] inv_RSplitN_char result)
+    /\ ([@stop_split] [@expl:rsplitn ensures] [%#sstr_iter'3] pending_RSplitN_char result
+    = rsplitn_pieces_char pat (view_str self) (UInt64.t'int n))}
+    (! return {result}) ]
+
+type t_Take_refmut_RSplitN_char
+
+predicate invariant_refmut_RSplitN_char [@inline:trivial] (self: MutBorrow.t t_RSplitN_char) =
+  [%#sinvariant] inv_RSplitN_char self.current /\ inv_RSplitN_char self.final
+
+meta "rewrite_def" predicate invariant_refmut_RSplitN_char
+
+predicate inv_refmut_RSplitN_char [@inline:trivial] (_1: MutBorrow.t t_RSplitN_char) = invariant_refmut_RSplitN_char _1
+
+meta "rewrite_def" predicate inv_refmut_RSplitN_char
+
+function iter_Take_refmut_RSplitN_char (self: t_Take_refmut_RSplitN_char) : MutBorrow.t t_RSplitN_char
+
+predicate invariant_Take_refmut_RSplitN_char [@inline:trivial] (self: t_Take_refmut_RSplitN_char) =
+  [%#stake'1] inv_refmut_RSplitN_char (iter_Take_refmut_RSplitN_char self)
+
+meta "rewrite_def" predicate invariant_Take_refmut_RSplitN_char
+
+predicate inv_Take_refmut_RSplitN_char (_1: t_Take_refmut_RSplitN_char)
+
+axiom inv_axiom:
+  forall _1: t_Take_refmut_RSplitN_char [inv_Take_refmut_RSplitN_char _1]. inv_Take_refmut_RSplitN_char _1
+    -> invariant_Take_refmut_RSplitN_char _1
+
+function n_Take_refmut_RSplitN_char (self: t_Take_refmut_RSplitN_char) : UInt64.t
+
+let take_refmut_RSplitN_char (self: MutBorrow.t t_RSplitN_char) (n: UInt64.t) (return (x: t_Take_refmut_RSplitN_char)) =
+{[@stop_split] [@expl:take 'self' type invariant] [%#siterator] inv_refmut_RSplitN_char self}
+  any
+  [ return (result: t_Take_refmut_RSplitN_char) ->
+  {[@stop_split] [@expl:take_refmut_RSplitN_char ensures] ([@stop_split] [@expl:take result type invariant] [%#siterator'0] inv_Take_refmut_RSplitN_char result)
+    /\ ([@stop_split] [@expl:take ensures] [%#siter] iter_Take_refmut_RSplitN_char result = self
+    /\ n_Take_refmut_RSplitN_char result = n)}
+    (! return {result}) ]
+
+type t_Option_ref_str = None | Some string
+
+predicate invariant_refmut_Take_refmut_RSplitN_char [@inline:trivial] (self: MutBorrow.t t_Take_refmut_RSplitN_char) =
+  [%#sinvariant] inv_Take_refmut_RSplitN_char self.current /\ inv_Take_refmut_RSplitN_char self.final
+
+meta "rewrite_def" predicate invariant_refmut_Take_refmut_RSplitN_char
+
+predicate inv_refmut_Take_refmut_RSplitN_char [@inline:trivial] (_1: MutBorrow.t t_Take_refmut_RSplitN_char) =
+  invariant_refmut_Take_refmut_RSplitN_char _1
+
+meta "rewrite_def" predicate inv_refmut_Take_refmut_RSplitN_char
+
+predicate produces_RSplitN_char (self: t_RSplitN_char) (visited: Seq.seq string) (o: t_RSplitN_char) =
+  [%#sstr_iter'6] Seq.length visited <= Seq.length (pending_RSplitN_char self)
+  /\ (forall i: int. 0 <= i /\ i < Seq.length visited
+      -> view_str (Seq.get visited i) = Seq.get (pending_RSplitN_char self) i)
+  /\ pending_RSplitN_char o
+  = Seq.([..]) (pending_RSplitN_char self) (Seq.length visited) (Seq.length (pending_RSplitN_char self))
+
+function produces_trans_RSplitN_char (a: t_RSplitN_char) (ab: Seq.seq string) (b: t_RSplitN_char) (bc: Seq.seq string) (c: t_RSplitN_char) : ()
+
+axiom produces_trans_RSplitN_char_spec:
+  forall a: t_RSplitN_char, ab: Seq.seq string, b: t_RSplitN_char, bc: Seq.seq string, c: t_RSplitN_char. ([%#siter'2] produces_RSplitN_char a ab b)
+    -> ([%#siter'3] produces_RSplitN_char b bc c) -> ([%#siter'4] produces_RSplitN_char a (Seq.(++) ab bc) c)
+
+function produces_refl_RSplitN_char (self: t_RSplitN_char) : ()
+
+axiom produces_refl_RSplitN_char_spec:
+  forall self: t_RSplitN_char. [%#siter'1] produces_RSplitN_char self (Seq.empty: Seq.seq string) self
+
+predicate produces_refmut_RSplitN_char (self: MutBorrow.t t_RSplitN_char) (visited: Seq.seq string) (o: MutBorrow.t t_RSplitN_char) =
+  [%#siter'6] produces_RSplitN_char self.current visited o.current /\ self.final = o.final
+
+function produces_trans_refmut_RSplitN_char (a: MutBorrow.t t_RSplitN_char) (ab: Seq.seq string) (b: MutBorrow.t t_RSplitN_char) (bc: Seq.seq string) (c: MutBorrow.t t_RSplitN_char) : ()
+
+axiom produces_trans_refmut_RSplitN_char_spec:
+  forall a: MutBorrow.t t_RSplitN_char, ab: Seq.seq string, b: MutBorrow.t t_RSplitN_char, bc: Seq.seq string, c: MutBorrow.t t_RSplitN_char. ([%#siter'2] produces_refmut_RSplitN_char a ab b)
+    -> ([%#siter'3] produces_refmut_RSplitN_char b bc c)
+    -> ([%#siter'4] produces_refmut_RSplitN_char a (Seq.(++) ab bc) c)
+
+function produces_refl_refmut_RSplitN_char (self: MutBorrow.t t_RSplitN_char) : ()
+
+axiom produces_refl_refmut_RSplitN_char_spec:
+  forall self: MutBorrow.t t_RSplitN_char. [%#siter'1] produces_refmut_RSplitN_char self (Seq.empty: Seq.seq string) self
+
+predicate produces_Take_refmut_RSplitN_char (self: t_Take_refmut_RSplitN_char) (visited: Seq.seq string) (o: t_Take_refmut_RSplitN_char) =
+  [%#stake'0] UInt64.t'int (n_Take_refmut_RSplitN_char self)
+    = UInt64.t'int (n_Take_refmut_RSplitN_char o) + Seq.length visited
+  /\ produces_refmut_RSplitN_char (iter_Take_refmut_RSplitN_char self) visited (iter_Take_refmut_RSplitN_char o)
+
+function produces_trans_Take_refmut_RSplitN_char (a: t_Take_refmut_RSplitN_char) (ab: Seq.seq string) (b: t_Take_refmut_RSplitN_char) (bc: Seq.seq string) (c: t_Take_refmut_RSplitN_char) : ()
+
+axiom produces_trans_Take_refmut_RSplitN_char_spec:
+  forall a: t_Take_refmut_RSplitN_char, ab: Seq.seq string, b: t_Take_refmut_RSplitN_char, bc: Seq.seq string, c: t_Take_refmut_RSplitN_char. ([%#siter'2] produces_Take_refmut_RSplitN_char a ab b)
+    -> ([%#siter'3] produces_Take_refmut_RSplitN_char b bc c)
+    -> ([%#siter'4] produces_Take_refmut_RSplitN_char a (Seq.(++) ab bc) c)
+
+function produces_refl_Take_refmut_RSplitN_char (self: t_Take_refmut_RSplitN_char) : ()
+
+axiom produces_refl_Take_refmut_RSplitN_char_spec:
+  forall self: t_Take_refmut_RSplitN_char. [%#siter'1] produces_Take_refmut_RSplitN_char self (Seq.empty: Seq.seq string) self
+
+predicate resolve_refmut_Take_refmut_RSplitN_char [@inline:trivial] (_1: MutBorrow.t t_Take_refmut_RSplitN_char) =
+  _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_Take_refmut_RSplitN_char
+
+predicate gt_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord'0] other < self
+
+meta "rewrite_def" predicate gt_log_Int
+
+predicate completed_RSplitN_char (self: MutBorrow.t t_RSplitN_char) =
+  [%#sstr_iter'5] pending_RSplitN_char self.current = (Seq.empty: Seq.seq (Seq.seq Char.t))
+  /\ pending_RSplitN_char self.final = (Seq.empty: Seq.seq (Seq.seq Char.t))
+
+predicate completed_refmut_RSplitN_char (self: MutBorrow.t (MutBorrow.t t_RSplitN_char)) =
+  [%#siter'5] completed_RSplitN_char self.current /\ self.current.final = self.final.final
+
+function iter_mut_Take_refmut_RSplitN_char (self: MutBorrow.t t_Take_refmut_RSplitN_char) : MutBorrow.t (MutBorrow.t t_RSplitN_char)
+
+axiom iter_mut_Take_refmut_RSplitN_char_spec:
+  forall self: MutBorrow.t t_Take_refmut_RSplitN_char [iter_mut_Take_refmut_RSplitN_char self]. [%#stake'2] iter_Take_refmut_RSplitN_char self.current
+      = (iter_mut_Take_refmut_RSplitN_char self).current
+    /\ iter_Take_refmut_RSplitN_char self.final = (iter_mut_Take_refmut_RSplitN_char self).final
+
+predicate completed_Take_refmut_RSplitN_char (self: MutBorrow.t t_Take_refmut_RSplitN_char) =
+  [%#stake] UInt64.t'int (n_Take_refmut_RSplitN_char self.current) = 0 /\ resolve_refmut_Take_refmut_RSplitN_char self
+  \/ gt_log_Int (UInt64.t'int (n_Take_refmut_RSplitN_char self.current)) 0
+  /\ UInt64.t'int (n_Take_refmut_RSplitN_char self.current) = UInt64.t'int (n_Take_refmut_RSplitN_char self.final) + 1
+  /\ completed_refmut_RSplitN_char (iter_mut_Take_refmut_RSplitN_char self)
+
+let next_Take_refmut_RSplitN_char (self: MutBorrow.t t_Take_refmut_RSplitN_char) (return (x: t_Option_ref_str)) =
+{[@stop_split] [@expl:next 'self' type invariant] [%#siterator'1] inv_refmut_Take_refmut_RSplitN_char self}
+  any
+  [ return (result: t_Option_ref_str) -> {[@stop_split] [@expl:next ensures] [%#siter'0] match result with
+      | None -> completed_Take_refmut_RSplitN_char self
+      | Some v -> produces_Take_refmut_RSplitN_char self.current (Seq.singleton v) self.final
+      end}
+    (! return {result}) ]
+
+predicate resolve_refmut_RSplitN_char [@inline:trivial] (_1: MutBorrow.t t_RSplitN_char) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_RSplitN_char
+
+predicate resolve_Take_refmut_RSplitN_char [@inline:trivial] (self: t_Take_refmut_RSplitN_char) =
+  [%#stake'3] resolve_refmut_RSplitN_char (iter_Take_refmut_RSplitN_char self)
+
+meta "rewrite_def" predicate resolve_Take_refmut_RSplitN_char
+
+predicate resolve_Take_refmut_RSplitN_char'0 (_1: t_Take_refmut_RSplitN_char)
+
+axiom resolve_axiom:
+  forall _1: t_Take_refmut_RSplitN_char [resolve_Take_refmut_RSplitN_char'0 _1]. resolve_Take_refmut_RSplitN_char'0 _1
+    -> resolve_Take_refmut_RSplitN_char _1
+
+let next_RSplitN_char (self: MutBorrow.t t_RSplitN_char) (return (x: t_Option_ref_str)) =
+{[@stop_split] [@expl:next 'self' type invariant] [%#siterator'1] inv_refmut_RSplitN_char self}
+  any
+  [ return (result: t_Option_ref_str) -> {[@stop_split] [@expl:next ensures] [%#siter'0] match result with
+      | None -> completed_RSplitN_char self
+      | Some v -> produces_RSplitN_char self.current (Seq.singleton v) self.final
+      end}
+    (! return {result}) ]
+
+predicate resolve_RSplitN_char (_1: t_RSplitN_char)
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let n18 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 273 0 273 45] (s: string)
+  (return (x: t_Option_ref_str)) = {[@stop_split] [@expl:n18 requires] [%#slib'62] view_str s
+  = Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]}
+  (! bb0
+  [ bb0 = s0
+    [ s0 =
+      {[@expl:assertion] [%#slib] Seq.(==) (Seq.create 1 [|Char.of_int 50|]) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 50))}
+      s1
+    | s1 = {[@expl:assertion] [%#slib'0] Seq.create 1 [|Char.of_int 50|]
+      = cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 50)}
+      s2
+    | s2 = {[@expl:assertion] [%#slib'1] split_step (Char.of_int 50) (Seq.empty: Seq.seq Char.t) (Char.of_int 46) = ()}
+      s3
+    | s3 =
+      {[@expl:assertion] [%#slib'2] Seq.(==) (tail_Seq_char (Seq.create 1 [|Seq.empty: Seq.seq Char.t|])) (Seq.empty: Seq.seq (Seq.seq Char.t))}
+      s4
+    | s4 = {[@expl:assertion] [%#slib'3] tail_Seq_char (Seq.create 1 [|Seq.empty: Seq.seq Char.t|])
+      = (Seq.empty: Seq.seq (Seq.seq Char.t))}
+      s5
+    | s5 =
+      {[@expl:assertion] [%#slib'4] Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 50)) (Seq.create 1 [|Char.of_int 50|])}
+      s6
+    | s6 = {[@expl:assertion] [%#slib'5] cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 50)
+      = Seq.create 1 [|Char.of_int 50|]}
+      s7
+    | s7 =
+      {[@expl:assertion] [%#slib'6] Seq.(==) (split_char (Seq.create 1 [|Char.of_int 50|]) (Char.of_int 46)) (Seq.create 1 [|Seq.create 1 [|Char.of_int 50|]|])}
+      s8
+    | s8 = {[@expl:assertion] [%#slib'7] split_char (Seq.create 1 [|Char.of_int 50|]) (Char.of_int 46)
+      = Seq.create 1 [|Seq.create 1 [|Char.of_int 50|]|]}
+      s9
+    | s9 =
+      {[@expl:assertion] [%#slib'8] Seq.(==) (Seq.create 2 [|Char.of_int 46;Char.of_int 50|]) (cons_char (Seq.create 1 [|Char.of_int 50|]) (Char.of_int 46))}
+      s10
+    | s10 = {[@expl:assertion] [%#slib'9] Seq.create 2 [|Char.of_int 46;Char.of_int 50|]
+      = cons_char (Seq.create 1 [|Char.of_int 50|]) (Char.of_int 46)}
+      s11
+    | s11 =
+      {[@expl:assertion] [%#slib'10] split_step (Char.of_int 46) (Seq.create 1 [|Char.of_int 50|]) (Char.of_int 46)
+      = ()}
+      s12
+    | s12 =
+      {[@expl:assertion] [%#slib'11] Seq.(==) (split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 50|]) (Char.of_int 46)) (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|]|])}
+      s13
+    | s13 = {[@expl:assertion] [%#slib'12] split_char (Seq.create 2 [|Char.of_int 46;Char.of_int 50|]) (Char.of_int 46)
+      = Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|]|]}
+      s14
+    | s14 =
+      {[@expl:assertion] [%#slib'13] Seq.(==) (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (cons_char (Seq.create 2 [|Char.of_int 46;Char.of_int 50|]) (Char.of_int 49))}
+      s15
+    | s15 = {[@expl:assertion] [%#slib'14] Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]
+      = cons_char (Seq.create 2 [|Char.of_int 46;Char.of_int 50|]) (Char.of_int 49)}
+      s16
+    | s16 =
+      {[@expl:assertion] [%#slib'15] split_step (Char.of_int 49) (Seq.create 2 [|Char.of_int 46;Char.of_int 50|]) (Char.of_int 46)
+      = ()}
+      s17
+    | s17 =
+      {[@expl:assertion] [%#slib'16] Seq.(==) (tail_Seq_char (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|]|])) (Seq.create 1 [|Seq.create 1 [|Char.of_int 50|]|])}
+      s18
+    | s18 =
+      {[@expl:assertion] [%#slib'17] tail_Seq_char (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 50|]|])
+      = Seq.create 1 [|Seq.create 1 [|Char.of_int 50|]|]}
+      s19
+    | s19 =
+      {[@expl:assertion] [%#slib'18] Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 49)) (Seq.create 1 [|Char.of_int 49|])}
+      s20
+    | s20 = {[@expl:assertion] [%#slib'19] cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 49)
+      = Seq.create 1 [|Char.of_int 49|]}
+      s21
+    | s21 =
+      {[@expl:assertion] [%#slib'20] Seq.(==) (split_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46)) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|])}
+      s22
+    | s22 =
+      {[@expl:assertion] [%#slib'21] split_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46)
+      = Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]}
+      s23
+    | s23 =
+      {[@expl:assertion] [%#slib'22] Seq.(==) (join_char (Seq.create 1 [|Seq.create 1 [|Char.of_int 49|]|]) (Char.of_int 46)) (Seq.create 1 [|Char.of_int 49|])}
+      s24
+    | s24 = {[@expl:assertion] [%#slib'23] join_char (Seq.create 1 [|Seq.create 1 [|Char.of_int 49|]|]) (Char.of_int 46)
+      = Seq.create 1 [|Char.of_int 49|]}
+      s25
+    | s25 =
+      {[@expl:assertion] [%#slib'24] Seq.length (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1)
+      = 1}
+      s26
+    | s26 =
+      {[@expl:assertion] [%#slib'25] Seq.get (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) 0
+      = Seq.create 1 [|Char.of_int 49|]}
+      s27
+    | s27 =
+      {[@expl:assertion] [%#slib'26] Seq.(==) (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) (Seq.create 1 [|Seq.create 1 [|Char.of_int 49|]|])}
+      s28
+    | s28 =
+      {[@expl:assertion] [%#slib'27] Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1
+      = Seq.create 1 [|Seq.create 1 [|Char.of_int 49|]|]}
+      s29
+    | s29 =
+      {[@expl:assertion] [%#slib'28] Seq.length (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1)
+      = 1}
+      s30
+    | s30 =
+      {[@expl:assertion] [%#slib'29] Seq.get (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) 0
+      = Seq.create 1 [|Char.of_int 49|]}
+      s31
+    | s31 =
+      {[@expl:assertion] [%#slib'30] Seq.(==) (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) (Seq.create 1 [|Seq.create 1 [|Char.of_int 49|]|])}
+      s32
+    | s32 =
+      {[@expl:assertion] [%#slib'31] Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1
+      = Seq.create 1 [|Seq.create 1 [|Char.of_int 49|]|]}
+      s33
+    | s33 =
+      {[@expl:assertion] [%#slib'32] Seq.length (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|])
+      = 2}
+      s34
+    | s34 =
+      {[@expl:assertion] [%#slib'33] Seq.get (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0
+      = Seq.create 1 [|Char.of_int 49|]}
+      s35
+    | s35 =
+      {[@expl:assertion] [%#slib'34] Seq.get (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1
+      = Seq.create 1 [|Char.of_int 50|]}
+      s36
+    | s36 =
+      {[@expl:assertion] [%#slib'35] rsplitn_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46) 5
+      = Seq.snoc (Reverse.reverse (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)) (join_char (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) (Char.of_int 46))}
+      s37
+    | s37 =
+      {[@expl:assertion] [%#slib'36] Seq.length (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)
+      = 1}
+      s38
+    | s38 =
+      {[@expl:assertion] [%#slib'37] Seq.get (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2) 0
+      = Seq.get (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1}
+      s39
+    | s39 =
+      {[@expl:assertion] [%#slib'38] rev_get (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)
+      = ()}
+      s40
+    | s40 =
+      {[@expl:assertion] [%#slib'39] Seq.length (Reverse.reverse (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2))
+      = 1}
+      s41
+    | s41 =
+      {[@expl:assertion] [%#slib'40] Seq.get (Reverse.reverse (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)) 0
+      = Seq.get (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2) 0}
+      s42
+    | s42 =
+      {[@expl:assertion] [%#slib'41] join_char (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) (Char.of_int 46)
+      = Seq.create 1 [|Char.of_int 49|]}
+      s43
+    | s43 =
+      {[@expl:assertion] [%#slib'42] Seq.length (Seq.snoc (Reverse.reverse (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)) (join_char (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) (Char.of_int 46)))
+      = 2}
+      s44
+    | s44 =
+      {[@expl:assertion] [%#slib'43] Seq.get (Seq.snoc (Reverse.reverse (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)) (join_char (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) (Char.of_int 46))) 0
+      = Seq.get (Reverse.reverse (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)) 0}
+      s45
+    | s45 =
+      {[@expl:assertion] [%#slib'44] Seq.get (Seq.snoc (Reverse.reverse (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 1 2)) (join_char (Seq.([..]) (Seq.create 2 [|Seq.create 1 [|Char.of_int 49|];Seq.create 1 [|Char.of_int 50|]|]) 0 1) (Char.of_int 46))) 1
+      = Seq.create 1 [|Char.of_int 49|]}
+      s46
+    | s46 =
+      {[@expl:assertion] [%#slib'45] Seq.length (rsplitn_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46) 5)
+      = 2}
+      s47
+    | s47 =
+      {[@expl:assertion] [%#slib'46] Seq.get (rsplitn_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46) 5) 0
+      = Seq.create 1 [|Char.of_int 50|]}
+      s48
+    | s48 =
+      {[@expl:assertion] [%#slib'47] Seq.get (rsplitn_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46) 5) 1
+      = Seq.create 1 [|Char.of_int 49|]}
+      s49
+    | s49 =
+      {[@expl:assertion] [%#slib'48] Seq.(==) (rsplitn_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46) 5) (Seq.create 2 [|Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 49|]|])}
+      s50
+    | s50 =
+      {[@expl:assertion] [%#slib'49] rsplitn_char (Seq.create 3 [|Char.of_int 49;Char.of_int 46;Char.of_int 50|]) (Char.of_int 46) 5
+      = Seq.create 2 [|Seq.create 1 [|Char.of_int 50|];Seq.create 1 [|Char.of_int 49|]|]}
+      s51
+    | s51 = rsplitn_char'0 [%#slib'52] {s} {[%#slib'50] (5: UInt64.t)} {[%#slib'51] Char.of_int 46}
+        (fun (_x: t_RSplitN_char) -> [ &it <- _x ] s52)
+    | s52 = {[@expl:assertion] [%#slib'53] Seq.length (pending_RSplitN_char it) = 2} s53
+    | s53 = {[@expl:assertion] [%#slib'54] Seq.get (pending_RSplitN_char it) 0 = Seq.create 1 [|Char.of_int 50|]} s54
+    | s54 = {[@expl:assertion] [%#slib'55] Seq.get (pending_RSplitN_char it) 1 = Seq.create 1 [|Char.of_int 49|]} s55
+    | s55 = MutBorrow.borrow_mut <t_RSplitN_char> {it}
+        (fun (_bor: MutBorrow.t t_RSplitN_char) ->
+          [ &_122 <- _bor ] -{inv_RSplitN_char _bor.final}-
+          [ &it <- _bor.final ] s56) [ _ck -> (! {[@expl:type invariant] inv_RSplitN_char it} any) ]
+    | s56 = MutBorrow.borrow_final <t_RSplitN_char> {_122.current} {MutBorrow.get_id _122}
+        (fun (_bor: MutBorrow.t t_RSplitN_char) ->
+          [ &_121 <- _bor ] -{inv_RSplitN_char _bor.final}-
+          [ &_122 <- { _122 with current = _bor.final } ] s57)
+      [ _ck -> (! {[@expl:type invariant] inv_RSplitN_char _122.current} any) ]
+    | s57 = take_refmut_RSplitN_char [%#slib'57] {_121} {[%#slib'56] (1: UInt64.t)}
+        (fun (_x: t_Take_refmut_RSplitN_char) -> [ &_120 <- _x ] s58)
+    | s58 = MutBorrow.borrow_mut <t_Take_refmut_RSplitN_char> {_120}
+        (fun (_bor: MutBorrow.t t_Take_refmut_RSplitN_char) ->
+          [ &_119 <- _bor ] -{inv_Take_refmut_RSplitN_char _bor.final}-
+          [ &_120 <- _bor.final ] s59) [ _ck -> (! {[@expl:type invariant] inv_Take_refmut_RSplitN_char _120} any) ]
+    | s59 = next_Take_refmut_RSplitN_char [%#slib'58] {_119} (fun (_x: t_Option_ref_str) -> [ &a <- _x ] s60)
+    | s60 = s61 [ _ck -> (! {[@expl:type invariant] inv_refmut_RSplitN_char _122} any) ]
+    | s61 = -{resolve_refmut_RSplitN_char _122}- s62
+    | s62 = s63 [ _ck -> (! {[@expl:type invariant] inv_Take_refmut_RSplitN_char _120} any) ]
+    | s63 = -{resolve_Take_refmut_RSplitN_char'0 _120}- s64
+    | s64 = {[@expl:assertion] [%#slib'59] Seq.length (pending_RSplitN_char it) = 1} s65
+    | s65 = {[@expl:assertion] [%#slib'60] Seq.get (pending_RSplitN_char it) 0 = Seq.create 1 [|Char.of_int 49|]} s66
+    | s66 = MutBorrow.borrow_mut <t_RSplitN_char> {it}
+        (fun (_bor: MutBorrow.t t_RSplitN_char) ->
+          [ &_129 <- _bor ] -{inv_RSplitN_char _bor.final}-
+          [ &it <- _bor.final ] s67) [ _ck -> (! {[@expl:type invariant] inv_RSplitN_char it} any) ]
+    | s67 = next_RSplitN_char [%#slib'61] {_129} (fun (_x: t_Option_ref_str) -> [ &_ret <- _x ] s68)
+    | s68 = s69 [ _ck -> (! {[@expl:type invariant] inv_RSplitN_char it} any) ]
+    | s69 = -{resolve_RSplitN_char it}- s70
+    | s70 = return {_ret} ] ]
+  [ & _ret: t_Option_ref_str = Any.any_l ()
+  | & s: string = s
+  | & it: t_RSplitN_char = Any.any_l ()
+  | & a: t_Option_ref_str = Any.any_l ()
+  | & _119: MutBorrow.t t_Take_refmut_RSplitN_char = Any.any_l ()
+  | & _120: t_Take_refmut_RSplitN_char = Any.any_l ()
+  | & _121: MutBorrow.t t_RSplitN_char = Any.any_l ()
+  | & _122: MutBorrow.t t_RSplitN_char = Any.any_l ()
+  | & _129: MutBorrow.t t_RSplitN_char = Any.any_l () ])
+  [ return (result: t_Option_ref_str) -> {[@stop_split] [@expl:n18 ensures] [%#slib'63] match result with
+      | Some b -> view_str b = Seq.create 1 [|Char.of_int 50|]
+      | None -> true
+      end}
+    (! return {result}) ]

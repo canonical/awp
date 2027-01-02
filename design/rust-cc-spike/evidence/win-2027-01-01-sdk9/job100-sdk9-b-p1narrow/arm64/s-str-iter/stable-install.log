@@ -1,0 +1,22 @@
+info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+
+  stable-x86_64-unknown-linux-gnu unchanged - rustc 1.101.0 (4fe83d837 2026-12-22)
+
+error: rustup is not installed at '/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.cargo'
+
+Stack backtrace:
+   0: <anyhow::Error as core::convert::From<rustup::cli::errors::CliError>>::from
+   1: rustup::cli::self_update::prepare_update::{closure#0}
+   2: <rustup::cli::self_update::SelfUpdateMode>::update::{closure#0}
+   3: rustup::cli::rustup_mode::update::{closure#0}
+   4: rustup::cli::rustup_mode::main::{closure#0}::{closure#0}
+   5: rustup_init::run_rustup_inner::{closure#0}::{closure#0}
+   6: rustup_init::run_rustup::{closure#0}::{closure#0}
+   7: rustup_init::main::{closure#0}
+   8: <tokio::runtime::runtime::Runtime>::block_on::<rustup_init::main::{closure#0}>
+   9: rustup_init::main
+  10: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<std::process::ExitCode, anyhow::Error>, core::result::Result<std::process::ExitCode, anyhow::Error>>
+  11: main
+  12: <unknown>
+  13: __libc_start_main
+  14: <unknown>

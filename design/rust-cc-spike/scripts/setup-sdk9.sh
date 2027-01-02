@@ -24,7 +24,9 @@ cd "$WORK"
 [ -d creusot ] || git clone -q https://github.com/creusot-rs/creusot.git
 git -C creusot fetch -q origin && git -C creusot reset -q --hard "$CREUSOT_PIN" && git -C creusot clean -fdq   # a rerun starts from the pin
 : > "$OUT/applied.txt"
-for p in "$HERE"/patches/000[1-7]-*.patch "$HERE"/patches/0014-*.patch "$P15"; do
+# P1 from $SDK9_P1 when set (a reworked file, applied in its place), else patches/0001-*.patch
+P1=${SDK9_P1:-$(ls "$HERE"/patches/0001-*.patch)}
+for p in "$P1" "$HERE"/patches/000[2-7]-*.patch "$HERE"/patches/0014-*.patch "$P15"; do
   git -C creusot apply --check "$p"
   git -C creusot apply "$p"
   echo "applied $(basename "$p") sha256=$(sha256sum "$p" | cut -d' ' -f1)" | tee -a "$OUT/applied.txt"
