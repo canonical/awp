@@ -38,6 +38,7 @@ import datetime
 import hashlib
 import html
 import html.parser
+import http.client
 import ipaddress
 import json
 import os
@@ -67,6 +68,12 @@ LOCATOR = re.compile(r"git:(?P<url>\S+\.wiki\.git)@(?P<commit>[0-9a-f]{40}):(?P<
                      r"|archive:(?P<ts>\d{14}):(?P<aurl>https?://\S+)"
                      r"|tree:(?P<tree>[^\t]+)|supplied:(?P<supplied>[^\t]+)")
 DEFAULT_AGE = 14
+# The extractors the fetch writes. The HTML one is the html.parser of the
+# Python that runs, whose tokenizer changes between minor versions: the
+# version is part of its name.
+HTML_EXTRACTOR = f"strip-html-1-py{sys.version_info[0]}.{sys.version_info[1]}"
+EXTRACTOR = re.compile(r"strip-html-1-py[0-9]+\.[0-9]+|markdown-as-is|gs-[0-9][0-9.]*-txtwrite")
+HEX64 = re.compile(r"[0-9a-f]{64}")
 # Forges by type (spec 3.2): a root of a project, a group or a user is
 # refused as a seed. A wiki is resolved on these hosts only.
 GITLAB = ("gitlab.com", "salsa.debian.org", "gitlab.freedesktop.org", "gitlab.gnome.org", "invent.kde.org",
@@ -96,6 +103,8 @@ MAX_TEXT = 2 * 1024 * 1024
 MIN_WORDS = 150
 MAX_CRAWL = 200
 MAX_WIKI_PAGES = 200
+# The bound of a wiki's top-level listing (`ls-tree -z`): thousands of pages.
+LISTING_BYTES = 4 * 1024 * 1024
 # The size limit of a file git writes: a packfile of one page of the bound.
 FSIZE_SLACK = 1024 * 1024
 BLOCKED_KEPT = 4096
@@ -152,7 +161,7 @@ def canonical(u):
     lower-cased, without a trailing dot or a leading `www.`; the path
     percent-decoded, with its dot segments resolved, lower-cased."""
     p = urllib.parse.urlsplit(u)
-    host = unicodedata.normalize("NFKC", p.hostname or "").rstrip(".")
+    host = unicodedata.normalize("NFKC", urllib.parse.unquote(p.hostname or "")).rstrip(".")
     try:
         host = host.encode("idna").decode("ascii").lower() if host else host
     except UnicodeError:
@@ -161,7 +170,7 @@ def canonical(u):
         host = host[4:]
     path = urllib.parse.unquote(p.path)
     path = posixpath.normpath("/" + path) if path else ""
-    path = "" if path == "/" else path
+    path = "" if path == "/" else "/" + path.lstrip("/")
     return p.scheme.lower(), host, path.lower(), urllib.parse.unquote(p.query).lower()
 
 
@@ -181,7 +190,7 @@ def seed_refusal(u):
         return "seed-is-repository"
     if scheme not in ("http", "https"):
         return "seed-scheme"
-    if p.username or p.password or p.port or address_host(host) or not host:
+    if p.username or p.password or p.port or address_host(host) or not host or host == "invalid-host":
         return "seed-host"
     segs = [s for s in path.split("/") if s]
     if host in GITLAB and "/-/" not in path + "/":
@@ -287,6 +296,10 @@ def seeds(api, prefix, notes=None):
 
     def add(cls, url, source):
         u = normal_url(url)
+        # A declared URL that ends with `/` is a directory: its crawl stays
+        # under it (normal_url removes the slash; it is put back).
+        if source == "declared" and url.rstrip().endswith("/") and urllib.parse.urlsplit(u).path:
+            u += "/"
         if u not in seen:
             seen.add(u)
             rows.append((cls, u, source))
@@ -314,8 +327,8 @@ def age_of(api):
     """The age of the corpus in days: the pinned manifest's corpus_age
     (default 14), which CC_CORPUS_AGE may raise and never lower."""
     base = pinned_manifest(api).get("corpus_age", DEFAULT_AGE)
-    if not isinstance(base, int) or isinstance(base, bool) or base < 0:
-        die(f"corpus_age of the pinned manifest is {base!r}, not a number of days")
+    if not isinstance(base, int) or isinstance(base, bool) or base < DEFAULT_AGE:
+        die(f"corpus_age of the pinned manifest is {base!r}, not a number of days of at least {DEFAULT_AGE}")
     env = os.environ.get("CC_CORPUS_AGE")
     if env is None:
         return base
@@ -364,7 +377,9 @@ class Blocked(Exception):
 def http_get(url, budget=None):
     """The bytes of one request (no redirect followed, a deadline per
     document, at most MAX_BYTES + 1 read). A redirect raises Blocked with its
-    target as `redirect <url>`."""
+    target as `redirect <url>`. A URL that http.client refuses (a control
+    character in it) raises Blocked as `malformed-link`, never ends the
+    fetch."""
     if budget is not None:
         if budget.spent():
             raise Blocked("budget")
@@ -386,6 +401,10 @@ def http_get(url, budget=None):
         if 300 <= e.code < 400 and e.headers.get("Location"):
             raise Blocked("redirect " + urllib.parse.urljoin(url, e.headers["Location"])) from None
         raise
+    except (http.client.InvalidURL, ValueError):
+        # A URL http.client refuses (InvalidURL is not a ValueError), and any
+        # URL the request cannot be built from.
+        raise Blocked("malformed-link") from None
     data = b"".join(chunks)
     if budget is not None:
         budget.bytes += len(data)
@@ -494,7 +513,7 @@ def extract(data, kind):
     if kind == "html":
         p = _Text()
         p.feed(data.decode("utf-8", "replace"))
-        return "".join(p.out), "strip-html-1", p.title.strip(), p.links
+        return "".join(p.out), HTML_EXTRACTOR, p.title.strip(), p.links
     if kind == "text":
         return data.decode("utf-8"), "markdown-as-is", "", []
     if kind == "pdf":
@@ -514,6 +533,8 @@ def extract(data, kind):
 
 
 ANCHOR = re.compile(r"§[1-9][0-9]*")
+ABBREVIATION = re.compile(r"(?<![\w.])(e\.g|i\.e|etc|cf|vs|viz|al|approx|no|fig|sec|ch|vol|v\d+)\.$", re.I)
+LIST_ITEM = re.compile(r"\s*([-*+]|[0-9]+[.)])\s+")
 
 
 def normal_form(text):
@@ -664,7 +685,9 @@ def dir_bytes(d):
 
 # The bytes read from the pipe of the last blob (for the tests: what is
 # read, not what is kept).
-READ = {"last": 0}
+def clean_cell(text):
+    """text with every control character replaced by `?`: a cell of the record."""
+    return "".join("?" if unicodedata.category(ch) == "Cc" else ch for ch in text)
 
 
 def kill_group(p):
@@ -675,18 +698,19 @@ def kill_group(p):
         pass
 
 
-def git_stream(args, cwd, limit, seconds):
-    """(complete, bytes) of git's standard output, read in chunks and never
-    more than limit + 1 bytes: at the bound, or at the deadline (a timer
-    kills the group, so a blocked read returns), the whole process group is
-    killed. complete is True when git ended on its own with status 0. The
-    size limit and the process group are those of git_run."""
+def git_stream(args, cwd, limit, seconds, lazy=True):
+    """(complete, bytes, read) of git's standard output, read in chunks and
+    never more than limit + 1 bytes (read is how many were read): at the
+    bound, or at the deadline (a timer kills the group, so a blocked read
+    returns), the whole process group is killed. complete is True when git
+    ended on its own with status 0. The size limit and the process group are
+    those of git_run."""
     p = subprocess.Popen(["git", *git_options(), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                         stdin=subprocess.DEVNULL, cwd=cwd, env=git_env(cwd), start_new_session=True,
+                         stdin=subprocess.DEVNULL, cwd=cwd, env=git_env(cwd, lazy), start_new_session=True,
                          preexec_fn=git_limits)
     timer = threading.Timer(seconds, kill_group, (p,))
     timer.start()
-    chunks, n = [], 0
+    chunks, n, stopped = [], 0, False
     try:
         while n <= limit:
             b = p.stdout.read(min(65536, limit + 1 - n))
@@ -698,26 +722,32 @@ def git_stream(args, cwd, limit, seconds):
         if stopped:
             kill_group(p)
     finally:
+        # The timer's thread is done before the child is reaped: its pid is
+        # not free while a kill may still be sent to it.
         timer.cancel()
+        timer.join()
         p.stdout.close()
         p.wait()
-    READ["last"] = n
-    return (not stopped and p.returncode == 0), b"".join(chunks)
+    return (not stopped and p.returncode == 0), b"".join(chunks), n
 
 
 def git_blob(sha1, cwd, budget=None):
-    """The bytes of one blob, at most MAX_BYTES + 1, or None. The fetch of a
-    missing blob runs under the size limit on the files git writes, and the
-    page is read from the pipe in chunks that stop at the bound: a page of
-    any size costs at most the bound in memory. What the fetch adds to the
-    clone counts in the budget."""
+    """(bytes or None, why): the bytes of one blob, at most MAX_BYTES + 1; or
+    None with "fetch" when git did not end well (a failed or stopped fetch,
+    a deadline), never a partial page. The fetch of a missing blob runs under
+    the size limit on the files git writes, and the page is read from the
+    pipe in chunks that stop at the bound: a page of any size costs at most
+    the bound in memory. What the fetch adds to the clone counts in the
+    budget."""
     before = dir_bytes(cwd)
-    complete, out = git_stream(["cat-file", "blob", sha1], cwd, MAX_BYTES, DOC_SECONDS)
+    complete, out, _ = git_stream(["cat-file", "blob", sha1], cwd, MAX_BYTES, DOC_SECONDS)
     if budget is not None:
         budget.bytes += max(0, dir_bytes(cwd) - before)
-    if not complete and len(out) <= MAX_BYTES:
-        return None
-    return out
+    if len(out) > MAX_BYTES:
+        return out, None
+    if not complete:
+        return None, "fetch"
+    return out, None
 
 
 def clone_url(url):
@@ -729,42 +759,83 @@ def clone_url(url):
     return f"{forge_base().rstrip('/')}/{p.hostname}{p.path}"
 
 
+def clone_watched(args, cwd, watch):
+    """git_neutral of a clone, with the largest size the clone directory
+    reached while it ran: a clone the size limit stops is removed by git,
+    and what arrived still counts."""
+    peak, done = [0], threading.Event()
+
+    def poll():
+        while not done.wait(0.1):
+            peak[0] = max(peak[0], dir_bytes(watch))
+    t = threading.Thread(target=poll, daemon=True)
+    t.start()
+    try:
+        r = git_neutral(*args, cwd=cwd)
+    finally:
+        done.set()
+        t.join()
+    return r, max(peak[0], dir_bytes(watch))
+
+
 def wiki_documents(url, before, budget=None):
-    """[(commit, path, bytes)] of the top-level Markdown files of a wiki
-    repository at its last commit before the cut-off; or a reason. A partial
-    clone without blobs (a server that ignores the filter is refused); the
-    top level is listed without its sizes and without a lazy fetch; at most
-    MAX_WIKI_PAGES names; each blob read through a pipe that stops at the
-    size bound (git_blob), and what its fetch adds to the clone counted in
-    the budget."""
+    """[(commit, path, bytes or None, why)] of the top-level Markdown files of
+    a wiki repository at its last commit before the cut-off; or a reason.
+    A partial clone without blobs (a server that ignores the filter is
+    refused; what a clone brought counts in the budget, also when it is
+    refused); the top level is listed without its sizes, without a lazy
+    fetch and through a pipe bounded by LISTING_BYTES (a larger top level is
+    refused as "size"); at most MAX_WIKI_PAGES names; each blob read through
+    a pipe that stops at the size bound (git_blob). A page that git does not
+    give has why "fetch"; the pages left when the budget ends, "budget"."""
     if not url.endswith(".wiki.git") or wiki_repository_of(url) != url:
         return "repository"
     with tempfile.TemporaryDirectory() as d:
         src = clone_url(url)
-        if git_neutral("ls-remote", src, cwd=d).returncode != 0:
+        complete, refs, _ = git_stream(["ls-remote", src], d, LISTING_BYTES, DOC_SECONDS)
+        if len(refs) > LISTING_BYTES:
+            return "size"
+        if not complete:
             return "no-resolution"
-        c = git_neutral("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w", cwd=d)
+        c, size = clone_watched(("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w"), d, f"{d}/w")
         if budget is not None:
-            budget.bytes += dir_bytes(f"{d}/w")
+            # A clone the size limit stopped is removed by git; the limit is then
+            # the honest count of what may have arrived.
+            budget.bytes += max(size, MAX_BYTES + FSIZE_SLACK) if c.returncode != 0 else size
         if c.returncode != 0 or b"filtering not recognized" in c.stderr:
             return "no-resolution"
         r = git_neutral("rev-list", "-1", f"--before={before.isoformat()}", "HEAD", cwd=f"{d}/w", lazy=False)
         commit = r.stdout.decode().strip()
         if r.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
             return "no-snapshot"
-        tree = git_neutral("ls-tree", commit, cwd=f"{d}/w", lazy=False).stdout.decode().split("\n")
-        names = []
-        for line in tree:
-            m = re.fullmatch(r"\d+ blob ([0-9a-f]{40})\t(.+)", line)
-            if m and m.group(2).lower().endswith(".md") and "/" not in m.group(2):
-                names.append((m.group(2), m.group(1)))
+        complete, listing, _ = git_stream(["ls-tree", "-z", commit], f"{d}/w", LISTING_BYTES, DOC_SECONDS,
+                                          lazy=False)
+        if len(listing) > LISTING_BYTES:
+            return "size"
+        if not complete:
+            return "no-resolution"
+        names, refused = [], []
+        for entry in listing.split(b"\0"):
+            m = re.fullmatch(rb"\d+ blob ([0-9a-f]{40})\t([^/]+)", entry, re.S)
+            if m:
+                name = m.group(2).decode("utf-8", "replace")
+                if not name.lower().endswith(".md"):
+                    continue
+                if any(unicodedata.category(ch) == "Cc" for ch in name):
+                    # A control character in a page's name (a tab, a line end)
+                    # would write cells and rows into the record: the page is
+                    # refused, and its name is recorded with them replaced.
+                    refused.append((commit, clean_cell(name), None, "name"))
+                else:
+                    names.append((name, m.group(1).decode()))
         out = []
         for name, blob in sorted(names)[:MAX_WIKI_PAGES]:
             if budget is not None and budget.spent():
-                break
-            data = git_blob(blob, f"{d}/w", budget)
-            out.append((commit, name, data if data is not None else b""))
-        return out
+                out.append((commit, name, None, "budget"))
+                continue
+            data, why = git_blob(blob, f"{d}/w", budget)
+            out.append((commit, name, data, why))
+        return refused[:MAX_WIKI_PAGES] + out
 
 
 def wiki_repository_of(url):
@@ -797,6 +868,13 @@ class Record:
         self.rows, self.n = [], 0
 
     def add(self, cls, status, locator, data=None, text=None, extractor="-", license_="-", seed="-", title="-"):
+        if status.startswith("blocked"):
+            # A blocked row records what was refused, which a fetched page
+            # chose: its cells are cleaned, never the end of the fetch.
+            locator, seed = clean_cell(locator), clean_cell(seed)
+        for cell in (cls, status, locator, extractor, license_, seed):
+            if any(unicodedata.category(ch) == "Cc" for ch in str(cell)):
+                raise ValueError(f"a cell of the record holds a control character: {cell!r}")
         self.n += 1
         rid = f"D{self.n}"
         store = self.p["store"]
@@ -822,8 +900,7 @@ class Record:
         return row
 
     def write(self):
-        body = "\t".join(HEADER) + "\n" + "".join("\t".join(r[k] for k in HEADER) + "\n" for r in self.rows)
-        self.p["corpus"].write_text(body, encoding="utf-8")
+        write_corpus(str(self.p["dir"])[:-len("-intent")], self.rows)
         # Only documents of an open licence, or in the public domain, are
         # committed; the others stay local.
         write_gitignore(str(self.p["dir"])[:-len("-intent")], self.rows)
@@ -885,6 +962,24 @@ def fetch_archived(rec, budget, cls, url, before, seed):
     return document(rec, cls, f"archive:{served}:{url}", data, seed)
 
 
+def usable_links(rec, cls, base, links, seed):
+    """The links of a fetched page that resolve against it; a malformed one
+    (`http://[server]/x`) is a row, not the end of the fetch."""
+    out = []
+    for h in links:
+        try:
+            u = urllib.parse.urljoin(base, h)
+            urllib.parse.urlsplit(u).port
+            canonical(u)
+            if any(unicodedata.category(ch) == "Cc" for ch in u):
+                raise ValueError("a control character")
+        except ValueError:
+            rec.add(cls, "blocked malformed-link", "link:" + re.sub(r"[\t\n\r]", " ", h)[:200], seed=seed)
+            continue
+        out.append(h)
+    return out
+
+
 def fetch(api, prefix):
     p = paths(prefix)
     notes = []
@@ -919,7 +1014,7 @@ def fetch(api, prefix):
         row = fetch_archived(rec, budget, cls, url, before, seed)
         if row is None:
             continue
-        links = row.pop("_links", [])
+        links = usable_links(rec, cls, url, row.pop("_links", []), seed)
         wikis = [w for w in (wiki_repository(urllib.parse.urljoin(url, h)) for h in links) if w]
         for u in crawl_links(url, links):
             if seed_refusal(u) or u in fetched:
@@ -927,8 +1022,8 @@ def fetch(api, prefix):
             fetched.add(u)
             r2 = fetch_archived(rec, budget, cls, u, before, seed)
             if r2 is not None:
-                wikis += [w for w in (wiki_repository(urllib.parse.urljoin(u, h)) for h in r2.pop("_links", []))
-                          if w]
+                wikis += [w for w in (wiki_repository(urllib.parse.urljoin(u, h))
+                                      for h in usable_links(rec, cls, u, r2.pop("_links", []), seed)) if w]
         for w in wikis:
             if w in seen_wiki:
                 continue
@@ -940,8 +1035,12 @@ def fetch(api, prefix):
             if isinstance(docs, str):
                 rec.add(cls, f"blocked {docs}", f"seed:{w}", seed=seed)
                 continue
-            for commit, path, data in docs:
-                document(rec, "K1", f"git:{w}@{commit}:{path}", data, seed).pop("_links", None)
+            for commit, path, data, why in docs:
+                loc = f"git:{w}@{commit}:{path}"
+                if why:
+                    rec.add("K1", f"blocked {why}", loc, seed=seed)
+                else:
+                    document(rec, "K1", loc, data, seed).pop("_links", None)
     for r in rec.rows:
         r.pop("_links", None)
     rec.write()
@@ -961,12 +1060,40 @@ def fetch(api, prefix):
 def manifest_digest(rows):
     """What a re-fetch is a re-fetch of: the ids, locators and digests of the
     rows, and nothing the filter or the budget write later."""
-    return sha("".join(f"{r.get('id')}\t{r.get('locator')}\t{r.get('sha256')}\n" for r in rows).encode())
+    return sha("".join(f"{r.get('id')}\t{r.get('locator')}\t{r.get('sha256')}\t"
+                       f"{'blocked' if str(r.get('status', '')).startswith('blocked') else 'held'}\n"
+                       for r in rows).encode())
 
 
 def write_corpus(prefix, rows):
+    for r in rows:
+        for k in HEADER:
+            if any(ch in str(r[k]) for ch in "\t\n\r"):
+                raise ValueError(f"{r.get('id')}: the cell {k} holds a tab or a line end")
     body = "\t".join(HEADER) + "\n" + "".join("\t".join(r[k] for k in HEADER) + "\n" for r in rows)
     paths(prefix)["corpus"].write_text(body, encoding="utf-8")
+
+
+def reextract_problem(r, data, recorded):
+    """Why the recorded text of a row is not the one its bytes give, or None.
+    HTML and plain text are extracted again exactly; a PDF only with the same
+    Ghostscript version as recorded, and otherwise the text cannot be
+    checked, which is a failure."""
+    kind = kind_of(data)
+    if kind == "pdf":
+        gs = shutil.which("gs")
+        v = subprocess.run([gs, "--version"], capture_output=True, text=True).stdout.strip() if gs else None
+        if r["extractor"] != f"gs-{v}-txtwrite":
+            return f"the text cannot be made again (extractor {r['extractor']}, gs here {v or 'absent'})"
+    text, extractor, _, _ = extract(data, kind)
+    if text is None or extractor != r["extractor"]:
+        return f"the bytes do not give a text with the extractor {r['extractor']}"
+    if normal_form(text) != recorded:
+        return "the recorded text is not the one its bytes give"
+    if license_of(text) != r["license"]:
+        # The licence decides what is committed: it is made again too.
+        return f"the licence {r['license']} is not the one its text gives ({license_of(text)})"
+    return None
 
 
 def read_corpus(prefix):
@@ -974,7 +1101,15 @@ def read_corpus(prefix):
     if not f.is_file():
         return None, []
     lines = f.read_text(encoding="utf-8").split("\n")
-    rows = [dict(zip(HEADER, l.split("\t"))) for l in lines[1:] if l]
+    rows = []
+    for l in lines[1:]:
+        if l:
+            cells = l.split("\t")
+            row = dict(zip(HEADER, cells))
+            if len(cells) != len(HEADER):
+                # C-S0 fails it: a line of more or fewer cells than the header.
+                row["_cells"] = str(len(cells))
+            rows.append(row)
     return lines[0], rows
 
 
@@ -1011,13 +1146,30 @@ def refetch(row):
     return Path(path).read_bytes() if Path(path).is_file() else None
 
 
+def baseline_documents(api, prefix):
+    """The paths of the admissible in-tree documents of the baseline: the
+    documents compute_sources gives under the source directory, each present
+    in the baseline with its content unchanged."""
+    c = api.Campaign(prefix)
+    src = c.toe().get("source_dir")
+    if not isinstance(src, str):
+        return set()
+    return {p for _, p in api.compute_sources(c) if os.path.normpath(p).startswith(os.path.normpath(src) + os.sep)}
+
+
 def verify(api, prefix, again):
     header, rows = read_corpus(prefix)
     if header is None:
         die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
     bad = []
+    tree_docs = baseline_documents(api, prefix)
     for r in rows:
-        if r["sha256"] == "-" or r["status"].startswith("blocked"):
+        if r["status"].startswith("blocked") or (r["sha256"] == "-" and not kept(r)):
+            continue
+        if r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
+            # A tree row that names a file the baseline does not hold is not
+            # re-fetched: no third party could fetch it again.
+            bad.append(r["id"])
             continue
         data = refetch(r) if again else local_bytes(prefix, r)
         if data is None or sha(data) != r["sha256"]:
@@ -1041,6 +1193,37 @@ def held(r):
     return r["status"] == "staged" or r["status"].startswith("quarantined")
 
 
+def kept(r):
+    """A row a later rule reads: held, or deferred (a deferred row is held
+    again when the budget changes)."""
+    return held(r) or r["status"] == "deferred"
+
+
+def kept_form_problem(prefix, r):
+    """What a kept row lacks, or None. Every kept row has the digests of its
+    bytes, its text and its staged text, its size, an extractor the fetch
+    writes and its files: the rules after C-S0 have no row to skip."""
+    for k in ("sha256", "text-sha256", "staged-sha256"):
+        if not HEX64.fullmatch(r[k]):
+            return f"no {k} ({r[k]})"
+    if not re.fullmatch(r"[0-9]+", r["bytes"]) or not re.fullmatch(r"[0-9]+", r["redacted"]):
+        return f"bytes or redacted not a number ({r['bytes']}, {r['redacted']})"
+    if not EXTRACTOR.fullmatch(r["extractor"]):
+        return f"not an extractor of the fetch ({r['extractor']})"
+    if r["license"] not in [w for w, _ in LICENSES] + ["unknown"]:
+        return f"not a licence of the fetch ({r['license']})"
+    store = paths(prefix)["store"]
+    need = [store / f"{r['id']}.txt"]
+    if not r["locator"].startswith("tree:"):
+        need.append(store / f"{r['id']}.bytes")
+    if r["status"] != "quarantined unfiltered":
+        need.append(store / f"{r['id']}.staged.txt")
+    missing = [p.name for p in need if not p.is_file()]
+    if missing:
+        return f"a file is missing ({', '.join(missing)})"
+    return None
+
+
 def lint(api, prefix):
     """The FAIL lines of C-S0 to C-S2 (spec 3.5) for PREFIX-intent/CORPUS.tsv.
     The cut-off is computed here, from the skill pin and the pinned age, not
@@ -1054,29 +1237,43 @@ def lint(api, prefix):
     ids = [r.get("id", "") for r in rows]
     for r in rows:
         rid = r.get("id", "")
-        if len(r) != len(HEADER) or not re.fullmatch(r"D[1-9][0-9]*", rid) or ids.count(rid) != 1:
+        if "_cells" in r or len(r) != len(HEADER):
+            out.append(f"FAIL C-S0 {rid or '?'}: a line of {r.get('_cells', len(r))} cells, not {len(HEADER)}")
+            continue
+        if not re.fullmatch(r"D[1-9][0-9]*", rid) or ids.count(rid) != 1:
             out.append(f"FAIL C-S0 {rid or '?'}: not a row of the record (cells, id)")
             continue
         if not STATUS.fullmatch(r["status"]) or r["class"] not in CLASSES:
             out.append(f"FAIL C-S0 {rid}: status or class {r['status']!r} {r['class']!r}")
         if held(r) and not LOCATOR.fullmatch(r["locator"]):
             out.append(f"FAIL C-S0 {rid}: no immutable locator ({r['locator']})")
+        if kept(r):
+            why = kept_form_problem(prefix, r)
+            if why:
+                out.append(f"FAIL C-S0 {rid}: {why}")
     try:
         meta = json.loads(paths(prefix)["meta"].read_text())
     except (OSError, ValueError):
         meta = {}
-    rows = [r for r in rows if len(r) == len(HEADER)]
-    # C-S1: each held row against its bytes and text, and the re-fetch.
+    rows = [r for r in rows if "_cells" not in r and len(r) == len(HEADER)]
+    # C-S1: each kept row (held or deferred) against its bytes and text, and
+    # the re-fetch. C-S0 has failed a kept row without its digests or files.
     for r in rows:
-        if r["sha256"] == "-" or not held(r):
+        if not kept(r):
             continue
         data = local_bytes(prefix, r)
-        if data is None or sha(data) != r["sha256"]:
+        if data is None or sha(data) != r["sha256"] or str(len(data)) != r["bytes"]:
             out.append(f"FAIL C-S1 {r['id']}: sha256 mismatch")
             continue
         t = paths(prefix)["store"] / f"{r['id']}.txt"
-        if r["text-sha256"] != "-" and (not t.is_file() or sha(t.read_bytes()) != r["text-sha256"]):
+        if not t.is_file() or sha(t.read_bytes()) != r["text-sha256"]:
             out.append(f"FAIL C-S1 {r['id']}: sha256 mismatch (text)")
+            continue
+        # The recorded text is made again from the recorded bytes, with the
+        # recorded extractor: a text written by hand, digest and all, fails.
+        why = reextract_problem(r, data, t.read_text(encoding="utf-8"))
+        if why:
+            out.append(f"FAIL C-S1 {r['id']}: {why}")
     manifest = manifest_digest(rows)
     f = paths(prefix)["refetch"]
     rec = [l.split("\t") for l in (f.read_text().split("\n") if f.is_file() else []) if l]
@@ -1088,6 +1285,12 @@ def lint(api, prefix):
     elif len(mine[-1]) < 4 or mine[-1][3] != "-":
         out.append("FAIL C-S1 corpus: re-fetched through a seam of the tests "
                    f"({mine[-1][3] if len(mine[-1]) > 3 else 'unrecorded'})")
+    # C-S2: a tree document is one the pristine tree gives: an admissible
+    # document of the baseline, unchanged, under the source directory.
+    tree_docs = baseline_documents(api, prefix)
+    for r in rows:
+        if held(r) and r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
+            out.append(f"FAIL C-S2 {r['id']}: tree document {r['locator'][5:]} is not one of the baseline")
     # C-S2: the cut-off from the pin; each locator and each seed.
     cut = cutoff(api).strftime("%Y%m%d%H%M%S")
     if meta.get("pin") != api.pin:
@@ -1129,7 +1332,12 @@ def lint(api, prefix):
 # --- the leak filter, the candidates (revision 3) -------------------------------
 
 CODE_SHAPE = re.compile(r"#\s*include\b|^\s*(\+\+\+|---|@@) |(^|\s)(\+\+\+|---) [ab]/|->|\bstruct \w+ \*", re.M)
-ROFF_FONT = re.compile(r"\\f(\[[^\]]*\]|\(..|[BIRP1-9])")
+ROFF_FONT = re.compile(r"\\f(\[[^\]]*\]|\(..|[A-Z1-9])")
+# A percent-encoding that gives a printable ASCII character; other bytes stay
+# as written (a `%aa` before `aa_profile` is not a byte of UTF-8).
+PERCENT = re.compile(r"%(2[0-9A-Fa-f]|[3-6][0-9A-Fa-f]|7[0-9A-Ea-e])")
+# The shape of a tag, removed in the fold without tags: not a `<` of a comparison.
+TAG = re.compile(r"</?[A-Za-z][^<>\n]*>")
 # Code points that render as nothing beyond category Cf: Unicode's
 # Default_Ignorable_Code_Point outside Cf, and the braille blank.
 IGNORABLE = set(range(0xFE00, 0xFE10)) | set(range(0xE0100, 0xE01F0)) | set(range(0x180B, 0x1810)) | {
@@ -1191,14 +1399,18 @@ def fold(text, tags=True):
     `<` and `>` (`tool <aa_profile>`, an autolink). Look-alikes of another
     script (a Cyrillic `а`) are not folded: they are for the screener."""
     t = html.unescape(text)
-    t = urllib.parse.unquote(t)
+    t = PERCENT.sub(lambda m: chr(int(m.group(1), 16)), t)
     t = unicodedata.normalize("NFKC", t)
     t = "".join(ch for ch in t if unicodedata.category(ch) not in ("Cf", "Mn", "Me") and ord(ch) not in IGNORABLE)
     t = ROFF_FONT.sub("", t)
-    # A Markdown link: its text and its URL side by side.
-    t = re.sub(r"\[([^\]\n]*)\]\(([^)\s]*)\)", r"\1 \2", t)
+    # A Markdown link: its text in its place (so `[aa_change](u)_hat` and
+    # `[kmalloc](u)(9)` join), its URL after the text.
+    urls = []
+    t = re.sub(r"\[([^\]\n]*)\]\(([^)\s]*)\)", lambda m: (urls.append(m.group(2)), m.group(1))[1], t)
+    if urls:
+        t = t + " " + " ".join(urls)
     if tags:
-        t = re.sub(r"<[^>\n]+>", "", t)
+        t = TAG.sub("", t)
     t = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", t)
     return t.replace("*", "").replace("`", "")
 
@@ -1210,10 +1422,13 @@ def name_patterns(names):
     of emphasis around it allowed), or None for an empty list. A name of
     underscores alone (the macro `_`) is only in the second: as a word it
     would be every underscore of Markdown's emphasis."""
-    under = sorted((n for n in names if "_" in n and re.search(r"[A-Za-z0-9]", n)), key=len, reverse=True)
+    # The names are folded as the text is (a name stored decomposed, full-width
+    # or with a combining mark is matched in its folded text).
+    names = sorted({fold(n, tags=False) for n in names if fold(n, tags=False)})
+    under = sorted((n for n in names if "_" in n and re.search(r"[^\W_]", n)), key=len, reverse=True)
     allnames = sorted(names, key=len, reverse=True)
-    u = re.compile(r"(?<![A-Za-z0-9])_*(" + "|".join(map(re.escape, under)) + r")", re.I) if under else None
-    call = re.compile(r"(?<![A-Za-z0-9])_*(" + "|".join(map(re.escape, allnames)) + r")_*\s*\(") if allnames \
+    u = re.compile(r"(?<![^\W_])_*(" + "|".join(map(re.escape, under)) + r")", re.I) if under else None
+    call = re.compile(r"(?<!\w)_*(" + "|".join(map(re.escape, allnames)) + r")_*\s*\(") if allnames \
         else None
     return u, call
 
@@ -1244,8 +1459,8 @@ def locator_words(locator):
         return f"{p.path} {p.query}"
     if m and m.group("commit"):
         return m.group("path")
-    if m and (m.group("tree") or m.group("supplied")):
-        return m.group("tree") or m.group("supplied")
+    # A document of the tree is not read: a file of the scope is in names.txt
+    # by construction, so its own path would always match.
     return locator
 
 
@@ -1304,18 +1519,15 @@ def filtered(api, prefix):
         t = store / f"{r['id']}.txt"
         if not t.is_file():
             continue
-        staged, red, total = filter_text(t.read_text(encoding="utf-8"), pats)
+        # A name of the scope in the locator: the locator is immutable, so the
+        # document is never staged (quarantined name-in-locator).
+        staged, red, word = expected_filter(r, t.read_text(encoding="utf-8"), pats)
         (store / f"{r['id']}.staged.txt").write_text(staged, encoding="utf-8")
         r["staged-sha256"] = sha(staged.encode())
         r["redacted"] = str(red)
         if name_in(r["title"], pats):
             r["title"] = "[redacted]"
-        if not r["locator"].startswith("tree:") and name_in(locator_words(r["locator"]), pats):
-            # A name of the scope in the file name of a wiki page: the locator
-            # is immutable, so the document is never staged.
-            r["status"] = "quarantined name-in-locator"
-        else:
-            r["status"] = "quarantined redacted" if total and red * 100 > 20 * total else "quarantined unscreened"
+        r["status"] = word or "quarantined unscreened"
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     write_corpus(prefix, rows)
     write_gitignore(prefix, rows)
@@ -1348,35 +1560,53 @@ def sentences(staged):
     and redaction lines are no sentence."""
     out, sec = [], 0
     for para in staged.split("\n\n"):
-        lines = []
+        # Each item of a list is a sentence of its own.
+        items = [[]]
         for l in para.split("\n"):
             if ANCHOR.fullmatch(l):
                 sec = int(l[1:])
-            elif not l.startswith("#") and not l.startswith("[redacted:"):
-                lines.append(l)
-        text = re.sub(r"\s+", " ", " ".join(lines)).strip()
-        for snt in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", text):
-            if snt.strip():
-                out.append((sec, snt.strip()))
+            elif l.startswith("#") or l.startswith("[redacted:"):
+                continue
+            elif LIST_ITEM.match(l):
+                items.append([LIST_ITEM.sub("", l, count=1)])
+            else:
+                items[-1].append(l)
+        for item in items:
+            text = re.sub(r"\s+", " ", " ".join(item)).strip()
+            # A sentence ends at ., ! or ?, whatever the case of the next word,
+            # but not after an abbreviation (`e.g.`, `etc.`) or a version (`v1.`).
+            pieces = []
+            for piece in re.split(r"(?<=[.!?])\s+(?=\S)", text):
+                if pieces and ABBREVIATION.search(pieces[-1]) and re.match(r"[a-z0-9(]", piece):
+                    pieces[-1] = f"{pieces[-1]} {piece}"
+                else:
+                    pieces.append(piece)
+            for snt in pieces:
+                if snt.strip():
+                    out.append((sec, snt.strip()))
     return out
 
 
-def candidates(api, prefix):
-    """`bin/cc-corpus.sh candidates PREFIX` (spec 4.2, step A): the sentences
-    of the filtered texts that hold a word of the pinned list, in
-    PREFIX-intent/candidates.tsv; then the budget (spec 3.2): documents ranked
-    by candidates per word, the ones past the caps deferred."""
-    header, rows = read_corpus(prefix)
-    if header is None:
-        die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
+def candidate_plan(api, prefix, rows):
+    """({id: "quarantined unscreened" or "deferred"}, the text of
+    candidates.tsv, words kept) that the filtered texts of rows give: the
+    sentences that hold a word of the pinned list, and the budget (documents
+    ranked by candidates per word, those past the caps deferred). The lint
+    recomputes it, so the file is never taken on trust."""
     lim = limits(api)
     store = paths(prefix)["store"]
+    names = read_names(prefix)
+    pats = name_patterns(names) if names else None
     per = {}
     for r in rows:
-        if r["status"] not in ("quarantined unscreened", "deferred"):
+        if r["status"] not in ("quarantined unscreened", "deferred") or not has_text(prefix, r):
             continue
         f = store / f"{r['id']}.staged.txt"
         if not f.is_file():
+            continue
+        if pats is not None and expected_filter(r, (store / f"{r['id']}.txt").read_text(encoding="utf-8"),
+                                                pats)[0] != f.read_text(encoding="utf-8"):
+            # Only a filtered text C-S3 would make again counts.
             continue
         staged = f.read_text(encoding="utf-8")
         kept = [(sec, snt) for sec, snt in sentences(staged) if CANDIDATE.search(snt)]
@@ -1389,20 +1619,48 @@ def candidates(api, prefix):
         if words + w <= lim["corpus_words"] and cands + len(k) <= lim["corpus_candidates"]:
             keep.add(i)
             words, cands = words + w, cands + len(k)
-    for r in rows:
-        if r["id"] in per:
-            r["status"] = "quarantined unscreened" if r["id"] in keep else "deferred"
-    write_corpus(prefix, rows)
     lines, n = [], 0
     for i in sorted(keep, key=lambda x: int(x[1:])):
         for sec, snt in per[i][0]:
             n += 1
             lines.append(f"C{n}\t{i}\t§{sec}\t{snt.replace(chr(9), ' ')}\n")
-    f = paths(prefix)["dir"] / "candidates.tsv"
-    f.write_text("id\tcorpus-id\t§\tsentence\n" + "".join(lines), encoding="utf-8")
-    print(f"candidates: {n} sentences of {len(keep)} documents ({len(per) - len(keep)} deferred; "
+    status = {i: ("quarantined unscreened" if i in keep else "deferred") for i in per}
+    return status, "id\tcorpus-id\t§\tsentence\n" + "".join(lines), words
+
+
+def candidates(api, prefix):
+    """`bin/cc-corpus.sh candidates PREFIX` (spec 4.2, step A): the sentences
+    of the filtered texts that hold a word of the pinned list, in
+    PREFIX-intent/candidates.tsv; then the budget (spec 3.2): documents ranked
+    by candidates per word, the ones past the caps deferred."""
+    header, rows = read_corpus(prefix)
+    if header is None:
+        die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
+    status, text, words = candidate_plan(api, prefix, rows)
+    for r in rows:
+        if r["id"] in status:
+            r["status"] = status[r["id"]]
+    write_corpus(prefix, rows)
+    (paths(prefix)["dir"] / "candidates.tsv").write_text(text, encoding="utf-8")
+    kept = sum(1 for v in status.values() if v != "deferred")
+    print(f"candidates: {text.count(chr(10)) - 1} sentences of {kept} documents ({len(status) - kept} deferred; "
           f"{words} words)")
     return 0
+
+
+def has_text(prefix, r):
+    """Whether a row has a recorded text: its digest, and its file."""
+    return r["text-sha256"] != "-" and (paths(prefix)["store"] / f"{r['id']}.txt").is_file()
+
+
+def expected_filter(r, text, pats):
+    """(staged text, redacted words, status word) the filter gives a row."""
+    staged, red, total = filter_text(text, pats)
+    if not r["locator"].startswith("tree:") and name_in(locator_words(r["locator"]), pats):
+        return staged, red, "quarantined name-in-locator"
+    if total and red * 100 > 20 * total:
+        return staged, red, "quarantined redacted"
+    return staged, red, None
 
 
 def lint_filtered(api, prefix, rows):
@@ -1414,7 +1672,12 @@ def lint_filtered(api, prefix, rows):
         out.append(f"FAIL C-S3 corpus: no names list ({names_path(prefix)}; bin/cc-corpus.sh names {prefix})")
     pats = name_patterns(names or [])
     for r in rows:
-        if not held(r) or r["text-sha256"] == "-":
+        if not (held(r) or r["status"] == "deferred"):
+            continue
+        if not has_text(prefix, r):
+            # A kept row with no recorded text (no digest, or no file) is read
+            # by no other rule: it fails here, and C-S7 does not count it.
+            out.append(f"FAIL C-S3 {r['id']}: no recorded text")
             continue
         f = store / f"{r['id']}.staged.txt"
         if r["status"] == "quarantined unfiltered" or not f.is_file():
@@ -1448,8 +1711,25 @@ def lint_filtered(api, prefix, rows):
             m = re.fullmatch(r"(declared|tree):([1-9][0-9]*)", r["seed"])
             if not m or int(m.group(2)) > len(have) or have[int(m.group(2)) - 1][2:3] != [m.group(1)]:
                 out.append(f"FAIL C-S4 {r['id']}: seed {r['seed']} (no seed row)")
-    # C-S7: relevance. An invalid or lower CC_CORPUS_MIN ends the lint (exit 2):
-    # it never falls back to a lower floor.
+    # C-S3: each filtered text made again from the recorded text, with its
+    # count and its status: nothing the filter wrote is taken on trust.
+    if names:
+        for r in rows:
+            if not has_text(prefix, r) or not (held(r) or r["status"] == "deferred") or \
+                    r["status"] == "quarantined unfiltered":
+                continue
+            t, f = store / f"{r['id']}.txt", store / f"{r['id']}.staged.txt"
+            if not t.is_file() or not f.is_file():
+                continue
+            staged, red, word = expected_filter(r, t.read_text(encoding="utf-8"), pats)
+            if staged != f.read_text(encoding="utf-8") or str(red) != r["redacted"]:
+                out.append(f"FAIL C-S3 {r['id']}: the filtered text is not the one the filter gives")
+            elif (word or "waiting") != ("waiting" if r["status"] in ("quarantined unscreened", "deferred")
+                                         else r["status"]):
+                out.append(f"FAIL C-S3 {r['id']}: status {r['status']!r}, the filter gives {word or 'unscreened'!r}")
+    # C-S7: relevance, on the candidates made again from the filtered texts.
+    # An invalid or lower CC_CORPUS_MIN ends the lint (exit 2): it never
+    # falls back to a lower floor.
     lim = limits(api)
     c, src, scope, name = tree_of(api, prefix)
     words = {w for w in (name, os.path.basename(scope.strip("/"))) if w and w != "."}
@@ -1457,9 +1737,14 @@ def lint_filtered(api, prefix, rows):
     if not cf.is_file():
         out.append(f"FAIL C-S7 corpus: no candidates (bin/cc-corpus.sh candidates {prefix}); hold corpus-thin")
     else:
+        status, text, _ = candidate_plan(api, prefix, rows)
+        if text != cf.read_text(encoding="utf-8") or any(
+                r["status"] != status[r["id"]] for r in rows if r["id"] in status):
+            out.append(f"FAIL C-S7 corpus: candidates.tsv or a budget status is not what the filtered texts give "
+                       f"(bin/cc-corpus.sh candidates {prefix})")
         live = {r["id"] for r in rows if r["status"] == "quarantined unscreened"}
         n = 0
-        for l in cf.read_text(encoding="utf-8").split("\n")[1:]:
+        for l in text.split("\n")[1:]:
             cells = l.split("\t")
             if len(cells) == 4 and cells[1] in live and any(
                     re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", cells[3], re.I) for w in words):

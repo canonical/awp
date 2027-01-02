@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -788,7 +789,8 @@ class CorpusBase(Base):
     archive and a local wiki."""
 
     def project(self, *extra):
-        d, _ = self.gen("zqx-c", "--depth-format", "3", *extra)
+        self._projects = getattr(self, "_projects", 0) + 1
+        d, _ = self.gen("zqx-c" if self._projects == 1 else f"zqx-c{self._projects}", "--depth-format", "3", *extra)
         shutil.copytree(DEPTH3_FIX / "tree", d / "src")
         (d / "p-cc7").mkdir()
         lines = []
@@ -1337,7 +1339,7 @@ class TestCorpusCarried(CorpusBase):
         finally:
             os.environ.clear()
             os.environ.update(saved)
-        names = [n for _, n, _ in docs]
+        names = [n for _, n, _, _ in docs]
         self.assertEqual(len(docs), self.M["MAX_WIKI_PAGES"])
         self.assertNotIn("big.bin", names)
         self.assertEqual(names[0], "Huge.md")
@@ -1527,8 +1529,9 @@ class TestCorpusReview163(CorpusBase):
         finally:
             os.environ.clear()
             os.environ.update(saved)
-        by = {n: b for _, n, b in docs}
-        self.assertEqual(by["Random.md"], b"", "the limit stopped the download")
+        by = {n: (b, why) for _, n, b, why in docs}
+        self.assertEqual(by["Random.md"], (None, "fetch"), "the limit stopped the download: no partial page")
+        by = {n: b for n, (b, _) in by.items()}
         self.assertIn(b"word", by["Small.md"])
         self.assertGreater(budget.bytes, 0)
         self.assertLess(budget.bytes, self.M["MAX_BYTES"] + 2 * self.M["FSIZE_SLACK"])
@@ -1559,11 +1562,17 @@ import datetime, json, resource, sys
 ns = {{"__name__": "cc_f3_corpus"}}
 exec(compile(open({str(CORPUS_MOD)!r}).read(), "m", "exec"), ns)
 b = ns["Budget"]()
+orig, reads = ns["git_stream"], []
+def wrap(*a, **k):
+    r = orig(*a, **k)
+    reads.append(r[2])
+    return r
+ns["git_stream"] = wrap
 docs = ns["wiki_documents"]("https://gitlab.com/g/z.wiki.git",
                             datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc), b)
 rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 rss = rss if sys.platform == "darwin" else rss * 1024
-print(json.dumps({{"sizes": {{n: len(x) for _, n, x in docs}}, "read": ns["READ"]["last"], "rss": rss}}))
+print(json.dumps({{"sizes": {{n: len(x) for _, n, x, _ in docs}}, "read": max(reads), "rss": rss}}))
 """
         r = subprocess.run([sys.executable, "-c", prog], capture_output=True, text=True,
                            env=dict(self.env(), CC_CORPUS_FORGE=f"file://{forge}"), timeout=600)
@@ -1583,7 +1592,7 @@ print(json.dumps({{"sizes": {{n: len(x) for _, n, x in docs}}, "read": ns["READ"
         site = "https://toyguard.example.org"
         page = b"<!doctype html><html><body><p>" + b"word " * 500 + b"</p><a href=\"/docs/ok.html\">a</a>" + \
                b"<a href=\"/secret/h.html\">b</a></body></html>"
-        caps = {f"{site}/docs": {SNAPSHOT: page}, f"{site}/docs/ok.html": {SNAPSHOT: page},
+        caps = {f"{site}/docs/": {SNAPSHOT: page}, f"{site}/docs/ok.html": {SNAPSHOT: page},
                 f"{site}/secret/h.html": {SNAPSHOT: page}}
         a = Archive(caps)
         self.addCleanup(a.close)
@@ -1634,6 +1643,825 @@ esac
         r = subprocess.run(["git", "status", "--porcelain", "--", "p-intent/corpus"], cwd=str(d), capture_output=True,
                            text=True)
         self.assertNotIn(".staged.txt", r.stdout)
+
+
+def stub_git(tmp, name, script):
+    """A stand-in `git` on PATH that runs script (sh), for the reads of
+    git_stream; it ignores its arguments."""
+    d = tmp / f"git-{name}"
+    d.mkdir()
+    (d / "git").write_text("#!/bin/sh\n" + script + "\n")
+    (d / "git").chmod(0o755)
+    return d
+
+
+class TestCorpusSafeToStage(CorpusBase):
+    """What must hold before a document of the corpus is staged: the reads of
+    git bounded and killed, the filter's output recomputed by the lint, the
+    fold and the seeds tightened."""
+
+    M = corpus_module()
+    NAMES3 = ["aa_change_hat", "aa_profile", "kmalloc"]
+
+    def with_path(self, d):
+        saved = os.environ["PATH"]
+        os.environ["PATH"] = f"{d}:{saved}"
+        self.addCleanup(os.environ.__setitem__, "PATH", saved)
+
+    # --- the reads of git ---------------------------------------------------
+
+    def test_listing_is_bounded(self):
+        """A wiki whose top level has 100,000 entries: the listing is read to
+        its bound only, the wiki is refused as `size`, and the memory of the
+        process stays small."""
+        work = self.tmp / "wide"
+        self.git(self.tmp, "init", "-q", "--bare", str(work))
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=str(work), input=b"# p\n" + b"w " * 200,
+                              capture_output=True, check=True).stdout.decode().strip()
+        tree_in = "".join(f"100644 blob {blob}\tP{i:06}.md\n" for i in range(100000)).encode()
+        tree = subprocess.run(["git", "mktree"], cwd=str(work), input=tree_in, capture_output=True,
+                              check=True).stdout.decode().strip()
+        env = dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z", GIT_AUTHOR_DATE="2026-01-01T00:00:00Z",
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+        commit = subprocess.run(["git", "commit-tree", tree, "-m", "w"], cwd=str(work), capture_output=True,
+                                check=True, env=env).stdout.decode().strip()
+        self.git(work, "update-ref", "refs/heads/main", commit)
+        self.git(work, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.git(work, "config", "uploadpack.allowFilter", "true")
+        forge = self.tmp / "forge"
+        (forge / "gitlab.com/g").mkdir(parents=True)
+        shutil.move(str(work), str(forge / "gitlab.com/g/w.wiki.git"))
+        prog = f"""
+import datetime, json, resource, sys
+ns = {{"__name__": "cc_f3_corpus"}}
+exec(compile(open({str(CORPUS_MOD)!r}).read(), "m", "exec"), ns)
+orig, reads = ns["git_stream"], []
+def wrap(*a, **k):
+    r = orig(*a, **k)
+    reads.append((a[0][0], r[2]))
+    return r
+ns["git_stream"] = wrap
+out = ns["wiki_documents"]("https://gitlab.com/g/w.wiki.git",
+                           datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc), ns["Budget"]())
+rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+rss = rss if sys.platform == "darwin" else rss * 1024
+print(json.dumps({{"out": out if isinstance(out, str) else len(out), "reads": reads, "rss": rss}}))
+"""
+        r = subprocess.run([sys.executable, "-c", prog], capture_output=True, text=True,
+                           env=dict(self.env(), CC_CORPUS_FORGE=f"file://{forge}"), timeout=600)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout.strip().split("\n")[-1])
+        self.assertEqual(out["out"], "size")
+        listing = [n for cmd, n in out["reads"] if cmd == "ls-tree"]
+        self.assertEqual(listing, [self.M["LISTING_BYTES"] + 1])
+        self.assertLess(out["rss"], 120 * 1024 * 1024)
+
+    def test_deadline_kills_the_group(self):
+        """A git that hangs: the timer kills its whole process group at the
+        deadline (the child it started too), and the read is not complete."""
+        pidfile = self.tmp / "child.pid"
+        self.with_path(stub_git(self.tmp, "hang", f"sleep 60 & echo $! > '{pidfile}'; wait"))
+        start = time.monotonic()
+        complete, out, n = self.M["git_stream"](["cat-file", "blob", "x"], str(self.tmp), 1000, 1)
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertFalse(complete)
+        pid = int(pidfile.read_text())
+        time.sleep(0.2)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_kill_at_the_bound(self):
+        """Past the bound the group is killed at once, not at the deadline."""
+        self.with_path(stub_git(self.tmp, "flood", "trap '' PIPE; head -c 5000 /dev/zero; sleep 60"))
+        start = time.monotonic()
+        complete, out, n = self.M["git_stream"](["cat-file", "blob", "x"], str(self.tmp), 1000, 30)
+        self.assertLess(time.monotonic() - start, 10, "killed at the bound, not at the deadline")
+        self.assertEqual((complete, len(out), n), (False, 1001, 1001))
+
+    def test_no_partial_page(self):
+        """A git that writes part of a page and fails gives no page."""
+        self.with_path(stub_git(self.tmp, "fail", "printf 'part of a page'; exit 1"))
+        self.assertEqual(self.M["git_blob"]("x", str(self.tmp)), (None, "fetch"))
+
+    def test_git_env_is_c_and_grouped(self):
+        env = self.M["git_env"](str(self.tmp))
+        self.assertEqual((env["LC_ALL"], env["LANG"]), ("C", "C"))
+        pidfile = self.tmp / "pg"
+        self.with_path(stub_git(self.tmp, "pg", f"ps -o pgid= -p $$ > '{pidfile}'; ps -o pgid= -p $PPID >> '{pidfile}'"))
+        self.M["git_stream"](["x"], str(self.tmp), 100, 10)
+        own, parent = pidfile.read_text().split()
+        self.assertNotEqual(own, parent, "git leads a process group of its own")
+
+    def test_budget_rows_and_refused_clone(self):
+        """The pages left when the budget ends are rows; a clone refused by the
+        server's answer is counted."""
+        work = self.tmp / "three"
+        work.mkdir()
+        for i in range(3):
+            (work / f"P{i}.md").write_text(f"# P{i}\n" + "word " * 200)
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True, env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/g/t.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        import datetime as dt
+        before = dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc)
+        saved = dict(os.environ)
+        try:
+            os.environ["CC_CORPUS_FORGE"] = f"file://{forge}"
+            b = self.M["Budget"]()
+            self.assertEqual(self.M["wiki_documents"]("https://gitlab.com/g/t.wiki.git", before, b), "no-resolution")
+            self.assertGreater(b.bytes, 0, "the refused clone is counted")
+            self.git(repo, "config", "uploadpack.allowFilter", "true")
+            b = self.M["Budget"]()
+            b.requests = self.M["BUDGET"]["requests"]
+            docs = self.M["wiki_documents"]("https://gitlab.com/g/t.wiki.git", before, b)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        self.assertEqual([(n, why) for _, n, _, why in docs], [("P0.md", "budget"), ("P1.md", "budget"),
+                                                               ("P2.md", "budget")])
+
+    def test_refused_clone_is_counted(self):
+        """A server that ignores the filter sends a whole repository; the size
+        limit stops the clone, git removes what arrived, and it still counts
+        in the budget."""
+        import base64
+        import datetime as dt
+        work = self.tmp / "heavy"
+        work.mkdir()
+        (work / "Random.md").write_bytes(base64.b64encode(os.urandom(24 * 1024 * 1024)))
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True, env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/g/h.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        saved = dict(os.environ)
+        try:
+            os.environ["CC_CORPUS_FORGE"] = f"file://{forge}"
+            b = self.M["Budget"]()
+            out = self.M["wiki_documents"]("https://gitlab.com/g/h.wiki.git",
+                                           dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc), b)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        self.assertEqual(out, "no-resolution")
+        self.assertGreater(b.bytes, 1024 * 1024, "what arrived before the limit counts")
+
+    # --- the fold and the patterns --------------------------------------------
+
+    def test_more_spellings(self):
+        pats = self.M["name_patterns"](self.NAMES3 + ["foo_bar", "list", "café_notes"])
+        for para in ("aa_́change_hat here", "the [aa_change](https://x.org/u)_hat page",
+                     "see [kmalloc](https://x.org/u)(9)", "roff \\fCaa_profile\\fR here", "in \\foo_bar path",
+                     ".BR \\%aa_change_hat (2)", "about 100%aa_profile use", "if a < 2 then aa_<b>change</b>_hat and c > d",
+                     "the café_notes file"):
+            with self.subTest(para=para):
+                self.assertIsNotNone(self.M["leaks"](para, pats))
+        self.assertIsNone(self.M["leaks"]("it calls sys_set_robust_list() here", pats), "a common word after _")
+        self.assertEqual(self.M["leaks"]("see _kmalloc_(9)", pats), "call")
+
+    def test_hosts(self):
+        r = lambda u: self.M["seed_refusal"](self.M["normal_url"](u))  # noqa: E731
+        self.assertEqual(r("https://github%2ecom/a/b"), "seed-is-repository")
+        self.assertEqual(r("https://" + "a" * 70 + ".example.org/x"), "seed-host")
+        self.assertEqual(self.M["canonical"]("https://x.org//a/b")[2], "/a/b")
+
+    def test_sentences(self):
+        snts = [s for _, s in self.M["sentences"]("§1\n# H\n\n- a profile must deny\n- the rest is allowed\n\n"
+                                                  "It ends. then another one.\n")]
+        self.assertEqual(snts, ["a profile must deny", "the rest is allowed", "It ends.", "then another one."])
+
+    def test_tree_locators_are_exempt(self):
+        pats = self.M["name_patterns"](["README"])
+        self.assertEqual(self.M["locator_words"]("tree:src/toyguard/README.md"), "tree:src/toyguard/README.md")
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d, "README\nREADME.md\n")
+        st = {r["locator"]: r["status"] for r in self.corpus(d)}
+        self.assertEqual(st["tree:src/toyguard/README.md"], "quarantined unscreened")
+        self.assertIsNotNone(pats)
+
+    # --- what the lint recomputes ---------------------------------------------
+
+    def filtered_project(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        return d
+
+    def set_cell(self, d, rid, key, value):
+        lines = (d / "p-intent/CORPUS.tsv").read_text().split("\n")
+        head = lines[0].split("\t")
+        out = [lines[0]]
+        for l in lines[1:]:
+            if l:
+                cells = dict(zip(head, l.split("\t")))
+                if cells["id"] == rid:
+                    cells[key] = value
+                out.append("\t".join(cells[k] for k in head))
+        (d / "p-intent/CORPUS.tsv").write_text("\n".join(out) + "\n")
+
+    def test_lint_recomputes_the_filter(self):
+        d = self.filtered_project()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        f = d / f"p-intent/corpus/{row['id']}.staged.txt"
+        f.write_text(f.read_text().replace("toyguard", "toyguard and more words", 1))
+        self.set_cell(d, row["id"], "staged-sha256", hashlib.sha256(f.read_bytes()).hexdigest())
+        self.assertIn(f"FAIL C-S3 {row['id']}: the filtered text is not the one the filter gives", self.lint(d).stdout)
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        self.set_cell(d, row["id"], "status", "quarantined redacted")
+        self.assertIn(f"FAIL C-S3 {row['id']}: status 'quarantined redacted'", self.lint(d).stdout)
+
+    def test_lint_recomputes_the_candidates(self):
+        d = self.filtered_project()
+        cf = d / "p-intent/candidates.tsv"
+        cf.write_text(cf.read_text() + "C99\tD1\t§1\ttoyguard must deny everything.\n")
+        self.assertIn("FAIL C-S7 corpus: candidates.tsv or a budget status is not what", self.lint(d).stdout)
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        self.set_cell(d, row["id"], "status", "deferred")
+        self.assertIn("FAIL C-S7 corpus: candidates.tsv or a budget status", self.lint(d).stdout)
+
+    def test_refetch_key_covers_blocked(self):
+        d = self.filtered_project()
+        row = next(r for r in self.corpus(d) if r["status"].startswith("blocked"))
+        self.set_cell(d, row["id"], "status", "quarantined unscreened")
+        self.assertIn("FAIL C-S1 corpus: not re-fetched", self.lint(d).stdout)
+
+    def test_locator_clause_of_cs3(self):
+        d = self.filtered_project()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        self.set_cell(d, row["id"], "locator", "git:https://gitlab.com/t/t.wiki.git@" + "d" * 40 + ":aa_profile.md")
+        self.assertIn(f"FAIL C-S3 {row['id']}: name in the title or the locator", self.lint(d).stdout)
+
+    # --- seeds, links, ages -----------------------------------------------------
+
+    def test_directory_seed_and_malformed_link(self):
+        site = "https://toyguard.example.org"
+        page = (b"<!doctype html><html><body><p>" + b"word " * 500 + b"</p><a href=\"/p/2.0/ok.html\">a</a>"
+                b"<a href=\"/p/other.html\">b</a><a href=\"http://[server/x\">c</a></body></html>")
+        caps = {f"{site}/p/2.0/": {SNAPSHOT: page}, f"{site}/p/2.0/ok.html": {SNAPSHOT: page},
+                f"{site}/p/other.html": {SNAPSHOT: page}}
+        a = Archive(caps)
+        self.addCleanup(a.close)
+        d = self.project("--target-public", "--corpus-seed", f"K1={site}/p/2.0/")
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"K1\t{site}/p/2.0/\tdeclared", (d / "p-intent/corpus-seeds.tsv").read_text())
+        self.assertTrue([h for h in a.hits if "p/2.0/ok.html" in h])
+        self.assertFalse([h for h in a.hits if "p/other.html" in h], "outside the declared directory")
+        self.assertTrue([x for x in self.corpus(d) if x["status"] == "blocked malformed-link"])
+
+    def test_ages(self):
+        r = self.autowp("--c", "--driver", "cc", "--harness", "none", "--depth-format", "3", "--corpus-age", "13", "no")
+        self.assertEqual(r.returncode, 2)
+        r = self.autowp("--c", "--driver", "cc", "--harness", "none", "--corpus-age", "30", "no")
+        self.assertEqual(r.returncode, 2)
+        d = self.project()
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        m["corpus_age"] = 13
+        (d / "config/auto-wp.json").write_text(json.dumps(m))
+        e = self.tmp / "zqx-age13"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated")
+        r = self.run_in(e, "bin/cc-corpus.sh", "fetch", "p")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("at least 14", r.stderr)
+
+    # --- both sides of each bound -------------------------------------------------
+
+    def test_bounds(self):
+        pats = self.M["name_patterns"](self.NAMES3)
+        # 20% redacted stays unscreened; 21% is quarantined (through expected_filter).
+        for red, word in ((20, None), (21, "quarantined redacted")):
+            text = "\n\n".join(["clean " * 79 + "clean", "aa_profile " + "x " * (red - 2) + "x"] +
+                               (["clean " * (100 - 80 - red - 1) + "clean"] if 100 - 80 - red > 0 else []))
+            total = len(text.split())
+            staged, n, got = self.M["expected_filter"]({"locator": "tree:x"}, text, pats)
+            with self.subTest(red=red, total=total):
+                self.assertEqual(n, red)
+                self.assertEqual(got, word if red * 100 > 20 * total else None)
+        # The density: 15 marks per 100 words passes, 16 is a code shape.
+        for marks, want in ((15, None), (16, "shape")):
+            para = " ".join(["w;" if i < marks else "w" for i in range(100)])
+            with self.subTest(marks=marks):
+                self.assertEqual(self.M["leaks"](para, pats), want)
+        # The whole-word rule of a name with an underscore: inside a longer word
+        # that does not start with it, no match.
+        self.assertIsNone(self.M["leaks"]("the xaa_profile word", pats))
+
+
+class TestCorpusRecordIntegrity(CorpusBase):
+    """The record holds one row per line, and every kept row has a recorded
+    text that C-S3 makes again."""
+
+    M = corpus_module()
+
+    def manifest_project(self, name, **keys):
+        """A format-3 project whose pinned manifest holds keys."""
+        d = self.project()
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        m.update(keys)
+        (d / "config/auto-wp.json").write_text(json.dumps(m))
+        e = self.tmp / name
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated")
+        return e
+
+    def test_a_page_name_cannot_write_rows(self):
+        """A wiki page whose name holds tabs and a line end is one blocked row,
+        its name with those replaced; the record keeps one row per line."""
+        g = self.wiki()
+        repo = self.tmp / "forge/gitlab.com/toyguard/toyguard.wiki.git"
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=str(repo), input=b"# x\n" + b"w " * 200,
+                              capture_output=True, check=True).stdout.decode().strip()
+        head = self.git(repo, "rev-parse", "HEAD").strip()
+        listing = subprocess.run(["git", "ls-tree", "-z", head], cwd=str(repo), capture_output=True,
+                                 check=True).stdout
+        evil = "Note\tK1\tstaged\ttree:README.md\nD900\tK1\tstaged\ttree:README.md.md"
+        tree = subprocess.run(["git", "mktree", "-z"], cwd=str(repo), input=listing + f"100644 blob {blob}\t{evil}".encode()
+                              + b"\0", capture_output=True, check=True).stdout.decode().strip()
+        env = dict(self.env(), GIT_COMMITTER_DATE="2026-01-02T00:00:00Z", GIT_AUTHOR_DATE="2026-01-02T00:00:00Z",
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+        commit = subprocess.run(["git", "commit-tree", tree, "-p", head, "-m", "a page"], cwd=str(repo),
+                                capture_output=True, check=True, env=env).stdout.decode().strip()
+        self.git(repo, "update-ref", "HEAD", commit)
+        a = self.archive()
+        d = self.project("--target-public")
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url, **g)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = [l for l in (d / "p-intent/CORPUS.tsv").read_text().split("\n")[1:] if l]
+        self.assertTrue(all(len(l.split("\t")) == 15 for l in lines), "one row per line, 15 cells each")
+        rows = self.corpus(d)
+        named = [x for x in rows if x["status"] == "blocked name"]
+        self.assertEqual(len(named), 1)
+        self.assertIn("Note?K1?staged?tree:README.md?D900", named[0]["locator"])
+        self.assertFalse([x for x in rows if x["id"] == "D900"])
+
+    def test_cell_counts(self):
+        with tempfile.TemporaryDirectory() as t:
+            rec = self.M["Record"](str(Path(t) / "p"))
+            # A blocked row is cleaned; a kept one refuses the character.
+            self.assertEqual(rec.add("K1", "blocked x", "seed:a\tb")["locator"], "seed:a?b")
+            with self.assertRaises(ValueError):
+                rec.add("K1", "quarantined unfiltered", "tree:a\tb")
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        f = d / "p-intent/CORPUS.tsv"
+        lines = f.read_text().split("\n")
+        f.write_text("\n".join(lines[:2] + [lines[1].replace("\t", "\textra\t", 1).replace("D1", "D77", 1)] +
+                               lines[2:]))
+        self.assertIn("FAIL C-S0 D77: a line of 16 cells, not 15", self.lint(d).stdout)
+        # A shorter line too: 14 cells, which zip would have read as a row.
+        cells = lines[1].split("\t")
+        f.write_text("\n".join(lines[:2] + ["\t".join(["D78"] + cells[1:-1])] + lines[2:]))
+        self.assertIn("FAIL C-S0 D78: a line of 14 cells, not 15", self.lint(d).stdout)
+
+    def test_no_recorded_text(self):
+        """A kept row whose text digest is removed, with a filtered text written
+        by hand full of candidates and names: C-S3 fails, C-S7 counts nothing
+        of it, and the corpus does not pass."""
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        f = d / f"p-intent/corpus/{row['id']}.staged.txt"
+        f.write_text(" ".join(f"Rule {i}: toyguard must deny toyguard_file_open." for i in range(139)) + "\n")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "text-sha256", "-")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "staged-sha256", hashlib.sha256(f.read_bytes()).hexdigest())
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "candidates", "p").returncode, 0)
+        r = self.lint(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"FAIL C-S3 {row['id']}: no recorded text", r.stdout)
+        self.assertRegex(r.stdout, r"FAIL C-S7 corpus: [0-9] candidate sentences")
+        # With its text file gone too, the row is still not counted (and the lint does not fail on it).
+        (d / f"p-intent/corpus/{row['id']}.txt").unlink()
+        r = self.lint(d)
+        self.assertIn(f"FAIL C-S3 {row['id']}: no recorded text", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_redacted_count_and_deferred_rows(self):
+        d = self.manifest_project("zqx-def", corpus_words=250)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d, "\n".join(TestCorpusSafeToStage.NAMES3) + "\n")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        rows = self.corpus(d)
+        live = next(r for r in rows if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, live["id"], "redacted", "7")
+        self.assertIn(f"FAIL C-S3 {live['id']}: the filtered text is not the one the filter gives", self.lint(d).stdout)
+        self.filter(d, "\n".join(TestCorpusSafeToStage.NAMES3) + "\n")
+        deferred = next(r for r in self.corpus(d) if r["status"] == "deferred")
+        f = d / f"p-intent/corpus/{deferred['id']}.staged.txt"
+        f.write_text(f.read_text() + "\nmore words\n")
+        TestCorpusSafeToStage.set_cell(self, d, deferred["id"], "staged-sha256",
+                                       hashlib.sha256(f.read_bytes()).hexdigest())
+        self.assertIn(f"FAIL C-S3 {deferred['id']}: the filtered text is not the one the filter gives",
+                      self.lint(d).stdout)
+
+    def test_the_count_is_the_recomputed_one(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        cf = d / "p-intent/candidates.tsv"
+        cf.write_text(cf.read_text() + "".join(f"C{90 + i}\tD1\t§1\ttoyguard must deny {i}.\n" for i in range(200)))
+        out = self.lint(d).stdout
+        self.assertIn("FAIL C-S7 corpus: 3 candidate sentences (under 100)", out)
+
+    def test_caps_and_ranking(self):
+        """The caps are inclusive, the candidate cap holds, and the denser
+        document is kept first."""
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        per = {}
+        for r in self.corpus(d):
+            if r["status"] == "quarantined unscreened":
+                staged = (d / f"p-intent/corpus/{r['id']}.staged.txt").read_text()
+                n = sum(1 for _, s in self.M["sentences"](staged) if self.M["CANDIDATE"].search(s))
+                per[r["locator"]] = (n, len(staged.split()))
+        (dense, (dn, dw)), (sparse, _) = sorted(per.items(), key=lambda x: -x[1][0] / x[1][1])
+        for keys, kept in (({"corpus_words": dw}, {dense}), ({"corpus_words": dw - 1}, set()),
+                           ({"corpus_candidates": dn}, {dense})):
+            e = self.manifest_project(f"zqx-cap-{len(self.tmp.name)}-{sorted(keys.items())[0][1]}-{sorted(keys)[0]}",
+                                      **keys)
+            self.assertEqual(self.run_in(e, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+            self.filter(e)
+            got = {r["locator"] for r in self.corpus(e) if r["status"] == "quarantined unscreened"}
+            with self.subTest(keys=keys):
+                self.assertEqual(got, kept)
+
+    def test_cs4_no_seed_row(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "class", "K1")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "seed", "tree:99")
+        self.assertIn(f"FAIL C-S4 {row['id']}: seed tree:99 (no seed row)", self.lint(d).stdout)
+
+    def test_listing_read_without_lazy_fetch_and_whole(self):
+        """The listing is read with no lazy fetch, and one git did not end
+        well is no listing."""
+        self.wiki()
+        import datetime as dt
+        calls = []
+        orig = self.M["git_stream"]
+
+        def wrap(args, cwd, limit, seconds, lazy=True):
+            calls.append((args[0], lazy))
+            r = orig(args, cwd, limit, seconds, lazy=lazy)
+            return (False, r[1], r[2]) if args[0] == "ls-tree" and mode[0] == "broken" else r
+        mode = ["ok"]
+        self.M["git_stream"] = wrap
+        saved = dict(os.environ)
+        try:
+            os.environ["CC_CORPUS_FORGE"] = f"file://{self.tmp}/forge"
+            before = dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc)
+            docs = self.M["wiki_documents"]("https://gitlab.com/toyguard/toyguard.wiki.git", before)
+            self.assertIsInstance(docs, list)
+            self.assertIn(("ls-tree", False), calls)
+            mode[0] = "broken"
+            self.assertEqual(self.M["wiki_documents"]("https://gitlab.com/toyguard/toyguard.wiki.git", before),
+                             "no-resolution")
+        finally:
+            self.M["git_stream"] = orig
+            os.environ.clear()
+            os.environ.update(saved)
+
+    def test_timer_is_joined(self):
+        joined = []
+        real = threading.Timer
+
+        class Timer(real):
+            def join(self, *a):
+                joined.append(True)
+                return super().join(*a)
+        import types as types_
+        shim = types_.SimpleNamespace(Timer=Timer, Thread=threading.Thread, Event=threading.Event)
+        saved = self.M["threading"]
+        self.M["threading"] = shim
+        try:
+            self.M["git_stream"](["--version"], str(self.tmp), 1000, 10)
+        finally:
+            self.M["threading"] = saved
+        self.assertEqual(joined, [True])
+
+    def test_refused_clone_counts_the_limit(self):
+        import base64
+        import datetime as dt
+        work = self.tmp / "heavy2"
+        work.mkdir()
+        (work / "Random.md").write_bytes(base64.b64encode(os.urandom(24 * 1024 * 1024)))
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True, env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        repo = self.tmp / "forge/gitlab.com/g/h2.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        saved = dict(os.environ)
+        try:
+            os.environ["CC_CORPUS_FORGE"] = f"file://{self.tmp}/forge"
+            b = self.M["Budget"]()
+            self.M["wiki_documents"]("https://gitlab.com/g/h2.wiki.git", dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc), b)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        self.assertGreaterEqual(b.bytes, self.M["MAX_BYTES"] + self.M["FSIZE_SLACK"])
+
+    def test_abbreviations(self):
+        snts = [s for _, s in self.M["sentences"]("It holds e.g. this. then v1. 2 is out, etc. Fine here.\n")]
+        self.assertEqual(snts, ["It holds e.g. this.", "then v1. 2 is out, etc.", "Fine here."])
+
+
+class TestCorpusFromTheBytes(CorpusBase):
+    """The recorded text is made again from the recorded bytes; a tree row
+    is a document of the baseline; the refs of a wiki are read bounded."""
+
+    M = corpus_module()
+
+    def ready(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        return d
+
+    def test_invented_text_fails(self):
+        """D1.txt replaced by invented sentences, its digest updated, filter,
+        candidates and the re-fetch run again: the text is not the one its
+        bytes give."""
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        t = d / f"p-intent/corpus/{row['id']}.txt"
+        t.write_text(" ".join(f"Rule {i}: toyguard must deny request {i}." for i in range(139)) + "\n")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "text-sha256", hashlib.sha256(t.read_bytes()).hexdigest())
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        r = self.lint(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"FAIL C-S1 {row['id']}: the recorded text is not the one its bytes give", r.stdout)
+
+    def test_the_fixture_texts_are_the_bytes(self):
+        d = self.ready()
+        self.assertNotIn("FAIL C-S1", self.lint(d).stdout)
+
+    def test_a_pdf_needs_its_extractor(self):
+        why = self.M["reextract_problem"]({"extractor": "gs-0.0-txtwrite", "license": "unknown"}, b"%PDF-1.7 x", "text")
+        self.assertIn("cannot be made again", why)
+
+    def test_no_bytes_digest_fails(self):
+        """A held row whose sha256 and bytes are `-`, its text invented with
+        its digest updated, filter, candidates and the re-fetch run again:
+        C-S0 fails it, C-S1 reads it, and the re-fetch refuses it."""
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        t = d / f"p-intent/corpus/{row['id']}.txt"
+        t.write_text(" ".join(f"Rule {i}: toyguard must deny request {i}." for i in range(139)) + "\n")
+        for k, v in (("sha256", "-"), ("bytes", "-"),
+                     ("text-sha256", hashlib.sha256(t.read_bytes()).hexdigest())):
+            TestCorpusSafeToStage.set_cell(self, d, row["id"], k, v)
+        self.filter(d)
+        r = self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(row["id"], r.stdout)
+        out = self.lint(d).stdout
+        self.assertIn(f"FAIL C-S0 {row['id']}: no sha256 (-)", out)
+        self.assertIn(f"FAIL C-S1 {row['id']}: sha256 mismatch", out)
+
+    def test_kept_row_form(self):
+        """Each cell and file C-S0 asks of a kept row."""
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        problem = self.M["kept_form_problem"]
+        cwd = os.getcwd()
+        os.chdir(d)
+        try:
+            self.assertIsNone(problem("p", row))
+            for k, v, why in (("text-sha256", "-", "no text-sha256"), ("staged-sha256", "ab", "no staged-sha256"),
+                              ("bytes", "-", "bytes or redacted"), ("redacted", "x", "bytes or redacted"),
+                              ("extractor", "-", "not an extractor"), ("extractor", "strip-html-1", "not an extractor"),
+                              ("license", "mine", "not a licence")):
+                self.assertIn(why, problem("p", dict(row, **{k: v})), k)
+            for ext in ("txt", "staged.txt") + (() if row["locator"].startswith("tree:") else ("bytes",)):
+                f = d / f"p-intent/corpus/{row['id']}.{ext}"
+                saved = f.read_bytes()
+                f.unlink()
+                self.assertIn("a file is missing", problem("p", row), ext)
+                f.write_bytes(saved)
+        finally:
+            os.chdir(cwd)
+
+    def test_the_size_is_the_bytes(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "bytes", str(int(row["bytes"]) + 1))
+        self.assertIn(f"FAIL C-S1 {row['id']}: sha256 mismatch", self.lint(d).stdout)
+
+    def test_deferred_rows_are_read(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "status", "deferred")
+        t = d / f"p-intent/corpus/{row['id']}.txt"
+        t.write_text(t.read_text() + "x")
+        self.assertIn(f"FAIL C-S1 {row['id']}: sha256 mismatch (text)", self.lint(d).stdout)
+
+    def test_the_extractor_is_compared(self):
+        """A Markdown row whose extractor cell names another extractor, and
+        an HTML row recorded by another Python: the text cannot be made."""
+        md = b"# Title\n\n" + b"word " * 200 + b"\n"
+        text = self.M["normal_form"](md.decode())
+        for e in (self.M["HTML_EXTRACTOR"], "gs-10.0-txtwrite", "-"):
+            why = self.M["reextract_problem"]({"extractor": e, "license": "unknown"}, md, text)
+            self.assertIn("do not give a text with the extractor", why, e)
+        self.assertIsNone(self.M["reextract_problem"]({"extractor": "markdown-as-is", "license": "unknown"}, md, text))
+        page = b"<html><body><p>" + b"word " * 200 + b"</p></body></html>"
+        got, ext, _, _ = self.M["extract"](page, "html")
+        self.assertEqual(ext, f"strip-html-1-py{sys.version_info[0]}.{sys.version_info[1]}")
+        why = self.M["reextract_problem"]({"extractor": "strip-html-1-py3.0", "license": "unknown"}, page,
+                                          self.M["normal_form"](got))
+        self.assertIn("do not give a text with the extractor", why)
+
+    def test_the_licence_is_made_again(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        other = "open" if row["license"] != "open" else "unknown"
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "license", other)
+        self.assertIn(f"FAIL C-S1 {row['id']}: the licence {other} is not the one its text gives", self.lint(d).stdout)
+
+    def test_control_characters_in_a_malformed_link(self):
+        """A malformed link with U+0001 or a form feed is a blocked row, its
+        locator cleaned; a kept row still refuses a control character."""
+        rec = self.M["Record"](str(self.tmp / "q"))
+        out = self.M["usable_links"](rec, "K1", "https://toyguard.example.org/", [
+            "http://[ser\x01ver/x", "http://[ser\x0cver/x", "/docs/ok.html"], "declared:1")
+        self.assertEqual(out, ["/docs/ok.html"])
+        self.assertEqual([(r["status"], r["locator"]) for r in rec.rows],
+                         [("blocked malformed-link", "link:http://[ser?ver/x")] * 2)
+        with self.assertRaises(ValueError):
+            rec.add("K1", "quarantined unfiltered", "tree:a\x01b")
+
+    def test_control_characters_in_a_well_formed_link(self):
+        """A page of the seed with links under its prefix whose path holds
+        U+0001 or a form feed, both captured by the archive: the fetch ends
+        well, each link a blocked malformed-link row with its locator
+        cleaned, and no request is made for them."""
+        d = self.project("--target-public")
+        site = "https://toyguard.example.org"
+        home = (DEPTH3_FIX / "corpus/home.html").read_bytes().replace(
+            b"</p>", b' <a href="/docs/a\x01b.html">one</a> <a href="/docs/c\x0cd.html">two</a></p>', 1)
+        a = Archive({site: {SNAPSHOT: home},
+                     f"{site}/docs/a\x01b.html": {SNAPSHOT: b"<html>x</html>"},
+                     f"{site}/docs/c\x0cd.html": {SNAPSHOT: b"<html>x</html>"}})
+        self.addCleanup(a.close)
+        r = self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        bad = sorted(r["locator"] for r in self.corpus(d) if r["status"] == "blocked malformed-link")
+        self.assertEqual(bad, ["link:/docs/a?b.html", "link:/docs/c?d.html"])
+        self.assertFalse([h for h in a.hits if "/docs/a" in h or "/docs/c" in h])
+
+    def test_http_get_refuses_what_http_client_refuses(self):
+        """A URL with a control character, or one http.client refuses (a
+        space), is Blocked as malformed-link: nothing raises out of the fetch."""
+        for u in ("http://127.0.0.1:9/a\x01b", "http://127.0.0.1:9/a\x0cb", "http://127.0.0.1:9/a b"):
+            with self.assertRaises(self.M["Blocked"]) as e:
+                self.M["http_get"](u)
+            self.assertEqual(str(e.exception), "malformed-link", u)
+
+    def test_tree_row_outside_the_baseline(self):
+        """A tree row naming a file written after the pin, with a tree seed:
+        C-S2 fails and the re-fetch refuses it."""
+        d = self.ready()
+        (d / "src/toyguard/invented.md").write_text("# invented\n\n" + " ".join(
+            f"Rule {i}: toyguard must deny {i}." for i in range(153)) + "\n")
+        lines = (d / "p-intent/CORPUS.tsv").read_text().split("\n")
+        head = lines[0].split("\t")
+        first = dict(zip(head, lines[1].split("\t")))
+        data = (d / "src/toyguard/invented.md").read_bytes()
+        text = self.M["normal_form"](data.decode())
+        (d / "p-intent/corpus/D99.txt").write_text(text)
+        first.update({"id": "D99", "locator": "tree:src/toyguard/invented.md", "sha256": hashlib.sha256(data).hexdigest(),
+                      "text-sha256": hashlib.sha256(text.encode()).hexdigest(), "status": "quarantined unfiltered",
+                      "seed": "tree"})
+        (d / "p-intent/CORPUS.tsv").write_text("\n".join(lines[:-1] + ["\t".join(first[k] for k in head)]) + "\n")
+        self.filter(d)
+        r = self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("D99", r.stdout)
+        self.assertIn("FAIL C-S2 D99: tree document src/toyguard/invented.md is not one of the baseline", self.lint(d).stdout)
+
+    def test_refs_are_read_bounded(self):
+        """A wiki with 100,000 refs: ls-remote is read to its bound only, and
+        the wiki is refused as size."""
+        g = self.wiki()
+        repo = self.tmp / "forge/gitlab.com/toyguard/toyguard.wiki.git"
+        head = self.git(repo, "rev-parse", "HEAD").strip()
+        with open(repo / "packed-refs", "w") as f:
+            f.write("# pack-refs with: peeled fully-peeled sorted\n")
+            for i in range(100000):
+                f.write(f"{head} refs/heads/b{i:06}\n")
+        import datetime as dt
+        reads, orig = [], self.M["git_stream"]
+
+        def wrap(args, cwd, limit, seconds, lazy=True):
+            r = orig(args, cwd, limit, seconds, lazy=lazy)
+            reads.append((args[0], r[2]))
+            return r
+        self.M["git_stream"] = wrap
+        saved = dict(os.environ)
+        try:
+            os.environ.update(g)
+            out = self.M["wiki_documents"]("https://gitlab.com/toyguard/toyguard.wiki.git",
+                                           dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc))
+        finally:
+            self.M["git_stream"] = orig
+            os.environ.clear()
+            os.environ.update(saved)
+        self.assertEqual(out, "size")
+        self.assertEqual([n for cmd, n in reads if cmd == "ls-remote"], [self.M["LISTING_BYTES"] + 1])
+
+
+class TestCorpusCanaries(CorpusBase):
+    """The rows of the fork of CANARIES.md: each edit adds its rule as a FAIL."""
+
+    def test_canaries(self):
+        table = (DEPTH3 / "common/skills/cc7-sl/references/skeleton/CANARIES.md.f3.md").read_text()
+        rows = re.findall(r"^\| (C-S\d) \| (.+) \|$", table, re.M)
+        rules = [r for r, _ in rows]
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        base = self.tmp / "canary-base"
+        shutil.copytree(d, base, symlinks=True)
+        self.assertEqual([l.split()[1] for l in self.fails(self.lint(d))], ["C-S7"])
+
+        def held_row(x):
+            return next(r for r in TestCorpus.corpus(self, x) if r["status"] == "quarantined unscreened")
+
+        def edit(x, rule, what):
+            row = held_row(x)
+            store = x / "p-intent/corpus"
+            if rule == "C-S3" and "no name" in what:
+                f = store / f"{row['id']}.staged.txt"
+                f.write_text(f.read_text().replace("toyguard", "toyguard and more", 1))
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "staged-sha256",
+                                               hashlib.sha256(f.read_bytes()).hexdigest())
+            elif rule == "C-S3" and "digest replaced" in what:
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "text-sha256", "-")
+            elif rule == "C-S0" and "sha256" in what:
+                t = store / f"{row['id']}.txt"
+                t.write_text(" ".join(f"Rule {i}: toyguard must deny {i}." for i in range(150)) + "\n")
+                for k, v in (("sha256", "-"), ("bytes", "-"),
+                             ("text-sha256", hashlib.sha256(t.read_bytes()).hexdigest())):
+                    TestCorpusSafeToStage.set_cell(self, x, row["id"], k, v)
+            elif rule == "C-S0":
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator", "https://toyguard.example.org")
+            elif rule == "C-S1" and "invented" in what:
+                t = store / f"{row['id']}.txt"
+                t.write_text(" ".join(f"Rule {i}: toyguard must deny {i}." for i in range(150)) + "\n")
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "text-sha256",
+                                               hashlib.sha256(t.read_bytes()).hexdigest())
+            elif rule == "C-S1":
+                t = store / f"{row['id']}.txt"
+                t.write_text(t.read_text() + "x")
+            elif rule == "C-S2" and "tree:" in what:
+                (x / "src/toyguard/later.md").write_text("# later\n")
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator", "tree:src/toyguard/later.md")
+            elif rule == "C-S2":
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator",
+                                               "archive:29990101000000:https://toyguard.example.org")
+            elif rule == "C-S3":
+                f = store / f"{row['id']}.staged.txt"
+                f.write_text(f.read_text() + "\nIt calls toyguard_file_open.\n")
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "staged-sha256",
+                                               hashlib.sha256(f.read_bytes()).hexdigest())
+            elif rule == "C-S4":
+                sf = x / "p-intent/corpus-seeds.tsv"
+                sf.write_text(sf.read_text() + "K1\thttps://chosen.example.net\ttree\n")
+            elif rule == "C-S7":
+                cf = x / "p-intent/candidates.tsv"
+                cf.write_text(cf.read_text() + "C99\tD1\t§1\ttoyguard must deny.\n")
+        self.assertEqual(rules, ["C-S0", "C-S0", "C-S1", "C-S1", "C-S2", "C-S2", "C-S3", "C-S3", "C-S3", "C-S4", "C-S7"])
+        for i, (rule, what) in enumerate(rows):
+            x = self.tmp / f"canary-{i}-{rule}"
+            shutil.copytree(base, x, symlinks=True)
+            edit(x, rule, what)
+            with self.subTest(rule=rule, edit=what):
+                self.assertIn(rule, [l.split()[1] for l in self.fails(self.lint(x))])
 
 
 class TestFormat3Scope(Base):

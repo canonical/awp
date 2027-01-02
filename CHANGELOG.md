@@ -12,6 +12,58 @@ under that version.
 
 ### Added
 
+- `cc` driver, depth format 3, revision 4: the corpus is made safe to
+  stage. Nothing is staged yet; the screener and the approval come next.
+  The wiki's top-level listing is read through a pipe bounded at 4 MB (a
+  larger top level refuses the wiki), as a page already is; a page git
+  does not give is `blocked fetch` and never a partial page; the pages left
+  when the budget ends are `blocked budget`; a clone the size limit stops
+  is counted in the budget; every git read waits for its deadline timer to
+  end before the child is reaped. `bin/cc-lint.sh --corpus` no longer takes
+  the filter's output on trust: it makes each filtered text again from the
+  recorded text (the text, the count of redacted words and the status) and
+  `candidates.tsv` with the budget from the filtered texts, and fails on
+  any difference. The re-fetch record covers whether each row is blocked.
+  The fold decodes only the percent-encodings of printable ASCII, undoes
+  every one-letter roff font, removes only what has the shape of a tag in
+  its first copy, and keeps a Markdown link's text in place (so a name cut
+  by a link joins); names are folded like the text; a call matches only
+  after a non-word character. A host that IDNA refuses is refused as
+  `seed-host`, and a host is percent-decoded once. A declared directory
+  seed (ending with `/`) is crawled under itself. A malformed link of a
+  fetched page is a row, not the end of the fetch. Sentences end before any
+  word, and each list item is a sentence. A pinned `corpus_age` under 14 is
+  refused. The level-1 job installs Universal Ctags, so the names list is
+  made with the real tool in CI. A wiki page whose name holds a control
+  character (a tab, a line end) is refused as `blocked name`, since it
+  would have written cells and rows into the record; no cell of the
+  record may hold one, and C-S0 fails a line whose cell count is not the
+  header's. A kept or deferred row with no recorded text fails C-S3 and
+  is not counted by C-S7. A clone the size limit stops counts as the
+  limit. Sentences do not end after `e.g.`, `etc.` or `v1.` when a
+  lower-case word follows. The lint also checks what revision 3's lint
+  took on trust: it makes each held row's text again from its recorded
+  bytes with the recorded extractor (HTML and plain text always; a PDF
+  only with the same Ghostscript version, else the text cannot be
+  checked) and fails C-S1 when the recorded text differs, so a text
+  written by hand with its digest updated no longer passes. A `tree:` row
+  must name an admissible document of the baseline under the source
+  directory (in the baseline, its content unchanged): the lint fails C-S2
+  otherwise, and `verify --refetch` refuses the row. The wiki's
+  `ls-remote` is read through a pipe bounded at 4 MB (more refuses the
+  wiki as `size`), as the listing already is. C-S0 states what a kept
+  row (held or deferred) is: the digests of its bytes, its text and its
+  staged text (64 hexadecimal digits), its size and redacted count as
+  numbers, an extractor and a licence the fetch writes, and its files; so
+  no later rule skips a kept row, and C-S1 reads deferred rows, checks the
+  size against the bytes and makes the licence again from the text. The
+  HTML extractor is named with the Python minor version that ran it
+  (`strip-html-1-py3.12`). A blocked row's locator is cleaned of control
+  characters, so a malformed link holding one is a row, not the end of
+  the fetch. A well-formed link holding a control character is a `blocked
+  malformed-link` row too, and a URL that `http.client` refuses is blocked
+  as `malformed-link` instead of ending the fetch (a page of the seed could
+  stop the fetch that way since revision 2).
 - `cc` driver, depth format 3, revision 3: the corpus of the intent
   author is filtered for the names of the code under study, and its
   candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes
@@ -42,9 +94,9 @@ under that version.
   the size bound (a page of any size costs at most the bound in memory;
   the fetch of revision 2 read a page whole), every git call in its own
   process group with a deadline and a limit on the files it writes, the
-  growth of the clone
-  counted in the fetch budget, a server that ignores the no-blobs filter
-  refused, git in C messages and with `GIT_CEILING_DIRECTORIES`. Hosts are
+  growth of the clone counted in the fetch budget, a server that ignores
+  the no-blobs filter refused, git in C messages and with
+  `GIT_CEILING_DIRECTORIES`. Hosts are
   compared after NFKC and IDNA, `cs.github.com` is denied, a directory
   seed is crawled under itself, and the filtered text of a document of
   unknown licence is not committed. The re-fetch record is keyed on the
