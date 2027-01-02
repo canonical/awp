@@ -9,6 +9,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 COMMIT=d58c6ef13673db600733aa44a0baf1eb4af5b9e9
+UI_TESTS=561   # the tests of the ui suite at this commit
 W=${1:-$(mktemp -d)}
 mkdir -p "$W"
 LOG="$W/ui-suite.log"
@@ -33,10 +34,27 @@ grep -v '^#' "$HERE/tests/ui-expected.txt" | cut -f1 | LC_ALL=C sort -u > "$W/ui
 if ! grep -qx 'Translating creusot-std\.\.\. ok' "$W/ui-suite.txt"; then
     echo "FAIL: creusot-std's translation differs from its goldens (see $LOG)"; exit 1
 fi
-if cmp -s "$W/ui-failed.txt" "$W/ui-expected.txt"; then
-    echo "PASS: the ui suite differs exactly in the $(wc -l < "$W/ui-expected.txt") expected tests ($((SECONDS - start)) s)"
-else
+if ! cmp -s "$W/ui-failed.txt" "$W/ui-expected.txt"; then
     echo "FAIL: the ui suite's differences are not the expected ones:"
     diff "$W/ui-expected.txt" "$W/ui-failed.txt" || true
     exit 1
 fi
+# The same tests must fail the same way: each failing test's block (the
+# golden files it differs from and their differing lines) must equal
+# tests/ui-expected.diff, byte for byte. Another message, another line or a
+# crash of an expected test fails here.
+awk '/^tests\/[^ ]*\.rs: / { inb = ($0 ~ /: failure$/); if (inb) print; next }
+     /^[0-9]+ failures? out of [0-9]+ tests$/ { inb = 0; next }
+     inb { print }' "$W/ui-suite.txt" > "$W/ui-failed.diff"
+if ! cmp -s "$W/ui-failed.diff" "$HERE/tests/ui-expected.diff"; then
+    echo "FAIL: an expected test fails differently:"
+    diff "$HERE/tests/ui-expected.diff" "$W/ui-failed.diff" | head -40 || true
+    exit 1
+fi
+# And the whole suite ran: every test of the pin's suite, the expected ones failing.
+n=$(wc -l < "$W/ui-expected.txt" | tr -d ' ')
+if ! grep -qx "$n failures out of $UI_TESTS tests" "$W/ui-suite.txt"; then
+    echo "FAIL: not '$n failures out of $UI_TESTS tests': $(grep -E '^[0-9]+ failures? out of' "$W/ui-suite.txt" || echo 'no summary line')"
+    exit 1
+fi
+echo "PASS: of the $UI_TESTS tests of the ui suite, exactly the $n expected ones differ, as expected ($((SECONDS - start)) s)"

@@ -1,6 +1,8 @@
 # The tests of Creusot's own `ui` suite (cargo test --test ui) that differ on the tree the creusot SDK
 # builds (Creusot d58c6ef13 with templates/rust/tools/creusot-patches/), one per line, each with the
-# patch it comes from. On the bare pin the suite passes (561 tests). Any other difference fails ui-check.sh.
+# patch it comes from. On the bare pin the suite passes (561 tests). Any other difference fails ui-check.sh,
+# and so does an expected test that fails differently: ui-expected.diff holds each one's block of the
+# suite's output (the golden files it differs from and their differing lines), compared byte for byte.
 tests/should_fail/bug/2254.rs	0002: "and 49 others" for "and 47 others" (two more DeepModel implementors)
 tests/should_fail/impl_trait.rs	0007: the local opaque type is revealed, so the test proves (decided)
 tests/should_fail/unsupported/char_pattern.rs	0006: a `match` on `char` is supported
