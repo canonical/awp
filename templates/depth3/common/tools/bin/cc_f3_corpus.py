@@ -779,7 +779,10 @@ def wiki_documents(url, before, budget=None):
         return "repository"
     with tempfile.TemporaryDirectory() as d:
         src = clone_url(url)
-        if git_neutral("ls-remote", src, cwd=d).returncode != 0:
+        complete, refs, _ = git_stream(["ls-remote", src], d, LISTING_BYTES, DOC_SECONDS)
+        if len(refs) > LISTING_BYTES:
+            return "size"
+        if not complete:
             return "no-resolution"
         c, size = clone_watched(("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w"), d, f"{d}/w")
         if budget is not None:
@@ -1052,6 +1055,25 @@ def write_corpus(prefix, rows):
     paths(prefix)["corpus"].write_text(body, encoding="utf-8")
 
 
+def reextract_problem(r, data, recorded):
+    """Why the recorded text of a row is not the one its bytes give, or None.
+    HTML and plain text are extracted again exactly; a PDF only with the same
+    Ghostscript version as recorded, and otherwise the text cannot be
+    checked, which is a failure."""
+    kind = kind_of(data)
+    if kind == "pdf":
+        gs = shutil.which("gs")
+        v = subprocess.run([gs, "--version"], capture_output=True, text=True).stdout.strip() if gs else None
+        if r["extractor"] != f"gs-{v}-txtwrite":
+            return f"the text cannot be made again (extractor {r['extractor']}, gs here {v or 'absent'})"
+    text, extractor, _, _ = extract(data, kind)
+    if text is None or extractor != r["extractor"]:
+        return f"the bytes do not give a text with the extractor {r['extractor']}"
+    if normal_form(text) != recorded:
+        return "the recorded text is not the one its bytes give"
+    return None
+
+
 def read_corpus(prefix):
     f = paths(prefix)["corpus"]
     if not f.is_file():
@@ -1102,13 +1124,30 @@ def refetch(row):
     return Path(path).read_bytes() if Path(path).is_file() else None
 
 
+def baseline_documents(api, prefix):
+    """The paths of the admissible in-tree documents of the baseline: the
+    documents compute_sources gives under the source directory, each present
+    in the baseline with its content unchanged."""
+    c = api.Campaign(prefix)
+    src = c.toe().get("source_dir")
+    if not isinstance(src, str):
+        return set()
+    return {p for _, p in api.compute_sources(c) if os.path.normpath(p).startswith(os.path.normpath(src) + os.sep)}
+
+
 def verify(api, prefix, again):
     header, rows = read_corpus(prefix)
     if header is None:
         die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
     bad = []
+    tree_docs = baseline_documents(api, prefix)
     for r in rows:
         if r["sha256"] == "-" or r["status"].startswith("blocked"):
+            continue
+        if r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
+            # A tree row that names a file the baseline does not hold is not
+            # re-fetched: no third party could fetch it again.
+            bad.append(r["id"])
             continue
         data = refetch(r) if again else local_bytes(prefix, r)
         if data is None or sha(data) != r["sha256"]:
@@ -1171,6 +1210,13 @@ def lint(api, prefix):
         t = paths(prefix)["store"] / f"{r['id']}.txt"
         if r["text-sha256"] != "-" and (not t.is_file() or sha(t.read_bytes()) != r["text-sha256"]):
             out.append(f"FAIL C-S1 {r['id']}: sha256 mismatch (text)")
+            continue
+        # The recorded text is made again from the recorded bytes, with the
+        # recorded extractor: a text written by hand, digest and all, fails.
+        if r["text-sha256"] != "-":
+            why = reextract_problem(r, data, t.read_text(encoding="utf-8"))
+            if why:
+                out.append(f"FAIL C-S1 {r['id']}: {why}")
     manifest = manifest_digest(rows)
     f = paths(prefix)["refetch"]
     rec = [l.split("\t") for l in (f.read_text().split("\n") if f.is_file() else []) if l]
@@ -1182,6 +1228,12 @@ def lint(api, prefix):
     elif len(mine[-1]) < 4 or mine[-1][3] != "-":
         out.append("FAIL C-S1 corpus: re-fetched through a seam of the tests "
                    f"({mine[-1][3] if len(mine[-1]) > 3 else 'unrecorded'})")
+    # C-S2: a tree document is one the pristine tree gives: an admissible
+    # document of the baseline, unchanged, under the source directory.
+    tree_docs = baseline_documents(api, prefix)
+    for r in rows:
+        if held(r) and r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
+            out.append(f"FAIL C-S2 {r['id']}: tree document {r['locator'][5:]} is not one of the baseline")
     # C-S2: the cut-off from the pin; each locator and each seed.
     cut = cutoff(api).strftime("%Y%m%d%H%M%S")
     if meta.get("pin") != api.pin:

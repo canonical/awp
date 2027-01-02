@@ -11,7 +11,9 @@ row as a FAIL (`tests/test_depth3.py`, `TestCorpusCanaries`).
 |---|---|
 | C-S0 | a held row's locator replaced by a plain URL |
 | C-S1 | the stored text of a held row changed by one byte |
+| C-S1 | the stored text of a held row replaced by invented sentences, its digest updated |
 | C-S2 | a held row's locator replaced by an archive capture after the cut-off |
+| C-S2 | a held row's locator replaced by `tree:` and a file written in the tree after the pin |
 | C-S3 | a listed name appended to a filtered text, its digest updated |
 | C-S3 | a filtered text changed by hand with no name in it, its digest updated |
 | C-S3 | a kept row's text digest replaced by `-` |

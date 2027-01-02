@@ -41,7 +41,17 @@ under that version.
   header's. A kept or deferred row with no recorded text fails C-S3 and
   is not counted by C-S7. A clone the size limit stops counts as the
   limit. Sentences do not end after `e.g.`, `etc.` or `v1.` when a
-  lower-case word follows.
+  lower-case word follows. The lint also checks what revision 3's lint
+  took on trust: it makes each held row's text again from its recorded
+  bytes with the recorded extractor (HTML and plain text always; a PDF
+  only with the same Ghostscript version, else the text cannot be
+  checked) and fails C-S1 when the recorded text differs, so a text
+  written by hand with its digest updated no longer passes. A `tree:` row
+  must name an admissible document of the baseline under the source
+  directory (in the baseline, its content unchanged): the lint fails C-S2
+  otherwise, and `verify --refetch` refuses the row. The wiki's
+  `ls-remote` is read through a pipe bounded at 4 MB (more refuses the
+  wiki as `size`), as the listing already is.
 - `cc` driver, depth format 3, revision 3: the corpus of the intent
   author is filtered for the names of the code under study, and its
   candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes
