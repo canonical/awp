@@ -20,7 +20,7 @@ are built from that tree.
 | `0006-char-switch.patch` | `0a19d1faae0e25ed4a625b7dad97eef87ca473500ca5df5b8f7f84d3ce54ab23` | 2026-12-31 |
 | `0007-reveal-local-opaque-types.patch` | `cb9eb3125f43a8de89945bd7ff4e12d1c48a3854f7da79a270ee61cdf51fdaed` | 2026-12-31 |
 | `0014-trusted-const-opaque.patch` | `f686f0d051cb9785c1062afff6f1a5b867b04315d62844abff9fbf5293b0ebae` | 2026-12-31 |
-| `0015-creusot-std-str-iterators.patch` | `c47abed90c84ba58c76191775cf2cbf9071c9b7606223b23135dcb7b9b98fd14` | 2027-01-02 |
+| `0015-creusot-std-str-iterators.patch` | `c47abed90c84ba58c76191775cf2cbf9071c9b7606223b23135dcb7b9b98fd14` | 2027-01-01 |
 
 The patch files are auto-wp's (https://github.com/canonical/awp,
 `templates/rust/tools/creusot-patches/`, where a README says what each one

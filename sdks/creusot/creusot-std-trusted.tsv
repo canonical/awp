@@ -4,9 +4,13 @@
 # The SDK build regenerates the first three columns and fails when they differ, so a change of the trusted
 # surface (a patch, a new pin) needs this file updated in the same change; the file is installed as
 # share/creusot-std-trusted.tsv and its sha256 is a line of the SDK stamp.
-# kind: trusted, opaque, law, builtin, intrinsic, trivial-if-param, extern-spec, comment (a match in a comment).
-# how: "read" (the lines the carried patches add, read by hand: P2 in std/ffi.rs, P15 in std/str_iter.rs) or
-# "rule" (upstream's lines, kind set by the first keyword the line matches: not read one by one yet).
+# kind: trusted, opaque, law, builtin, intrinsic, trivial-if-param, extern-spec, comment (a match in a comment);
+# law+opaque for a line with both keywords.
+# how: "read" (the lines the carried patches add, read by hand: patch 0002 in std/ffi.rs, patch 0015 in
+# std/str_iter.rs) or "rule" (upstream's lines, kind set mechanically from the keywords the line matches).
+# OWED: the "rule" lines have not been read one by one, and the file has no column for the enclosing macro
+# yet. They are to be read by hand, the macro added, before the first upload of this SDK to the Store:
+# reading them changes this file, hence its sha256 line in the stamp, hence every pin made from the stamp.
 cell/pcell.rs	25	#[trusted(positive(T))]	trusted	rule
 cell/pcell.rs	26	#[opaque]	opaque	rule
 cell/pcell.rs	43	// #[trusted]	comment	rule
@@ -325,9 +329,9 @@ logic/ord.rs	284	    #[builtin("creusot.float.Float32.lt")]	builtin	rule
 logic/ord.rs	303	    #[builtin("creusot.float.Float64.lt")]	builtin	rule
 logic/ra.rs	85	    #[logic(law)]	law	rule
 logic/ra.rs	135	    #[logic(law)]	law	rule
-logic/ra.rs	151	    #[logic(law, opaque)]	law	rule
-logic/ra.rs	163	    #[logic(law, opaque)]	law	rule
-logic/ra.rs	172	    #[logic(law, opaque)]	law	rule
+logic/ra.rs	151	    #[logic(law, opaque)]	law+opaque	rule
+logic/ra.rs	163	    #[logic(law, opaque)]	law+opaque	rule
+logic/ra.rs	172	    #[logic(law, opaque)]	law+opaque	rule
 logic/ra.rs	231	    #[logic(law)]	law	rule
 logic/ra.rs	253	    #[logic(law)]	law	rule
 logic/ra/agree.rs	20	    #[logic(law)]	law	rule

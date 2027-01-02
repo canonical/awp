@@ -16,7 +16,14 @@ checked against the patched tree by the build) and CVC4's licence into
 `creusot-std` module with the provers it ships, and writes the stamp.
 `ui-check.sh` runs Creusot's own `ui` suite on the patched tree (CI's
 `creusot-ui` job): the tests that differ must be those of
-`tests/ui-expected.txt`.
+`tests/ui-expected.txt`, each failing as in `tests/ui-expected.diff`.
+
+**The cargo config is replaced.** `cargo creusot config` no longer exists at
+this Creusot: `setup-project` writes `~/.cargo/config.toml` as one fixed
+content (the `[patch.crates-io]` entry that points `creusot-std` at the
+SDK's sources), at every setup and refresh, and `check-health` checks its
+sha256. Any other key in that file is dropped; put project settings in the
+project's own `.cargo/config.toml`.
 
 > Alt-Ergo 2.6.4 is bundled under the OCamlPro Non-Commercial Purpose License
 > (research use only); see `share/licenses/alt-ergo/` in the SDK. Creusot is

@@ -40,8 +40,9 @@ CC_SCRIPTS := templates/common/tools/bin/cc-actor.sh templates/common/tools/bin/
 SCRIPTS := $(wildcard bin/*.sh tests/lib/*.sh tests/c/*.sh tests/rust/*.sh sdks/*.sh sdks/*/prepare.sh) tests/format3-scope.sh templates/depth3/common/tools/bin/cc-corpus.sh $(CC_SCRIPTS)
 # The cbits gate and the Coq check of its proofs over Z (design/wp-cbits-mask-partition.md).
 SCRIPTS += templates/c/tools/frama-c-patches/wp-cbits-bound-lemmas/coqwp-gate.sh sdks/frama-c-sdk/tests/cases/zcheck/zcheck-run.sh
-# The creusot SDK's checks of its patched tree (design/creusot-sdk-plan.md §3.2).
-SCRIPTS += sdks/creusot/ui-check.sh sdks/creusot/trusted-list.sh
+# The creusot SDK's checks of its patched tree, and awp's Creusot patches.
+SCRIPTS += sdks/creusot/ui-check.sh sdks/creusot/trusted-list.sh \
+	templates/rust/tools/creusot-patches/apply.sh
 # The installers and their release side (design/easy-install.md §9.2).
 SCRIPTS += install/render.sh install/install.sh.in tests/install/vm-test.sh
 
