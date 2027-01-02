@@ -32,3 +32,19 @@ compares the project with its generation commit. So:
   above 3. The
   holds are `format-incomplete`, `format-3-integrity` and
   `format-unsupported` (`cc.md`, the hold table).
+<!-- f3: after: ## Admissible sources of intent -->
+**The corpus of depth format 3** (revision 2 on) is fetched and recorded by
+`bin/cc-corpus.sh fetch PREFIX`, a script with no model in it, into
+`PREFIX-intent/CORPUS.tsv` and `PREFIX-intent/corpus/`. Its seeds are the
+declaration of `config/auto-wp.json` (`corpus_seeds`, written at
+generation) and the pristine tree (the `W:` lines of the maintainer file
+for the scope, and the URLs of the in-tree documents that name the
+target); a seed that is a repository or a denied site is refused before any
+request. It fetches only when `target_public` is true, each document from
+an immutable locator older than the campaign by `CC_CORPUS_AGE` days (an
+archive snapshot, or the commit of a project wiki), and puts its text in one
+normal form. `bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to
+C-S2). **In this revision no document of the corpus is admissible:** each
+is `quarantined unfiltered` until the leak filter and the screener of later
+revisions exist, and the two kinds above are the only sources of intent.
+

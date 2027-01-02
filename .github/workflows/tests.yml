@@ -37,13 +37,13 @@ jobs:
       - name: make lint
         run: make lint PYTHON=python REQUIRE_SHELLCHECK=1
 
-  # A pull request of depth format 3 (a branch feat/depth-format-3-*)
-  # touches no base template outside templates/depth3/ but the four shared
-  # scripts (tests/format3-scope.sh). Other pull requests skip it: a change of
-  # format 2 is held by tests/test_depth3.py (the fixtures it rewrites, the
-  # forks it must decide), not by this.
+  # Every pull request: one that touches templates/depth3/ (a change of
+  # depth format 3, whatever its branch is called) touches no base template
+  # outside it but the four shared scripts (tests/format3-scope.sh); one that
+  # does not passes at once. A change of format 2 is held by
+  # tests/test_depth3.py (the fixtures it rewrites, the forks it must decide).
   format3-scope:
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/depth-format-3-')
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7

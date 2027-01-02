@@ -1,0 +1,16 @@
+List of maintainers (fixture)
+
+TOYGUARD SECURITY MODULE
+M:	A Maintainer <maintainer@toyguard.example.org>
+L:	toyguard@lists.example.org
+S:	Supported
+W:	toyguard.example.org
+B:	https://gitlab.com/toyguard/toyguard/-/issues
+T:	git https://gitlab.com/toyguard/toyguard.git
+C:	irc://irc.example.org/toyguard
+F:	toyguard/
+
+OTHER MODULE
+S:	Maintained
+W:	https://other.example.org
+F:	other/
