@@ -181,6 +181,19 @@ under that version.
 
 ### Fixed
 
+- `bin/ledger`: with no campaign ledger yet, or an empty one, it prints
+  `not yet written: ...` and exits 0 instead of 2, so a campaign still in
+  set-up shows no FAIL. A file named with `--file` or `LEDGER_FILE` that
+  cannot be read still exits 2. `-c vo#` names the second column as `sa#`.
+- `bin/check-delivery`: when several reports are headed with the cycle, the
+  one checked is the report the cycle's commit adds or changes, not the
+  newest by mtime (a thread still in flight); the line names the others and
+  says when it falls back to mtime. `c1b` no longer takes `c1`'s report.
+- `time-loop` (C, Rust): `--dir` on a fresh launch is documented (a new
+  campaign, scoped from its first cycle); under the `fips` driver the
+  pinned `verdicts.tsv` header's second column is `VO#`, as
+  `bin/crosswalk-gen.sh` reads it (an `SA#` header failed every PROVED
+  `fips-ledger.tsv` cell).
 - `sl_disjointness_check.py` (the three copies): the rationale barrier
   check tests that a bound id is declared before it reads its type, instead
   of the loosened `src.get(s, {})` lookup left from outside #153. Since #157

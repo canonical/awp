@@ -2229,18 +2229,41 @@ class TestCampaignTools(AutoWpTestCase):
         # Row cap, and a count of what it dropped.
         r = self.tool(project, "ledger", "-n", "1")
         self.assertIn("2 rows omitted by -n 1", r.stdout)
+        # Column 2 is `VO#` under fips: `vo#` names it as `sa#` does.
+        r = self.tool(project, "ledger", "-u", "inflate", "-c", "unit,vo#")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("zlib/inflate.c\tSA3", r.stdout)
         # --count prints the number only.
         r = self.tool(project, "ledger", "--count", "-s", "VERIFIED")
         self.assertIn("1 matching rows of 3", r.stdout)
-        # No ledger, and none in the project either: exit 2, say where it looked.
+        # No ledger, and none in the project either: a campaign still in
+        # set-up (R-025), so `not yet written`, exit 0, and say where it looked.
         bare = self.tmp / "bare"
         bare.mkdir()
+        env = dict(os.environ, AUTOWP_PROJECT_DIR=str(bare))
+        env.pop("LEDGER_FILE", None)
+        for args in ([], ["--count"]):
+            r = subprocess.run([sys.executable, str(project / "bin/ledger"), *args],
+                               cwd=str(bare), capture_output=True, text=True, timeout=60,
+                               env=env)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(r.stdout.startswith("not yet written: no campaign ledger found"),
+                            r.stdout)
+            self.assertIn("--file", r.stderr)
+        # A ledger found but empty (created, nothing written yet): the same.
+        (bare / "new-analysis-acsl").mkdir()
+        (bare / "new-analysis-acsl/verdicts.tsv").write_text("")
         r = subprocess.run([sys.executable, str(project / "bin/ledger")], cwd=str(bare),
-                           capture_output=True, text=True, timeout=60,
-                           env=dict(os.environ, AUTOWP_PROJECT_DIR=str(bare)))
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("no campaign ledger found", r.stderr)
-        self.assertIn("--file", r.stderr)
+                           capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.startswith("not yet written: "), r.stdout)
+        self.assertIn("is empty", r.stdout)
+        # A file the caller named that does not exist is still an error.
+        r = subprocess.run([sys.executable, str(project / "bin/ledger"),
+                            "--file", str(bare / "missing.tsv")], cwd=str(bare),
+                           capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("cannot read", r.stderr)
 
     def test_ledger_never_writes_the_ledger(self):
         project = self.generate("c")
@@ -2319,6 +2342,56 @@ class TestCampaignTools(AutoWpTestCase):
         r = self.tool(project, "check-delivery", "194")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("c194 DELIVERED", r.stdout)
+
+    def test_check_delivery_checks_the_report_of_the_cycles_commit(self):
+        """Two reports headed c1 (2026-12-31-sudo-rs-rmf-2): the one checked is
+        the one the c1 commit holds, not the newer report of a thread still in
+        flight; the other is named; without such a commit the line says the
+        choice is by mtime. A suffixed cycle (c1b) is not c1."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        done, flight = campaign / "units/charstream", campaign / "units/alias_match"
+        for unit in (done, flight):
+            (unit / "logs").mkdir(parents=True)
+        (done / "REPORT.md").write_text("# c1 - VERIFIER report: charstream\n" + "body " * 200)
+        (done / "logs/wp.log").write_text("Valid 9/9\n")
+        git = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        for cmd in (["add", "-A"], ["commit", "-qm", "c1: charstream proved"]):
+            subprocess.run(["git", "-C", str(project), *cmd], check=True, timeout=60,
+                           env=git, capture_output=True)
+        # The in-flight thread writes its report after the commit, newer by mtime.
+        (flight / "REPORT.md").write_text("# c1 - VERIFIER report: alias_match\n" + "wip " * 200)
+        (flight / "logs/wp.log").write_text("")
+        old = (done / "REPORT.md").stat().st_mtime - 60
+        os.utime(done / "REPORT.md", (old, old))
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("c1 DELIVERED | report units/charstream/REPORT.md", r.stdout)
+        self.assertIn("2 reports headed c1, the one commit", r.stdout)
+        self.assertIn("also headed: units/alias_match/REPORT.md", r.stdout)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 1, "one line of output")
+        # A c1 commit that touches neither report: the newest, and the line says why.
+        subprocess.run(["git", "-C", str(project), "commit", "-q", "--allow-empty",
+                        "-m", "c1: ledger note"], check=True, timeout=60, env=git,
+                       capture_output=True)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertIn("report units/alias_match/REPORT.md", r.stdout)
+        self.assertIn("the newest by mtime: commit", r.stdout)
+        self.assertIn("touches none", r.stdout)
+        self.assertIn("also headed: units/charstream/REPORT.md", r.stdout)
+        # c1b's report is not one of c1's, and c1b finds only its own.
+        sub = campaign / "units/c1b"
+        sub.mkdir(parents=True)
+        (sub / "REPORT.md").write_text("# c1b - VERIFIER report: retry\n" + "body " * 200)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertNotIn("c1b/REPORT.md", r.stdout)
+        r = self.tool(project, "check-delivery", "c1b")
+        self.assertIn("report units/c1b/REPORT.md", r.stdout)
+        self.assertNotIn("reports headed", r.stdout)
 
     def test_check_delivery_finds_a_rust_campaign(self):
         """No `units/` under Rust, so reports are looked for in the campaign itself."""

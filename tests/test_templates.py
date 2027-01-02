@@ -1407,6 +1407,57 @@ class TestFipsSkill(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("kind=rmf", r.stdout)
 
+    def test_fips_ledger_header_is_vo_in_the_pinned_schema(self):
+        """The triage of 2027-01-01: the time-loop skills pinned `unit SA# function
+        verdict goals notes` under every driver, while crosswalk-gen.sh joins the
+        fips ledger on a column headed `VO#` (crosswalk-format.md). An `SA#` header
+        under fips left the §4 join empty. Both skills now name `VO#` under fips,
+        and that six-column header joins."""
+        for lang in ("c", "rust"):
+            skill = (TEMPLATES / lang / "skills/time-loop/SKILL.md").read_text()
+            self.assertIn("`unit\tSA#\tfunction\tverdict\tgoals\tnotes`", skill, lang)
+            self.assertIn("`unit\tVO#\tfunction\tverdict\tgoals\tnotes`", skill, lang)
+            self.assertIn("Under the `fips` driver that column is headed `VO#`", norm(skill), lang)
+        self.assertIn("is headed `VO#`",
+                      norm((self.FIPS_SL / "references/crosswalk-format.md").read_text()))
+        gen = TEMPLATES / "c/tools/bin/crosswalk-gen.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            self._fips_fixture(tmp)
+            (tmp / "mbed-analysis-acsl/verdicts.tsv").write_text(
+                "unit\tVO#\tfunction\tverdict\tgoals\tnotes\n"
+                "lib/cipher.c\tVO1\tcipher_free\tVERIFIED\t12/12\tfaithful\n")
+            r = self.run_script(gen, "mbed-analysis", cwd=tmp)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertRegex((tmp / "mbed-analysis-crosswalk.md").read_text(),
+                             r"\| \*\*VO1\*\* \| .* \| `lib/cipher.c` \| ")
+            # The same row headed `SA#`, as the skills pinned before: no join, so
+            # the PROVED cell of fips-ledger.tsv has no proof behind it.
+            (tmp / "mbed-analysis-acsl/verdicts.tsv").write_text(
+                "unit\tSA#\tfunction\tverdict\tgoals\tnotes\n"
+                "lib/cipher.c\tVO1\tcipher_free\tVERIFIED\t12/12\tfaithful\n")
+            r = self.run_script(gen, "mbed-analysis", cwd=tmp)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("no Valid/PROVED verdict for VO1", r.stderr)
+
+    def test_time_loop_documents_dir_on_a_fresh_launch(self):
+        """The triage of 2027-01-01 (2026-12-31-openssl-fips4-2, launched fresh with
+        `--dir=ssl`): `--dir` was documented only as a filter on an existing
+        campaign. Both commands and the C skill now say what a fresh launch does."""
+        for path, phrase in (
+                ("c/commands/time-loop.md", "On a fresh launch (no `XXX-analysis-acsl/time-loop.state` "
+                 "yet), `--dir` does not need an existing campaign"),
+                ("rust/commands/time-loop.md", "On a fresh launch (no `XXX-creusot/time-loop.state` "
+                 "yet) it needs no existing campaign"),
+                ("c/skills/time-loop/SKILL.md", "With no campaign yet (no `time-loop.state`), `--dir` "
+                 "starts a new one")):
+            text = norm((TEMPLATES / path).read_text())
+            self.assertIn(phrase, text, path)
+            self.assertNotIn("EXISTING campaign", text, path)
+            self.assertNotIn("scopes an existing campaign", text, path)
+        cmd = norm((TEMPLATES / "c/commands/time-loop.md").read_text())
+        self.assertIn("`/time-loop openssl 48 --dir=ssl`, with no `openssl` campaign yet", cmd)
+
     # T10 of fips-skill-spec.md 8 (here T13): the F-C5 section list matches the PDF.
     def test_T13_pdf_sections(self):
         if not shutil.which("pdftotext"):

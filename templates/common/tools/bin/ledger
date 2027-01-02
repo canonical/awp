@@ -17,7 +17,14 @@ directory of the current directory, then of `$AUTOWP_PROJECT_DIR`
 This tool NEVER writes to the ledger: the file is opened read-only and no code
 path here opens any file for writing.
 
-Exit status: 0 = rows printed (or counted) — 2 = usage, or no ledger found.
+Not yet written: when no campaign ledger is found (a campaign still in set-up,
+before its first `verdicts.tsv`), or the ledger found is an empty file, the
+tool prints one line starting `not yet written` and exits 0, as the other
+gates do for an input the campaign has not written yet. A file named with
+`--file` or `$LEDGER_FILE` that cannot be read is still an error (exit 2).
+
+Exit status: 0 = rows printed (or counted), or not yet written — 2 = usage,
+or a named ledger that cannot be read.
 
 Examples
   ledger -s RESIDUE -n 20                    # 20 residue rows, default columns
@@ -38,9 +45,10 @@ LEDGER_NAME = "verdicts.tsv"
 # Campaign directory names, in the order the layers are tried. `*-analysis-*`
 # is the catch-all for a campaign that names its directory differently.
 CAMPAIGN_GLOBS = ("*-analysis-acsl", "*-creusot", "*-analysis-*")
+# Column 2 is headed `SA#` (rmf) or `VO#` (fips); `vo#` is an alias of `sa`.
 COLUMNS = ["unit", "sa", "function", "verdict", "goals", "notes"]
 ALIASES = {
-    "sa#": "sa", "sa": "sa", "status": "verdict", "verdict": "verdict",
+    "sa#": "sa", "sa": "sa", "vo#": "sa", "vo": "sa", "status": "verdict", "verdict": "verdict",
     "unit": "unit", "file": "unit", "function": "function", "fn": "function",
     "func": "function", "goals": "goals", "notes": "notes", "note": "notes",
 }
@@ -76,12 +84,13 @@ def discover_ledger():
 
 
 def no_ledger():
-    print("ledger: no campaign ledger found. Looked for "
+    """No ledger yet: not a failure of the campaign, but say where it looked."""
+    print("not yet written: no campaign ledger found. Looked for "
           f"{'/'.join(CAMPAIGN_GLOBS)}/{LEDGER_NAME} under "
-          f"{', '.join(search_roots())}.", file=sys.stderr)
+          f"{', '.join(search_roots())}.")
     print("ledger: run this from the project root, or name the file: "
           "ledger --file <path> (or LEDGER_FILE=<path>)", file=sys.stderr)
-    return 2
+    return 0
 
 
 def parse_columns(spec):
@@ -181,8 +190,8 @@ def main(argv=None):
         return 2
 
     if not lines:
-        print(f"ledger: {path} is empty", file=sys.stderr)
-        return 2
+        print(f"not yet written: {path} is empty")
+        return 0
 
     header = lines[0].split("\t")
     body = lines[1:]

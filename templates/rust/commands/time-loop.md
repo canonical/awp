@@ -30,10 +30,13 @@ records) selects the code-blind risk study the campaign ranks by. Without a `dri
   A workspace root is accepted: its members are the crate set.
 - `N` = the **second** positional token — a **positive number of hours** (the wall-clock budget).
   If `$ARGUMENTS` lacks either positional, **stop and ask** for the missing one.
-- **`--dir=<subdir>`** scopes an existing campaign to the Rust files under `XXX/<subdir>` (for
+- **`--dir=<subdir>`** scopes the campaign to the Rust files under `XXX/<subdir>` (for
   example `--dir=src/sudoers`): the triage, the ledger and the terminus check are computed over
   that subtree only; the overlay, the risk study and the state are reused. Verify
-  `ls -d XXX/<subdir>` first; stop if absent. The scope is persisted in `time-loop.state`.
+  `ls -d XXX/<subdir>` first; stop if absent. The scope is persisted in `time-loop.state`. On a
+  fresh launch (no `XXX-creusot/time-loop.state` yet) it needs no existing campaign: the run starts
+  a new one as without it (new `start=` and `deadline=`, the risk study and the overlay over the
+  whole crate), and the cycles work on `XXX/<subdir>` only from the first one on.
 - **`--fresh`** starts a new campaign with a new budget: new start and deadline in
   `time-loop.state`. Committed artifacts are kept (git history), never deleted.
 - **`--continue[=<token>]`** gives the **existing** campaign a new budget of `N` hours on its own

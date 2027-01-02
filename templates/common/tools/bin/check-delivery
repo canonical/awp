@@ -11,6 +11,12 @@ Three checks, one line of output:
   LOGS     that unit directory has captured, NON-EMPTY log files
   COMMIT   a commit whose subject names the cycle is in the repo
 
+When several reports are headed with the cycle (parallel threads of one
+cycle, some still in flight), the one checked is the report the cycle's
+commit added or changed; only when the commit touches none of them is it
+the newest by mtime, and the line says so. Every other report headed with
+the cycle is named on the line.
+
 The campaign directory is NOT hardcoded: it is discovered, so one tool serves
 both language layers (`XXX-analysis-acsl/` under C, `XXX-creusot/` under
 Rust). Searched, first hit wins: `--campaign`, `$CAMPAIGN_DIR`, a campaign
@@ -91,13 +97,17 @@ def report_root(campaign):
     return units if os.path.isdir(units) else campaign
 
 
-def find_reports(units_dir, cycle):
-    """Reports whose own first heading names this cycle, newest first."""
+def find_reports(units_dir, cycle, suffix=""):
+    """Reports whose own first heading names this cycle, newest first.
+
+    The suffix is part of the cycle id: `c191b` is not `c191`, and a report
+    headed `# c191b` is not one of cycle c191."""
     headed, mentioned = [], []
     if not os.path.isdir(units_dir):
         return headed, mentioned
-    head_rx = re.compile(r"^#+\s*(?:cycle\s*|c)0*%d\b" % cycle, re.IGNORECASE)
-    body_rx = re.compile(r"\b(?:cycle\s*|c)0*%d\b" % cycle, re.IGNORECASE)
+    cid = r"(?:cycle\s*|c)0*%d%s\b" % (cycle, re.escape(suffix))
+    head_rx = re.compile(r"^#+\s*" + cid, re.IGNORECASE)
+    body_rx = re.compile(r"\b" + cid, re.IGNORECASE)
     for entry in sorted(os.listdir(units_dir)):
         unit = os.path.join(units_dir, entry)
         if not os.path.isdir(unit):
@@ -156,6 +166,16 @@ def find_commit(repo, cycle, suffix):
     return None, "", 0
 
 
+def commit_paths(repo, sha):
+    """The real paths of the files a commit added or changed; empty on error."""
+    top = run(["git", "rev-parse", "--show-toplevel"], repo).strip()
+    if not top:
+        return set()
+    out = run(["git", "--no-pager", "show", "--no-renames", "--name-only",
+               "--diff-filter=AM", "--pretty=format:", sha], repo)
+    return {os.path.realpath(os.path.join(top, l)) for l in out.splitlines() if l.strip()}
+
+
 def human(n):
     for unit in ("B", "K", "M", "G"):
         if n < 1024 or unit == "G":
@@ -200,6 +220,8 @@ def main(argv=None):
         return 2
 
     notes, extra = [], []
+    # The commit is looked up first: it says which report belongs to the cycle.
+    sha, subject, hits = find_commit(repo, cycle, suffix)
 
     # --- REPORT -----------------------------------------------------------
     report = None
@@ -213,14 +235,25 @@ def main(argv=None):
             notes.append(f"report MISSING (no REPORT.md in {args.unit})")
     else:
         root = report_root(campaign)
-        headed, mentioned = find_reports(root, cycle)
+        headed, mentioned = find_reports(root, cycle, suffix)
         where = os.path.relpath(root, campaign)
         where = "" if where == "." else where + "/"
         if headed:
             report = headed[0]
             if len(headed) > 1:
-                notes.append(f"{len(headed)} reports headed {label}")
-                extra += [f"  also headed: {p}" for p in headed[1:]]
+                touched = commit_paths(repo, sha) if sha else set()
+                in_commit = [p for p in headed if os.path.realpath(p) in touched]
+                if in_commit:
+                    report = in_commit[0]
+                    how = f"the one commit {sha} touches"
+                    if len(in_commit) > 1:
+                        how += f" (newest of {len(in_commit)} it touches)"
+                else:
+                    how = ("the newest by mtime: " +
+                           (f"commit {sha} touches none" if sha else "no commit"))
+                others = [os.path.relpath(p, campaign) for p in headed if p != report]
+                notes.append(f"{len(headed)} reports headed {label}, {how}; "
+                             f"also headed: {', '.join(others)}")
         elif mentioned:
             notes.append(f"report MISSING (no REPORT.md headed {label}; "
                          f"{len(mentioned)} only mention it)")
@@ -257,7 +290,6 @@ def main(argv=None):
             notes.append("no captured log files in the unit directory")
 
     # --- COMMIT -----------------------------------------------------------
-    sha, subject, hits = find_commit(repo, cycle, suffix)
     commit_ok = sha is not None
     if commit_ok:
         commit_desc = f"{sha} {subject[:60]!r}" + (f" (+{hits - 1})" if hits > 1 else "")

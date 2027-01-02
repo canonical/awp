@@ -310,7 +310,10 @@ C side: 158k characters in one session; single `notes` fields reach 4 853 charac
   `PARSE-BLOCKED` (Creusot cannot translate it), `RESIDUE(A)`, `RESIDUE(B)`, `RESIDUE(C)`;
   OUT OF REACH items are `RESIDUE(A)` with `out-of-reach:` at the start of `notes`; `goals` is
   `<valid>/<total>`, or empty when nothing ran; `SA#` names the risk study's assets the row
-  covers, or `-`. Never rename a column or add a status word; put everything else in `notes`.
+  covers, or `-`. **Under the `fips` driver that column is headed `VO#` instead**
+  (`unit	VO#	function	verdict	goals	notes`) and names the verification obligations the row
+  covers, or `-` (`fips-sl/references/crosswalk-format.md`). Never rename a column or add a
+  status word; put everything else in `notes`.
 
 ## 6. Report and done criteria
 
