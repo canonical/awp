@@ -2587,6 +2587,66 @@ class TestCorpusApprovalLint(ApprovalBase):
         self.git(d, "commit", "-qm", "the baseline leaves the history")
         self.assertIn("ANCHOR the anchor p-cc7/baseline.sha256 is not committed", self.check(d).stdout)
 
+    def test_the_check_reads_toe_json(self):
+        """The anchor moved by toe.json to a second baseline that lists an
+        invented file, all committed: toe.json's baseline is not the one of
+        the commit that added it. So is a git anchor written in its place."""
+        d = self.ready()
+        (d / "src/toyguard/INVENTED.md").write_text("# invented\n\n" + "toyguard must deny. " * 60 + "\n")
+        inv = hashlib.sha256((d / "src/toyguard/INVENTED.md").read_bytes()).hexdigest()
+        (d / "p-cc7/baseline2.sha256").write_text((d / "p-cc7/baseline.sha256").read_text()
+                                                  + f"{inv}  toyguard/INVENTED.md\n")
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["baseline"]["anchor"] = "p-cc7/baseline2.sha256"
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "another baseline")
+        want = "ANCHOR p-cc7/toe.json: its baseline, source_dir or scope_dir is not the one of the commit that added it"
+        self.assertIn(want, self.check(d).stdout)
+        toe["baseline"] = {"kind": "git", "anchor": self.git(d, "rev-parse", "HEAD").strip()}
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.assertIn(want, self.check(d).stdout)
+
+    def test_a_toe_json_that_is_not_committed(self):
+        """A history that never held toe.json: the tree it names is no one's."""
+        d = self.ready()
+        e = self.tmp / "zqx-notoe"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "reset", "-q", "--", "p-cc7/toe.json")
+        self.git(e, "commit", "-qm", "generated, without toe.json")
+        self.assertIn("ANCHOR p-cc7/toe.json is not committed", self.check(e).stdout)
+
+    def test_the_names_come_from_the_baseline_scope(self):
+        """scope_dir moved to a directory the baseline does not list, and a
+        listed file of the scope removed: both are differences."""
+        d = self.ready()
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["scope_dir"] = "toyguard/toyguard"
+        (d / "src/toyguard/toyguard").mkdir()
+        (d / "src/toyguard/toyguard/empty.txt").write_text("")
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        r = self.check(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ANCHOR p-cc7/toe.json: its baseline, source_dir or scope_dir is not the one", r.stdout)
+        self.assertIn("DIFF scope: toyguard/toyguard/empty.txt is not the baseline's", r.stdout)
+        e = self.ready()
+        (e / "src/toyguard/README.md").unlink()
+        r = self.check(e)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DIFF scope: toyguard/README.md, listed by the baseline, is missing", r.stdout)
+
+    def test_the_record_binds_the_scope(self):
+        d = self.ready()
+        self.bind_by_hand(d)
+        rec = next((d / "p-intent/corpus-approval").iterdir()).read_text()
+        self.assertRegex(rec, r"\ntoe\tsrc\ttoyguard\t[0-9a-f]{64}\n")
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["scope_dir"] = "toyguard/"
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.assertIn("it binds another toe", self.lint(d).stdout)
+
     def test_the_check_makes_the_names_again(self):
         d = self.ready()
         (d / "p-cc7/repro/names.txt").write_text("lsm\n")
@@ -2728,6 +2788,54 @@ class TestCorpusApprove(ApprovalBase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("gate: intent-unreviewed | outline-rejected", r.stderr)
 
+    def test_a_stale_approval_is_noticed(self):
+        """A person's row whose record no longer binds (the baseline gained a
+        line): the person's intent approval asks for the corpus again."""
+        d = self.ready()
+        self.bind_by_hand(d, "human:alice")
+        self.assertIn("p-architecture.md: no such file", self.approve(d, "intent-unreviewed", answers="n\n").stderr)
+        with open(d / "p-cc7/baseline.sha256", "a") as f:
+            f.write("\n")
+        r = self.approve(d, "intent-unreviewed", answers="n\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("is not approved, or its approval no longer binds it", r.stdout)
+
+    def test_a_person_row_that_does_not_bind_is_no_person(self):
+        """The simulated AO's row binds, a person's row names a record that
+        does not exist: the person's intent approval still asks for the
+        corpus."""
+        d = self.ready()
+        self.bind_by_hand(d, "human:agent-simulated")
+        corpus = hashlib.sha256((d / "p-intent/CORPUS.tsv").read_bytes()).hexdigest()
+        with open(d / "p-barrier.tsv", "a") as f:
+            f.write(f"corpus\t{corpus}\tdocumentation\t{'0' * 64}\t-\thuman:alice\t2027-01-02\n")
+        r = self.approve(d, "intent-unreviewed", answers="n\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("is approved by the simulated AO only", r.stdout)
+
+    def test_an_unknown_argument_of_the_intent(self):
+        d = self.ready()
+        r = self.approve(d, "intent-unreviewed", "--now")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("usage: bin/cc-approve.sh PREFIX intent-unreviewed [--as-agent-simulated]", r.stderr)
+
+    def test_a_closed_standard_input(self):
+        d = self.ready()
+        r = subprocess.run(["bash", "-c", "bin/cc-approve.sh p corpus-unreviewed --as-agent-simulated <&-"],
+                           capture_output=True, text=True, cwd=str(d), env=self.env(), timeout=600)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("Bad file descriptor", r.stderr)
+        self.assertIn("the gate bin/cc-lint.sh --corpus p fails", r.stderr)
+
+    def test_the_exit_of_a_missing_python(self):
+        """The loader block ends the script with 1 on any failure of its own,
+        as before; only 10 to 19 are the owned verbs' codes."""
+        d, _ = self.gen("zqx-f2py")
+        (d / "p-barrier.tsv").write_text(self.BARRIER)
+        r = subprocess.run(["bin/cc-approve.sh", "p", "intent-unreviewed"], capture_output=True, text=True,
+                           cwd=str(d), env=self.env(ROCQ_PYTHON_BIN=str(self.tmp / "no-python")), timeout=600)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     def test_the_intent_waits_for_the_corpus(self):
         """A person's intent approval while the corpus has no person's row: it
         is printed, and without the person's approval of it no intent row is
@@ -2735,7 +2843,7 @@ class TestCorpusApprove(ApprovalBase):
         d = self.ready()
         r = self.approve(d, "intent-unreviewed", answers="n\n")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("is not approved: a person approves it before the intent, or with it", r.stdout)
+        self.assertIn("is not approved, or its approval no longer binds it: a person approves it before the intent", r.stdout)
         self.assertIn("the intent row is not written while the corpus is not approved by a person", r.stderr)
         self.assertEqual((d / "p-barrier.tsv").read_text(), self.BARRIER)
         r = self.approve(d, "intent-unreviewed", "--as-agent-simulated")
@@ -2813,6 +2921,44 @@ class TestCorpusApproveWhole(ApprovalBase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("DIFF names:", r.stdout)
         self.assertIn("the corpus is not the one its locators, its bytes and the pristine tree give", r.stderr)
+        self.assertEqual(self.rows(d), [])
+
+    def test_approved_again_once_it_no_longer_binds(self):
+        """The simulated AO's approval, then the baseline gains a line: the
+        gate says the row no longer binds; the simulated AO does not take the
+        tree as a person's, and a person, asked, approves it again."""
+        d = self.whole()
+        self.assertEqual(self.approve(d, "corpus-unreviewed", "--as-agent-simulated").returncode, 0)
+        with open(d / "p-cc7/baseline.sha256", "a") as f:
+            f.write("\n")
+        self.assertIn("does not bind this corpus: it binds another baseline", self.lint(d).stdout)
+        r = self.approve(d, "corpus-unreviewed", "--as-agent-simulated")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("nothing to approve", r.stdout)
+        self.assertIn("baseline-unverified: the anchor p-cc7/baseline.sha256 differs from its committed text", r.stderr)
+        r = self.approve(d, "corpus-unreviewed", answers="y\ny\nalice\ny\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([x[5] for x in self.rows(d)], ["human:agent-simulated", "human:alice"])
+        self.assertEqual(self.lint(d).returncode, 0, self.lint(d).stdout)
+
+    def test_a_tree_moved_by_toe_json(self):
+        """The reviewer's case: the anchor moved by toe.json to a second
+        baseline that lists an invented file, committed: the simulated AO
+        refuses it."""
+        d = self.whole()
+        (d / "src/toyguard/INVENTED.md").write_text("# invented\n\n" + "toyguard must deny. " * 60 + "\n")
+        inv = hashlib.sha256((d / "src/toyguard/INVENTED.md").read_bytes()).hexdigest()
+        (d / "p-cc7/baseline2.sha256").write_text((d / "p-cc7/baseline.sha256").read_text()
+                                                  + f"{inv}  toyguard/INVENTED.md\n")
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["baseline"]["anchor"] = "p-cc7/baseline2.sha256"
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "another baseline")
+        self.ready(d, real=True)
+        r = self.approve(d, "corpus-unreviewed", "--as-agent-simulated")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("baseline-unverified: p-cc7/toe.json: its baseline, source_dir or scope_dir", r.stderr)
         self.assertEqual(self.rows(d), [])
 
     def test_a_baseline_no_person_approved(self):
