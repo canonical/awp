@@ -12,6 +12,29 @@ under that version.
 
 ### Added
 
+- `cc` driver, depth format 3, revision 4: the corpus is made safe to
+  stage. Nothing is staged yet; the screener and the approval come next.
+  The wiki's top-level listing is read through a pipe bounded at 4 MB (a
+  larger top level refuses the wiki), as a page already is; a page git
+  does not give is `blocked fetch` and never a partial page; the pages left
+  when the budget ends are `blocked budget`; a clone the size limit stops
+  is counted in the budget; every git read waits for its deadline timer to
+  end before the child is reaped. `bin/cc-lint.sh --corpus` no longer takes
+  the filter's output on trust: it makes each filtered text again from the
+  recorded text (the text, the count of redacted words and the status) and
+  `candidates.tsv` with the budget from the filtered texts, and fails on
+  any difference. The re-fetch record covers whether each row is blocked.
+  The fold decodes only the percent-encodings of printable ASCII, undoes
+  every one-letter roff font, removes only what has the shape of a tag in
+  its first copy, and keeps a Markdown link's text in place (so a name cut
+  by a link joins); names are folded like the text; a call matches only
+  after a non-word character. A host that IDNA refuses is refused as
+  `seed-host`, and a host is percent-decoded once. A declared directory
+  seed (ending with `/`) is crawled under itself. A malformed link of a
+  fetched page is a row, not the end of the fetch. Sentences end before any
+  word, and each list item is a sentence. A pinned `corpus_age` under 14 is
+  refused. The level-1 job installs Universal Ctags, so the names list is
+  made with the real tool in CI.
 - `cc` driver, depth format 3, revision 3: the corpus of the intent
   author is filtered for the names of the code under study, and its
   candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes
@@ -42,8 +65,7 @@ under that version.
   the size bound (a page of any size costs at most the bound in memory;
   the fetch of revision 2 read a page whole), every git call in its own
   process group with a deadline and a limit on the files it writes, the
-  growth of the clone
-  counted in the fetch budget, a server that ignores the no-blobs filter
+  growth of the clone counted in the fetch budget, a server that ignores the no-blobs filter
   refused, git in C messages and with `GIT_CEILING_DIRECTORIES`. Hosts are
   compared after NFKC and IDNA, `cs.github.com` is denied, a directory
   seed is crawled under itself, and the filtered text of a document of

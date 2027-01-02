@@ -81,6 +81,10 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the test-only dependency
         run: python -m pip install -r tests/requirements.txt
+      # The names list of the format-3 corpus is made by Universal Ctags
+      # (bin/cc-corpus.sh names); with it installed, its test runs here.
+      - name: Install Universal Ctags
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends universal-ctags
       # No git identity step: the tests run with a scratch HOME that has
       # one (tests/hermetic.py), whatever the runner's.
       - name: make test
