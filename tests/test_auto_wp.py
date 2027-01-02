@@ -2855,6 +2855,174 @@ class TestCampaignTools(AutoWpTestCase):
         if len(lines) > 1:                              # memory controller delegated to the user
             self.assertEqual(lines[1], str(3145728 * 1024))
 
+    # design/heavy-cap-and-ceiling-gate.md §5, tests 1 to 6 and 8.
+    JOB_CAP = 1572864
+
+    def heavy_project(self, conf=None, scope=True):
+        """A project with bin/heavy, config/heavy.conf and a stand-in frama-c, and its environment.
+
+        The stand-in Coq maps 2 GiB of address space and uses none of it. The stand-in frama-c
+        starts it by absolute path, from a directory that is not on PATH, as Why3 does, and
+        prints the cap it runs under and the verdict.
+        """
+        project = self.tmp / "project"
+        for name in ("bin", "config", "switch"):
+            (project / name).mkdir(parents=True, exist_ok=True)
+        shutil.copy(self.HEAVY, project / "bin/heavy")
+        conf_file = project / "config/heavy.conf"
+        if conf is None:
+            conf_file.unlink(missing_ok=True)
+        else:
+            conf_file.write_text(conf)
+        coq = project / "switch/coqtop"
+        coq.write_text(f"#!{sys.executable}\nimport mmap\n"
+                       "mmap.mmap(-1, 2 << 30, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)\n")
+        frama_c = project / "frama-c"
+        frama_c.write_text(f'#!/bin/bash\nulimit -v\nif "{coq}" 2>/dev/null; then echo valid; else echo failed; fi\n')
+        for script in (coq, frama_c):
+            script.chmod(0o755)
+        env = self.heavy_env(PATH=self.stub_systemd_run(fail=False), STUB_LOG=self.tmp / "systemd-run.log",
+                             HEAVY_SCOPE="1" if scope else "0")
+        return project, env
+
+    def run_heavy(self, project, env, *args):
+        return subprocess.run([str(project / "bin/heavy"), *args], env=env, cwd=str(project),
+                              capture_output=True, text=True, timeout=60)
+
+    COQ_JOB = ("--profile=coq", "./frama-c", "-wp", "-wp-prover", "coq", "unit.i")
+
+    def assertJob(self, r, cap, verdict, stderr=""):
+        self.assertEqual((r.returncode, r.stdout), (0, f"{cap}\n{verdict}\n"), r.stderr)
+        if stderr:
+            self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+            self.assertIn(stderr, r.stderr)
+        else:
+            self.assertEqual(r.stderr, "")
+
+    def test_heavy_coq_job_keeps_the_job_cap_until_the_person_decides(self):
+        """Tests 1 and 5: no value for Coq, or `keep`, or one not above the job cap: the job cap."""
+        for conf in (None, "", "coq_as_kb=keep\n", "coq_as_kb=1000000\n"):
+            with self.subTest(conf=conf):
+                project, env = self.heavy_project(conf)
+                self.assertJob(self.run_heavy(project, env, *self.COQ_JOB), self.JOB_CAP, "failed")
+        # The environment does not set it.
+        project, env = self.heavy_project()
+        env.update(coq_as_kb="unlimited", COQ_AS_KB="unlimited", HEAVY_COQ_AS_KB="unlimited")
+        self.assertJob(self.run_heavy(project, env, *self.COQ_JOB), self.JOB_CAP, "failed")
+
+    def test_heavy_coq_job_gets_the_persons_cap(self):
+        """Test 2: coq_as_kb is the cap of a Coq job, and of no other job."""
+        for value in ("4194304", "unlimited"):
+            with self.subTest(value=value):
+                project, env = self.heavy_project(f"# for Coq\n coq_as_kb = {value}  # the scope bounds it\n")
+                self.assertJob(self.run_heavy(project, env, *self.COQ_JOB), value, "valid")
+                self.assertJob(self.run_heavy(project, env, *self.COQ_JOB[1:]), self.JOB_CAP, "failed")
+                # HEAVY_MEM_KB is about the job cap, not about Coq's.
+                self.assertJob(self.run_heavy(project, dict(env, HEAVY_MEM_KB="1000000"), *self.COQ_JOB),
+                               value, "valid")
+
+    def test_heavy_raises_the_coq_cap_in_a_scope_only(self):
+        """Test 3: without a scope nothing bounds the memory used, so the job cap stays."""
+        project, env = self.heavy_project("coq_as_kb=unlimited\n", scope=False)
+        self.assertJob(self.run_heavy(project, env, *self.COQ_JOB), self.JOB_CAP, "failed",
+                       stderr="coq_as_kb=unlimited not applied: no systemd scope")
+
+    def test_heavy_coq_profile_is_for_coq_only(self):
+        """Test 4, the argument check: exit 64 and nothing run."""
+        project, env = self.heavy_project("coq_as_kb=unlimited\n")
+        ran = project / "ran"
+        (project / "frama-c").write_text(f'#!/bin/bash\necho run >> "{ran}"\n')
+        refused = ((), ("-wp-prover", "alt-ergo,coq"), ("-wp-prover=coq,z3",), ("-wp-prover", "z3"),
+                   ("-wp-prover", "coq", "-wp-prover", "z3"), ("-wp-prover=z3", "-wp-prover=coq"),
+                   ("-wp-prover",), ("-wp-prover", ""), ("-wp-prover", "coq,"), ("-wp-prover", "coqide"),
+                   ("-wp-provers", "coq"))
+        for args in refused:
+            with self.subTest(args=args):
+                r = self.run_heavy(project, env, "--profile=coq", "./frama-c", "-wp", *args)
+                self.assertEqual((r.returncode, r.stdout, len(r.stderr.splitlines())), (64, "", 1), r.stderr)
+                self.assertIn("--profile=coq refused", r.stderr)
+        for args in (("--profile=coq",), ("--profile=z3", "./frama-c"), ("--profile", "coq", "./frama-c"), ()):
+            with self.subTest(args=args):
+                r = self.run_heavy(project, env, *args)
+                self.assertEqual(r.returncode, 64, r.stderr)
+                self.assertIn("usage: heavy [--profile=coq] <command> [args...]", r.stderr)
+        self.assertFalse(ran.exists())
+        accepted = (("-wp-prover", "coq"), ("-wp-prover=Coq:8.20.1",), ("-wp-prover", "coq,COQ:8.20.1"),
+                    ("-wp-prover", "coq", "-wp-prover=coq"))
+        for n, args in enumerate(accepted, 1):
+            with self.subTest(args=args):
+                r = self.run_heavy(project, env, "--profile=coq", "./frama-c", "-wp", *args)
+                self.assertEqual((r.returncode, r.stderr), (0, ""))
+                self.assertEqual(len(ran.read_text().splitlines()), n)
+
+    def test_heavy_coq_job_cannot_raise_a_cap_from_inside(self):
+        """Test 4, nested: a raise is refused, a Coq job within the inherited cap runs."""
+        outer = ("bash", "-c", 'exec ./bin/heavy "$@"', "outer", *self.COQ_JOB)
+        for conf, code in (("coq_as_kb=4194304\n", 64), ("coq_as_kb=unlimited\n", 64), (None, 0),
+                           ("coq_as_kb=keep\n", 0)):
+            with self.subTest(conf=conf):
+                project, env = self.heavy_project(conf)
+                r = self.run_heavy(project, env, *outer)
+                if code:
+                    self.assertEqual((r.returncode, r.stdout), (64, ""), r.stderr)
+                    self.assertIn("refused inside a heavy job", r.stderr)
+                else:
+                    self.assertJob(r, self.JOB_CAP, "failed")
+        # Inside a Coq job the value is inherited already: nothing is raised.
+        project, env = self.heavy_project("coq_as_kb=4194304\n")
+        (project / "wrapper").write_text('#!/bin/bash\nexec ./bin/heavy --profile=coq ./frama-c "$@"\n')
+        (project / "wrapper").chmod(0o755)
+        r = self.run_heavy(project, env, "--profile=coq", "./wrapper", *self.COQ_JOB[2:])
+        self.assertJob(r, 4194304, "valid")
+
+    def test_heavy_job_cap_is_the_persons(self):
+        """Test 6: mem_kb sets the job cap, and HEAVY_MEM_KB only lowers it."""
+        for conf, env_kb, cap, said in (
+                ("mem_kb=3145728\n", None, 3145728, ""),
+                ("mem_kb=3145728\n", "2097152", 2097152, ""),
+                ("mem_kb=3145728\n", "3145728", 3145728, ""),
+                ("mem_kb=3145728\n", "4194304", 3145728, "cannot raise the job cap 3145728"),
+                (None, "1000000", 1000000, ""),
+                (None, "4194304", self.JOB_CAP, "cannot raise the job cap 1572864"),
+                (None, "unlimited", self.JOB_CAP, "is not a number of KiB")):
+            with self.subTest(conf=conf, env=env_kb):
+                project, env = self.heavy_project(conf)
+                if env_kb:
+                    env["HEAVY_MEM_KB"] = env_kb
+                r = self.run_heavy(project, env, "bash", "-c", "ulimit -v; ulimit -Hv")
+                self.assertEqual((r.returncode, r.stdout), (0, f"{cap}\n{cap}\n"), r.stderr)
+                self.assertEqual(len(r.stderr.splitlines()), 1 if said else 0, r.stderr)
+                self.assertIn(said, r.stderr)
+
+    def test_heavy_names_a_conf_line_it_cannot_use(self):
+        """A malformed line is never a silent change of a limit: it is named, and the default stays."""
+        for line in ("mem_kb=2G", "mem_kb=0", "mem_kb=-1", "mem_kb=unlimited", "mem_kb=", "mem_kb",
+                     "mem_kb=9999999999999999", "mem_kb=2000000 3000000", "coq_as_kb=Keep", "memkb=2000000",
+                     "frama_c=bin/frama-c"):
+            with self.subTest(line=line):
+                project, env = self.heavy_project(line + "\n")
+                r = self.run_heavy(project, env, "bash", "-c", "ulimit -v")
+                self.assertEqual((r.returncode, r.stdout), (0, f"{self.JOB_CAP}\n"), r.stderr)
+                self.assertEqual(r.stderr, f"heavy: warning: config/heavy.conf: ignored: {line}\n")
+        # Comments, blank lines, CRLF, no newline at the end, the last line of a key: all are read.
+        project, env = self.heavy_project("# caps\n\n  \nframa_c=/opt/a b/frama-c\nmem_kb=2000000\r\nmem_kb=3000000")
+        r = self.run_heavy(project, env, "bash", "-c", "ulimit -v")
+        self.assertEqual((r.stdout, r.stderr), ("3000000\n", ""))
+
+    def test_heavy_runs_no_code_of_the_callers_environment(self):
+        """`#!/bin/bash -p`: BASH_ENV and an exported `ulimit` cannot remove the cap."""
+        project, env = self.heavy_project()
+        marker = self.tmp / "bash-env-ran"
+        bash_env = self.tmp / "bash-env"
+        bash_env.write_text(f'echo "$0" >> "{marker}"\n')
+        env.update({"BASH_ENV": str(bash_env), "BASH_FUNC_ulimit%%": "() { :; }"})
+        r = self.run_heavy(project, env, sys.executable, "-c",
+                           "import resource; print(resource.getrlimit(resource.RLIMIT_AS)[0] // 1024)")
+        self.assertEqual((r.returncode, r.stdout), (0, f"{self.JOB_CAP}\n"), r.stderr)
+        # The stand-in systemd-run is a bash script of its own, so only heavy's start counts.
+        started = marker.read_text().splitlines() if marker.exists() else []
+        self.assertNotIn(str(project / "bin/heavy"), started)
+
     def test_mem_watchdog_reads_memory_pressure(self):
         """lxcfs hid host memory from MemAvailable (2026-12-20): PSI full avg10 triggers too."""
         psi = self.tmp / "memory.pressure"

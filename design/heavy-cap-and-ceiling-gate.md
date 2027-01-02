@@ -1,8 +1,11 @@
 # A gate must not require what a resource limit forbids: `bin/heavy`, Coq and the ceiling gate
 
 **Status: specification, written 2026-12-26, revised once (see *Revision
-history*). Nothing is implemented.** The maintainer must answer the
-questions of §6.
+history*). Implemented so far: step 1, the keys `mem_kb` and `coq_as_kb` of
+`config/heavy.conf` and `bin/heavy --profile=coq` (§2.1, §2.2, tests 1 to 6
+and 8). Still to come: the probe modes and the selfcheck (§2.3, §2.4), then
+the gate (§2.5), with the lines of `bin/cc-lint.sh`.** The maintainer
+answered the questions of §6 on 2027-01-01 (see *Revision history*).
 
 Read first: [`from-8-opened-triage.md`](from-8-opened-triage.md) (the source
 **src**, how facts were checked), `templates/common/tools/bin/heavy` (its
@@ -857,3 +860,13 @@ prints no "Missing script(s)" warning.
 - **Consistency item (2026-12-26).** Phase 0 resolves the jobs' Frama-C as
   banked runs do (`$FRAMA_C`, else the first `frama-c` on `PATH`) before
   comparing identities with `frama_c`.
+- **Maintainer's answers and step 1 (2027-01-02).** On issue #155: Q1, no
+  default for `coq_as_kb`; Q5, `BLOCKED` for Coq only at first; Q2, Q3, Q4,
+  Q6 and Q7 as proposed, for now. The order is `config/heavy.conf` with
+  `bin/heavy`, then the selfcheck, then the gate. Step 1 fixes three points
+  the text left open: a line of `config/heavy.conf` that cannot be used is
+  named on stderr and its key keeps its earlier value or default; a
+  `HEAVY_MEM_KB` above the job cap is ignored with one line on stderr; a
+  nested Coq job is refused when `coq_as_kb` is above both the job cap and
+  the limit it inherits, so inside a Coq job it runs. `heavy` reads past the
+  key `frama_c` until the probe modes use it.

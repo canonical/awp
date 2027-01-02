@@ -453,7 +453,8 @@ the last `deadline=` line is void); and each cycle's log entry starts
    - **`bin/heavy <cmd>`** — every heavy job (frama-c, WP provers, clang preprocessing, coqc) runs under
      it: a slot pool shared by ALL agents (`HEAVY_SLOTS`, default `nproc / -wp-par` — 3 on a 6-core
      box — flock), `ulimit -v` per process
-     (`HEAVY_MEM_KB`, default 1.5 GiB), `oom_score_adj=1000` (the kernel kills a prover, never the
+     (`mem_kb` of `config/heavy.conf`, the person's file, default 1.5 GiB; `HEAVY_MEM_KB` only
+     lowers it), `oom_score_adj=1000` (the kernel kills a prover, never the
      session), its own process group killed on exit (no orphan solvers), its own systemd scope
      (`OOMPolicy=continue`, `MemoryMax` = 3/4 of RAM shared by the slots, `HEAVY_JOB_MEM_KB`) so an
      OOM kill of a prover never stops the coordinator's unit (2026-12-20 crash), and a nesting-depth guard

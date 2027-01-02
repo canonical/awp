@@ -403,7 +403,7 @@ specification (the nine specifications and this note reached `main` in
 |---|---|---|
 | 1 | patch 0016 | **on `main`**. The general rule it left, C-V15, is on `main` with `compiler-level-trust.md` (#107) |
 | 2 | `wp-allocation-freshness.md` | **on `main`** (#109): C-V13, the kind `allocator`, still reserved (`ALLOCATOR_RESERVED`), the `wp-json-sha256=` digest of the run record. The SDK tests that lift the reserve are still to come |
-| 2, 3 | `heavy-cap-and-ceiling-gate.md` | **to come**, not in this series of implementations: `config/heavy.conf`, `bin/framac-heavy-selfcheck.sh`, `BLOCKED`, C-V21 |
+| 2, 3 | `heavy-cap-and-ceiling-gate.md` | **in part**: `config/heavy.conf` (`mem_kb`, `coq_as_kb`) and `bin/heavy --profile=coq`. To come: `bin/framac-heavy-selfcheck.sh`, `BLOCKED`, C-V21 |
 | 3 | `wp-cbits-mask-partition.md` | **on `main`** (#108): the three partition axioms with their proofs over `Z`, the admission rule and its gate. Before the lemmas ship, every SDK build stops until a person adds a login to `SIGNERS` and signs the `PENDING-PERSON` cells, and the WP checks on 34.0 (the reproducer, the no-regression comparison) are still to be run |
 | 4 | `compiler-level-trust.md` | **on `main`** (#107): `-no-asm-contracts`, the kind `compiler`, C-V14, C-V15, patches 0017 and 0019. C-V12 test (f) comes with `step3-decisions.md` (an open pull request). The SDK tests still have to run on a rebuilt SDK image |
 | 5 | `build-dialect.md` | **to come**: the dialect record, the flag table, wrap mode, patch 0018, C-V16, C-V17 |

@@ -472,7 +472,10 @@ These skills can also be asked for by name:
   one line whether a cycle really delivered its report, logs and commit. The
   resource guard and the loop's own watchdog are here too: `bin/heavy` (one
   slot per heavy job, sized from the core count), `bin/mem-watchdog` and
-  `bin/time-loop-watchdog.py`. The other scripts of a C project (the Frama-C
+  `bin/time-loop-watchdog.py`. An optional `config/heavy.conf`, yours to
+  write, sets the address-space cap of every `bin/heavy` job
+  (`mem_kb=<KiB>`, default 1572864); `bin/heavy --profile=coq` is for the C
+  driver. The other scripts of a C project (the Frama-C
   campaign scripts) are not needed here.
 - `.gitignore` — keeps `.workshop.lock`, written by `workshop launch`, out
   of the project history.

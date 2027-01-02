@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -p
 # heavy — run ONE heavy verification job under the machine-wide resource guard (campaign rule R6).
 # A "heavy job" is anything that forks provers or eats memory: frama-c, WP provers (alt-ergo, z3),
 # clang preprocessing and coqc on the C side; cargo, creusot and why3 on the Rust side. Every heavy
@@ -8,15 +8,22 @@
 # class: ulimit -v, oom_score_adj=1000, a proof-worker cap), bound as `rocq` by bin/cc-actor.sh
 # (design/2026-12-17-fix.md §3).
 #
-#   heavy <command> [args...]
+#   heavy [--profile=coq] <command> [args...]
 #
 # What it enforces, whatever the calling agent does:
 #   1. SLOT POOL   — at most HEAVY_SLOTS jobs run at once across ALL agents (flock on lock files);
 #                    a caller blocks until a slot frees. Nested calls (a heavy job that itself calls
 #                    a heavy-guarded tool) reuse the parent's slot instead of taking a second one.
-#   2. MEMORY CAP  — RLIMIT_AS (ulimit -v) of HEAVY_MEM_KB per process; provers inherit it (and Why3
-#                    already caps each prover via memlimit in ~/.why3.conf). Over the cap the job
-#                    fails with an allocation error instead of exhausting the machine.
+#   2. MEMORY CAP  — RLIMIT_AS (ulimit -v) per process, THE JOB CAP: `mem_kb` of config/heavy.conf,
+#                    default 1572864 KiB (1.5 GiB). HEAVY_MEM_KB lowers it for one call and never
+#                    raises it. Provers inherit it (and Why3 already caps each SMT prover via
+#                    memlimit in ~/.why3.conf). Over the cap the job fails with an allocation error
+#                    instead of exhausting the machine.
+#   2b. A COQ JOB  — `--profile=coq`: the address-space cap is `coq_as_kb` of config/heavy.conf
+#                    instead. For such a job the promise is the scope's (4b): the memory USED by the
+#                    job tree is bounded by HEAVY_JOB_MEM_KB. So a value above the job cap counts only
+#                    in a scope; without one the job cap stays. Every -wp-prover of the command must
+#                    be coq (exit 64 otherwise): a check of the argument list, not a sandbox.
 #   3. OOM TARGET  — oom_score_adj=1000 on the job and its children, so if memory still runs out the
 #                    kernel kills a prover, never the Claude session or the coordinator.
 #   4. CLEANUP     — the job runs in its own process group; on exit or on SIGINT/SIGTERM the whole
@@ -33,6 +40,16 @@
 #   4c. NO CORES   — ulimit -c 0: a crashing prover writes no core (650 cvc5 crashes did).
 #   5. RECURSION   — refuses to run beyond HEAVY_MAX_DEPTH nested levels (a wrapper that calls
 #                    itself was the fork bomb behind the 2026-11-15 OOM crash).
+#
+# config/heavy.conf (optional, beside bin/) is the person's: an agent never writes it. Lines
+# `key=value`, `#` starts a comment, the last line of a key wins. A line that cannot be used is
+# named on stderr and ignored, so its key keeps the line before it or its default.
+#   mem_kb=<KiB>                       the job cap (2)
+#   coq_as_kb=<KiB>|unlimited|keep     the cap of a Coq job (2b); `keep`, or no line: the job cap
+#   frama_c=<absolute path>            for the selfcheck of design/heavy-cap-and-ceiling-gate.md;
+#                                      not read here
+#
+# `bash -p`: no BASH_ENV and no exported function of the caller runs before the limits are set.
 set -u
 # SLOT SIZING (default derived from the core count, 2026-11-25).
 # The machine-wide prover concurrency is SLOTS * (per-job -wp-par). verify.sh and
@@ -47,7 +64,9 @@ case $CORES in ''|*[!0-9]*) CORES=4 ;; esac
 DEFAULT_SLOTS=$(( CORES / WP_PAR ))
 if [ "$DEFAULT_SLOTS" -lt 1 ]; then DEFAULT_SLOTS=1; fi
 SLOTS=${HEAVY_SLOTS:-$DEFAULT_SLOTS}
-MEM_KB=${HEAVY_MEM_KB:-1572864}          # 1.5 GiB per process
+MEM_KB=1572864                           # the job cap: 1.5 GiB per process, unless heavy.conf says
+COQ_AS_KB=keep                           # the cap of a Coq job; keep: the job cap
+CONF=$(dirname "$0")/../config/heavy.conf
 # Per-job cgroup cap (the whole job tree): 3/4 of MemTotal shared by the slots, at least 2 GiB.
 MEMTOTAL_KB=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)
 case $MEMTOTAL_KB in ''|*[!0-9]*) MEMTOTAL_KB=8388608 ;; esac
@@ -59,7 +78,65 @@ LOCKDIR=${HEAVY_LOCKDIR:-/tmp/heavy-slots}
 MAX_DEPTH=${HEAVY_MAX_DEPTH:-4}
 WAIT_LOG_EVERY=${HEAVY_WAIT_LOG_EVERY:-60}
 
-[ $# -ge 1 ] || { echo "usage: heavy <command> [args...]" >&2; exit 64; }
+usage() { echo "usage: heavy [--profile=coq] <command> [args...]" >&2; exit 64; }
+
+# A cap in KiB: a positive decimal number, short enough for ulimit's byte count.
+is_kb() { [[ $1 =~ ^[1-9][0-9]{0,14}$ ]]; }
+
+read_conf() {
+  local line key value
+  [ -e "$CONF" ] || return 0
+  [ -r "$CONF" ] || { echo "heavy: warning: cannot read $CONF; the defaults apply" >&2; return 0; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%%#*}
+    [[ $line =~ [^[:space:]] ]] || continue
+    if [[ $line =~ ^[[:space:]]*([a-z_]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]]; then
+      key=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}
+      case $key in
+        mem_kb)    if is_kb "$value"; then MEM_KB=$value; continue; fi ;;
+        coq_as_kb) if is_kb "$value" || [[ $value = unlimited || $value = keep ]]; then COQ_AS_KB=$value; continue; fi ;;
+        frama_c)   if [[ $value = /* ]]; then continue; fi ;;
+      esac
+    fi
+    echo "heavy: warning: config/heavy.conf: ignored: $line" >&2
+  done <"$CONF"
+}
+
+# 2b: every -wp-prover names coq (or coq:<version>) and nothing else, and there is at least one.
+coq_only() {
+  local arg list="" seen=0 want=0
+  shift                                  # the command itself
+  for arg in "$@"; do
+    if [ "$want" = 1 ]; then list=$arg want=0
+    else
+      case $arg in
+        -wp-prover)   want=1; continue ;;
+        -wp-prover=*) list=${arg#*=} ;;
+        *)            continue ;;
+      esac
+    fi
+    [[ ${list,,} =~ ^coq(:[^,]+)?(,coq(:[^,]+)?)*$ ]] || return 1
+    seen=1
+  done
+  [ "$want" = 0 ] && [ "$seen" = 1 ]
+}
+
+# above A B: the cap A is larger than the cap B (`unlimited` is the largest).
+above() {
+  [ "$2" != unlimited ] || return 1
+  [ "$1" = unlimited ] || [ "$1" -gt "$2" ]
+}
+
+profile=""
+case ${1:-} in
+  --profile=coq)          profile=coq; shift ;;
+  --profile|--profile=*)  echo "heavy: unknown profile: the only one is --profile=coq" >&2; usage ;;
+esac
+[ $# -ge 1 ] || usage
+if [ "$profile" = coq ] && ! coq_only "$@"; then
+  echo "heavy: --profile=coq refused: the command needs -wp-prover, naming coq only" >&2
+  exit 64
+fi
 
 depth=$(( ${HEAVY_DEPTH:-0} + 1 ))
 if [ "$depth" -gt "$MAX_DEPTH" ]; then
@@ -68,8 +145,30 @@ if [ "$depth" -gt "$MAX_DEPTH" ]; then
 fi
 export HEAVY_DEPTH=$depth
 
-# Nested call: the slot, limits and OOM score are inherited from the outer heavy job.
-if [ -n "${HEAVY_SLOT:-}" ]; then exec "$@"; fi
+# Nested call: the slot, limits and OOM score are inherited from the outer heavy job. A limit cannot
+# be raised from inside, so a Coq job that needs more than it inherits is refused.
+if [ -n "${HEAVY_SLOT:-}" ]; then
+  if [ "$profile" = coq ]; then
+    read_conf
+    inherited=$(ulimit -v)
+    if [ "$COQ_AS_KB" != keep ] && above "$COQ_AS_KB" "$MEM_KB" && above "$COQ_AS_KB" "$inherited"; then
+      echo "heavy: --profile=coq refused inside a heavy job: coq_as_kb=$COQ_AS_KB is above its cap ($inherited KiB)" >&2
+      exit 64
+    fi
+  fi
+  exec "$@"
+fi
+
+read_conf
+if [ -n "${HEAVY_MEM_KB:-}" ]; then
+  if ! is_kb "$HEAVY_MEM_KB"; then
+    echo "heavy: warning: HEAVY_MEM_KB=$HEAVY_MEM_KB is not a number of KiB; the job cap stays $MEM_KB" >&2
+  elif [ "$HEAVY_MEM_KB" -lt "$MEM_KB" ]; then
+    MEM_KB=$HEAVY_MEM_KB
+  elif [ "$HEAVY_MEM_KB" -gt "$MEM_KB" ]; then
+    echo "heavy: warning: HEAVY_MEM_KB=$HEAVY_MEM_KB cannot raise the job cap $MEM_KB (mem_kb of config/heavy.conf)" >&2
+  fi
+fi
 
 mkdir -p "$LOCKDIR"
 slot=""; waited=0
@@ -99,7 +198,14 @@ if [ "$SCOPE" != 0 ]; then
   fi
 fi
 
-ulimit -v "$MEM_KB" 2>/dev/null || echo "heavy: warning: could not set ulimit -v $MEM_KB" >&2
+# The cap of this job: the job cap, or for a Coq job (2b) a higher coq_as_kb, in a scope only.
+as_kb=$MEM_KB
+if [ "$profile" = coq ] && [ "$COQ_AS_KB" != keep ] && above "$COQ_AS_KB" "$MEM_KB"; then
+  if [ ${#scope[@]} -gt 0 ]; then as_kb=$COQ_AS_KB
+  else echo "heavy: coq_as_kb=$COQ_AS_KB not applied: no systemd scope to bound the memory used; the job cap $MEM_KB stays" >&2
+  fi
+fi
+ulimit -v "$as_kb" 2>/dev/null || echo "heavy: warning: could not set ulimit -v $as_kb" >&2
 ulimit -c 0 2>/dev/null || true
 echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true
 

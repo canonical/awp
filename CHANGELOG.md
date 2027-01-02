@@ -145,8 +145,21 @@ under that version.
   the repository copy uses the private key beside a `.pub` when there is one.
   Every authorized key, `~/.ssh/*.pub` included, is now written to cloud-init
   as a quoted YAML scalar, so a key comment such as `x: y` stays text.
+- `bin/heavy --profile=coq` and `config/heavy.conf`, an optional file the
+  person writes (`design/heavy-cap-and-ceiling-gate.md`, step 1). `mem_kb` is
+  the address-space cap of every job, 1572864 KiB without it. `coq_as_kb`
+  (`<KiB>`, `unlimited` or `keep`) is the cap of a Coq job; it has no default,
+  and without it Coq keeps the job cap. A value above the job cap counts only
+  in a systemd scope, which bounds the memory used. The profile is refused
+  (exit 64) unless every `-wp-prover` is `coq`, and in a nested call that
+  would raise the cap.
+
 ### Changed
 
+- `bin/heavy`: `HEAVY_MEM_KB` can only lower the job cap. A value above it is
+  ignored, with one line on stderr; a raise goes through `mem_kb` of
+  `config/heavy.conf`. The script runs as `bash -p`, so `BASH_ENV` and the
+  caller's exported functions cannot act before the limits are set.
 - `cc` driver, agent-simulated `H9.<n>` rows (part A of the atlas's CP1, on
   the user's decisions of 2026-12-30 and 2027-01-01): an `H9.<n>` row
   `DECIDED` with `By` `agent-simulated`, written by the bench from outside
