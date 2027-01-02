@@ -520,6 +520,7 @@ def extract(data, kind):
 
 
 ANCHOR = re.compile(r"§[1-9][0-9]*")
+ABBREVIATION = re.compile(r"(?<![\w.])(e\.g|i\.e|etc|cf|vs|viz|al|approx|no|fig|sec|ch|vol|v\d+)\.$", re.I)
 LIST_ITEM = re.compile(r"\s*([-*+]|[0-9]+[.)])\s+")
 
 
@@ -671,6 +672,11 @@ def dir_bytes(d):
 
 # The bytes read from the pipe of the last blob (for the tests: what is
 # read, not what is kept).
+def clean_cell(text):
+    """text with every control character replaced by `?`: a cell of the record."""
+    return "".join("?" if unicodedata.category(ch) == "Cc" else ch for ch in text)
+
+
 def kill_group(p):
     try:
         os.killpg(p.pid, signal.SIGKILL)
@@ -777,7 +783,9 @@ def wiki_documents(url, before, budget=None):
             return "no-resolution"
         c, size = clone_watched(("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w"), d, f"{d}/w")
         if budget is not None:
-            budget.bytes += size
+            # A clone the size limit stopped is removed by git; the limit is then
+            # the honest count of what may have arrived.
+            budget.bytes += max(size, MAX_BYTES + FSIZE_SLACK) if c.returncode != 0 else size
         if c.returncode != 0 or b"filtering not recognized" in c.stderr:
             return "no-resolution"
         r = git_neutral("rev-list", "-1", f"--before={before.isoformat()}", "HEAD", cwd=f"{d}/w", lazy=False)
@@ -790,12 +798,19 @@ def wiki_documents(url, before, budget=None):
             return "size"
         if not complete:
             return "no-resolution"
-        names = []
+        names, refused = [], []
         for entry in listing.split(b"\0"):
-            m = re.fullmatch(rb"\d+ blob ([0-9a-f]{40})\t([^/]+)", entry)
+            m = re.fullmatch(rb"\d+ blob ([0-9a-f]{40})\t([^/]+)", entry, re.S)
             if m:
                 name = m.group(2).decode("utf-8", "replace")
-                if name.lower().endswith(".md"):
+                if not name.lower().endswith(".md"):
+                    continue
+                if any(unicodedata.category(ch) == "Cc" for ch in name):
+                    # A control character in a page's name (a tab, a line end)
+                    # would write cells and rows into the record: the page is
+                    # refused, and its name is recorded with them replaced.
+                    refused.append((commit, clean_cell(name), None, "name"))
+                else:
                     names.append((name, m.group(1).decode()))
         out = []
         for name, blob in sorted(names)[:MAX_WIKI_PAGES]:
@@ -804,7 +819,7 @@ def wiki_documents(url, before, budget=None):
                 continue
             data, why = git_blob(blob, f"{d}/w", budget)
             out.append((commit, name, data, why))
-        return out
+        return refused[:MAX_WIKI_PAGES] + out
 
 
 def wiki_repository_of(url):
@@ -837,6 +852,9 @@ class Record:
         self.rows, self.n = [], 0
 
     def add(self, cls, status, locator, data=None, text=None, extractor="-", license_="-", seed="-", title="-"):
+        for cell in (cls, status, locator, extractor, license_, seed):
+            if any(unicodedata.category(ch) == "Cc" for ch in str(cell)):
+                raise ValueError(f"a cell of the record holds a control character: {cell!r}")
         self.n += 1
         rid = f"D{self.n}"
         store = self.p["store"]
@@ -862,8 +880,7 @@ class Record:
         return row
 
     def write(self):
-        body = "\t".join(HEADER) + "\n" + "".join("\t".join(r[k] for k in HEADER) + "\n" for r in self.rows)
-        self.p["corpus"].write_text(body, encoding="utf-8")
+        write_corpus(str(self.p["dir"])[:-len("-intent")], self.rows)
         # Only documents of an open licence, or in the public domain, are
         # committed; the others stay local.
         write_gitignore(str(self.p["dir"])[:-len("-intent")], self.rows)
@@ -1027,6 +1044,10 @@ def manifest_digest(rows):
 
 
 def write_corpus(prefix, rows):
+    for r in rows:
+        for k in HEADER:
+            if any(ch in str(r[k]) for ch in "\t\n\r"):
+                raise ValueError(f"{r.get('id')}: the cell {k} holds a tab or a line end")
     body = "\t".join(HEADER) + "\n" + "".join("\t".join(r[k] for k in HEADER) + "\n" for r in rows)
     paths(prefix)["corpus"].write_text(body, encoding="utf-8")
 
@@ -1036,7 +1057,15 @@ def read_corpus(prefix):
     if not f.is_file():
         return None, []
     lines = f.read_text(encoding="utf-8").split("\n")
-    rows = [dict(zip(HEADER, l.split("\t"))) for l in lines[1:] if l]
+    rows = []
+    for l in lines[1:]:
+        if l:
+            cells = l.split("\t")
+            row = dict(zip(HEADER, cells))
+            if len(cells) != len(HEADER):
+                # C-S0 fails it: a line of more or fewer cells than the header.
+                row["_cells"] = str(len(cells))
+            rows.append(row)
     return lines[0], rows
 
 
@@ -1116,7 +1145,10 @@ def lint(api, prefix):
     ids = [r.get("id", "") for r in rows]
     for r in rows:
         rid = r.get("id", "")
-        if len(r) != len(HEADER) or not re.fullmatch(r"D[1-9][0-9]*", rid) or ids.count(rid) != 1:
+        if "_cells" in r or len(r) != len(HEADER):
+            out.append(f"FAIL C-S0 {rid or '?'}: a line of {r.get('_cells', len(r))} cells, not {len(HEADER)}")
+            continue
+        if not re.fullmatch(r"D[1-9][0-9]*", rid) or ids.count(rid) != 1:
             out.append(f"FAIL C-S0 {rid or '?'}: not a row of the record (cells, id)")
             continue
         if not STATUS.fullmatch(r["status"]) or r["class"] not in CLASSES:
@@ -1127,7 +1159,7 @@ def lint(api, prefix):
         meta = json.loads(paths(prefix)["meta"].read_text())
     except (OSError, ValueError):
         meta = {}
-    rows = [r for r in rows if len(r) == len(HEADER)]
+    rows = [r for r in rows if "_cells" not in r and len(r) == len(HEADER)]
     # C-S1: each held row against its bytes and text, and the re-fetch.
     for r in rows:
         if r["sha256"] == "-" or not held(r):
@@ -1432,8 +1464,15 @@ def sentences(staged):
                 items[-1].append(l)
         for item in items:
             text = re.sub(r"\s+", " ", " ".join(item)).strip()
-            # A sentence ends at ., ! or ?, whatever the case of the next word.
-            for snt in re.split(r"(?<=[.!?])\s+(?=\S)", text):
+            # A sentence ends at ., ! or ?, whatever the case of the next word,
+            # but not after an abbreviation (`e.g.`, `etc.`) or a version (`v1.`).
+            pieces = []
+            for piece in re.split(r"(?<=[.!?])\s+(?=\S)", text):
+                if pieces and ABBREVIATION.search(pieces[-1]) and re.match(r"[a-z0-9(]", piece):
+                    pieces[-1] = f"{pieces[-1]} {piece}"
+                else:
+                    pieces.append(piece)
+            for snt in pieces:
                 if snt.strip():
                     out.append((sec, snt.strip()))
     return out
@@ -1447,12 +1486,18 @@ def candidate_plan(api, prefix, rows):
     recomputes it, so the file is never taken on trust."""
     lim = limits(api)
     store = paths(prefix)["store"]
+    names = read_names(prefix)
+    pats = name_patterns(names) if names else None
     per = {}
     for r in rows:
-        if r["status"] not in ("quarantined unscreened", "deferred"):
+        if r["status"] not in ("quarantined unscreened", "deferred") or not has_text(prefix, r):
             continue
         f = store / f"{r['id']}.staged.txt"
         if not f.is_file():
+            continue
+        if pats is not None and expected_filter(r, (store / f"{r['id']}.txt").read_text(encoding="utf-8"),
+                                                pats)[0] != f.read_text(encoding="utf-8"):
+            # Only a filtered text C-S3 would make again counts.
             continue
         staged = f.read_text(encoding="utf-8")
         kept = [(sec, snt) for sec, snt in sentences(staged) if CANDIDATE.search(snt)]
@@ -1494,6 +1539,11 @@ def candidates(api, prefix):
     return 0
 
 
+def has_text(prefix, r):
+    """Whether a row has a recorded text: its digest, and its file."""
+    return r["text-sha256"] != "-" and (paths(prefix)["store"] / f"{r['id']}.txt").is_file()
+
+
 def expected_filter(r, text, pats):
     """(staged text, redacted words, status word) the filter gives a row."""
     staged, red, total = filter_text(text, pats)
@@ -1513,7 +1563,12 @@ def lint_filtered(api, prefix, rows):
         out.append(f"FAIL C-S3 corpus: no names list ({names_path(prefix)}; bin/cc-corpus.sh names {prefix})")
     pats = name_patterns(names or [])
     for r in rows:
-        if not held(r) or r["text-sha256"] == "-":
+        if not (held(r) or r["status"] == "deferred"):
+            continue
+        if not has_text(prefix, r):
+            # A kept row with no recorded text (no digest, or no file) is read
+            # by no other rule: it fails here, and C-S7 does not count it.
+            out.append(f"FAIL C-S3 {r['id']}: no recorded text")
             continue
         f = store / f"{r['id']}.staged.txt"
         if r["status"] == "quarantined unfiltered" or not f.is_file():
@@ -1551,7 +1606,7 @@ def lint_filtered(api, prefix, rows):
     # count and its status: nothing the filter wrote is taken on trust.
     if names:
         for r in rows:
-            if r["text-sha256"] == "-" or not (held(r) or r["status"] == "deferred") or \
+            if not has_text(prefix, r) or not (held(r) or r["status"] == "deferred") or \
                     r["status"] == "quarantined unfiltered":
                 continue
             t, f = store / f"{r['id']}.txt", store / f"{r['id']}.staged.txt"

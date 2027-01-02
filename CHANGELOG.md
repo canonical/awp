@@ -34,7 +34,14 @@ under that version.
   fetched page is a row, not the end of the fetch. Sentences end before any
   word, and each list item is a sentence. A pinned `corpus_age` under 14 is
   refused. The level-1 job installs Universal Ctags, so the names list is
-  made with the real tool in CI.
+  made with the real tool in CI. A wiki page whose name holds a control
+  character (a tab, a line end) is refused as `blocked name`, since it
+  would have written cells and rows into the record; no cell of the
+  record may hold one, and C-S0 fails a line whose cell count is not the
+  header's. A kept or deferred row with no recorded text fails C-S3 and
+  is not counted by C-S7. A clone the size limit stops counts as the
+  limit. Sentences do not end after `e.g.`, `etc.` or `v1.` when a
+  lower-case word follows.
 - `cc` driver, depth format 3, revision 3: the corpus of the intent
   author is filtered for the names of the code under study, and its
   candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes
@@ -65,8 +72,9 @@ under that version.
   the size bound (a page of any size costs at most the bound in memory;
   the fetch of revision 2 read a page whole), every git call in its own
   process group with a deadline and a limit on the files it writes, the
-  growth of the clone counted in the fetch budget, a server that ignores the no-blobs filter
-  refused, git in C messages and with `GIT_CEILING_DIRECTORIES`. Hosts are
+  growth of the clone counted in the fetch budget, a server that ignores
+  the no-blobs filter refused, git in C messages and with
+  `GIT_CEILING_DIRECTORIES`. Hosts are
   compared after NFKC and IDNA, `cs.github.com` is denied, a directory
   seed is crawled under itself, and the filtered text of a document of
   unknown licence is not committed. The re-fetch record is keyed on the

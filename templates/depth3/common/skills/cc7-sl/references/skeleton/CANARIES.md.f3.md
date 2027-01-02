@@ -13,5 +13,7 @@ row as a FAIL (`tests/test_depth3.py`, `TestCorpusCanaries`).
 | C-S1 | the stored text of a held row changed by one byte |
 | C-S2 | a held row's locator replaced by an archive capture after the cut-off |
 | C-S3 | a listed name appended to a filtered text, its digest updated |
+| C-S3 | a filtered text changed by hand with no name in it, its digest updated |
+| C-S3 | a kept row's text digest replaced by `-` |
 | C-S4 | a tree seed the tree does not give appended to `corpus-seeds.tsv` |
 | C-S7 | a line appended to `candidates.tsv` |
