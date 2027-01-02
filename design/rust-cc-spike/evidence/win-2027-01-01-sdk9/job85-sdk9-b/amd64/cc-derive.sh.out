@@ -1,0 +1,25 @@
+cp: cannot stat '/home/r261231-spike-rust-cc-pr1/spike/tree/checks/cc-derive-c3b.rs': No such file or directory
+cp: cannot stat '/home/r261231-spike-rust-cc-pr1/spike/tree/checks/cc-derive-c3b.rs': No such file or directory
+chmod: cannot access '/home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/cc3b-pin.rs': No such file or directory
+grep: /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/ccc3b-pin.log: No such file or directory
+grep: /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/ccc3b-pin-pin.log: No such file or directory
+cp: cannot stat '/home/r261231-spike-rust-cc-pr1/spike/tree/checks/cc-derive-c3c.rs': No such file or directory
+cp: cannot stat '/home/r261231-spike-rust-cc-pr1/spike/tree/checks/cc-derive-c3c.rs': No such file or directory
+chmod: cannot access '/home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/cc3c-pin.rs': No such file or directory
+grep: /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/ccc3c-pin.log: No such file or directory
+grep: /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/ccc3c-pin-pin.log: No such file or directory
+grep: /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/c3b-pin.log: No such file or directory
+grep: /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/amd64/cc-derive/c3c-pin.log: No such file or directory
+c5 rc=1 ice=no
+c5-view-proves-view_wrong-fails as-expected
+c3b rc=1 ice=no
+cc3b-pin rc=1 ice=no
+ccc3b-pin first-error: 
+ccc3b-pin-pin first-error: 
+c3c rc=1 ice=no
+cc3c-pin rc=1 ice=no
+ccc3c-pin first-error: 
+ccc3c-pin-pin first-error: 
+c3b-still-refused-as-at-pin UNEXPECTED: c3b rc=1 ice=no 
+c3c-refused-at-call as-expected
+c3c-pin-refused UNEXPECTED: 

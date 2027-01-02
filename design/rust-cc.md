@@ -2857,7 +2857,14 @@ identity.
 - **P15, the `str` iterators** (the person's decisions of 2026-12-31: direction (a) and the
   recommendations of `creusot-str-iterator-spec-3.md` §8; the spike's
   `0015-creusot-std-str-iterators.patch`, sha256
-  `dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb` since implementation review 1, recorded in full in `rust-cc-spike.md` *P15*). `creusot-std` only, no file of
+  `c47abed90c84ba58c76191775cf2cbf9071c9b7606223b23135dcb7b9b98fd14` since 2027-01-01, the person's
+  answer to Q-B of `creusot-sdk-plan.md` ("Rework P15's hints": `proof_assert!` hints only in
+  `join_concat`, `rsplitn_shape`, `join_cons_head` and the two `pending` `produces_trans` laws, the
+  goldens of those five re-blessed, and the 14 proof files regenerated with Alt-Ergo, Z3 and CVC5
+  only, so that they replay from a fresh cache under the SDK's amd64 and arm64 prover sets;
+  `dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb` from implementation review 1
+  to then, its proofs using Colibri2 once and CVC4 five times; recorded in full in
+  `rust-cc-spike.md` *P15* and *The first SDK's tree*). `creusot-std` only, no file of
   `creusot/`: a module `std/str_iter.rs` under `cfg(creusot)`, one gated `mod` line in `std.rs`,
   `pattern` in `lib.rs`'s `cfg_attr(creusot, feature(…))` list, and the module's golden `.coma`
   files under `tests/creusot-std/`, its 14 proof files in `tests/why3find.proofs/` (so that upstream's why3 suite replays) and the new `tests/should_fail/bug/603.stderr` golden (the help text counts three more `IteratorSpec` implementors). It adds the open logic `split_char`, `join_char` and

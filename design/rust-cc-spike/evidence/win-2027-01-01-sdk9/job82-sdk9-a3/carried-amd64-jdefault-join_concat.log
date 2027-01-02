@@ -1,0 +1,22 @@
+Warning: [proofss] colibri2 discarded
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed
+Goal Coma.vc_join_concat: ✘ (7/8)
+Theory creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.Coma: ✘ (7/8)
+  Goal vc_join_concat ✘
+    compute_specified
+      split_vc
+        alt-ergo (10ms)
+        alt-ergo (21ms)
+        alt-ergo (22ms)
+        alt-ergo (19ms)
+        alt-ergo (13ms)
+        Unknown
+        alt-ergo (13ms)
+        alt-ergo (18ms)
+Cache 0/8
+Proofs ✔ (-) (none)
+Error: 1 unproved file
+Summary:
+Warning: [proofss] colibri2 discarded
+Error: 1 unproved file
+Emitted 1 warning, 1 error

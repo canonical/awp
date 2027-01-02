@@ -1,0 +1,55 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_n1": {
+        "tactic": "compute_specified",
+        "children": [
+          {
+            "tactic": "split_vc",
+            "children": [
+              { "prover": "alt-ergo", "time": 0.023 },
+              { "prover": "alt-ergo", "time": 0.026 },
+              { "prover": "alt-ergo", "time": 0.019 },
+              { "prover": "alt-ergo", "time": 0.02 },
+              { "prover": "alt-ergo", "time": 0.021 },
+              { "prover": "alt-ergo", "time": 0.021 },
+              { "prover": "alt-ergo", "time": 0.016 },
+              { "prover": "alt-ergo", "time": 0.052 },
+              { "prover": "alt-ergo", "time": 0.196 },
+              { "prover": "cvc5", "time": 0.064 },
+              { "prover": "cvc5", "time": 0.039 },
+              { "prover": "alt-ergo", "time": 0.015 },
+              { "prover": "alt-ergo", "time": 0.239 },
+              { "prover": "cvc5", "time": 0.032 },
+              { "prover": "alt-ergo", "time": 0.306 },
+              { "prover": "cvc5", "time": 0.053 },
+              { "prover": "alt-ergo", "time": 0.022 },
+              { "prover": "alt-ergo", "time": 0.114 },
+              { "prover": "alt-ergo", "time": 0.019 },
+              { "prover": "alt-ergo", "time": 0.048 },
+              { "prover": "z3", "time": 0.009 },
+              { "prover": "cvc5", "time": 1.8 },
+              { "prover": "cvc5", "time": 0.063 },
+              { "prover": "alt-ergo", "time": 0.029 },
+              { "prover": "alt-ergo", "time": 0.058 },
+              { "prover": "alt-ergo", "time": 0.076 },
+              { "prover": "alt-ergo", "time": 0.036 },
+              { "prover": "alt-ergo", "time": 0.039 },
+              { "prover": "alt-ergo", "time": 0.02 },
+              { "prover": "z3", "time": 0.065 },
+              { "prover": "cvc5", "time": 0.183 },
+              { "prover": "alt-ergo", "time": 0.06 },
+              { "prover": "alt-ergo", "time": 0.023 },
+              null,
+              { "prover": "alt-ergo", "time": 0.016 },
+              { "prover": "alt-ergo", "time": 0.019 }
+            ]
+          }
+        ]
+      },
+      "vc_next_Split_char": { "prover": "alt-ergo", "time": 0.016 },
+      "vc_split_char'0": { "prover": "alt-ergo", "time": 0.003 }
+    }
+  }
+}

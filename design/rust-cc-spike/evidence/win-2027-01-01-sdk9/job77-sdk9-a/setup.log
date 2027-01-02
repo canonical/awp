@@ -1,0 +1,411 @@
+HOME=/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home WORK=/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work OUT=/home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a CARGO_HOME=/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.cargo RUSTUP_HOME=/home/r261231-spike-rust-cc-pr1/.rustup
+cargo-creusot on PATH before INSTALL: /home/r261231-spike-rust-cc-pr1/.cargo/bin/cargo-creusot
+applied 0001-derived-comparison-bounds.patch sha256=d17b403ea7e4cb2d1d91d4fb734295ea67a44642d15f70513eff7acb40556b7f
+applied 0002-creusot-std-osstring-deep-model.patch sha256=1125e85f030a6b0007e8820fb5cedcb5a7db0e9498ef5a166886132421ca64b9
+applied 0003-dyn-fn-opaque.patch sha256=e5b02af1d0357308a5a14b374960940d1884bd3061b911e1c37f64f975e90a27
+applied 0004-trusted-inherited-contract.patch sha256=39b6bbb564bb47f5e859714526dd917c5c2f4e45ef7543fb3242dfdba6f62578
+applied 0005-str-valtree-constant.patch sha256=71f23017073fdec83736aa1e249171aab666a741604d8cb574a0f171c0f16a17
+applied 0006-char-switch.patch sha256=0a19d1faae0e25ed4a625b7dad97eef87ca473500ca5df5b8f7f84d3ce54ab23
+applied 0007-reveal-local-opaque-types.patch sha256=cb9eb3125f43a8de89945bd7ff4e12d1c48a3854f7da79a270ee61cdf51fdaed
+applied 0014-trusted-const-opaque.patch sha256=f686f0d051cb9785c1062afff6f1a5b867b04315d62844abff9fbf5293b0ebae
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:635: trailing whitespace.
+  
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:636: trailing whitespace.
+  
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:886: trailing whitespace.
+    
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:1093: trailing whitespace.
+  
+/home/r261231-spike-rust-cc-pr1/spike/tree/patches/0015-creusot-std-str-iterators.patch:1157: trailing whitespace.
+    
+warning: squelched 7 whitespace errors
+warning: 12 lines add whitespace errors.
+applied 0015-creusot-std-str-iterators.patch sha256=dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb
+sudo-rs HEAD e4cfa9cf7b71e287dd5046633c0f5276072d147d
+No configuration file found, using built-in defaults.
+Checking for available remotes: rsync and local, git.
+  - you won't be able to use mercurial repositories unless you install the hg command on your system.
+  - you won't be able to use darcs repositories unless you install the darcs command on your system.
+
+
+<><> Fetching repository information ><><><><><><><><><><><><><><><><><><><><><>
+[default] Initialised
+default (at https://opam.ocaml.org): 
+    [INFO] opam is out-of-date. Please consider updating (https://opam.ocaml.org/doc/Install.html)
+
+default (at https://opam.ocaml.org): 
+    [WARNING] opam >= 2.5.2 includes important security fixes; please consider upgrading (https://opam.ocaml.org/doc/Install.html)
+
+
+<><> Required setup - please read <><><><><><><><><><><><><><><><><><><><><><><>
+
+  In normal operation, opam only alters files within ~/.opam.
+
+  However, to best integrate with your system, some environment variables
+  should be set. If you allow it to, this initialisation step will update
+  your sh configuration by adding the following line to ~/.profile:
+
+    test -r '/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.opam/opam-init/init.sh' && . '/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.opam/opam-init/init.sh' > /dev/null 2> /dev/null || true
+
+  Otherwise, every time you want to access your opam installation, you will
+  need to run:
+
+    eval $(opam env)
+
+  You can always re-run this setup with 'opam init' later.
+
+[WARNING] Shell not updated in non-interactive mode: use --shell-setup
++ cargo run --bin creusot-install --
+    Updating crates.io index
+    Updating git repository `https://github.com/xldenis/petgraph`
+ Downloading crates ...
+  Downloaded utf8parse v0.2.2
+  Downloaded ahash v0.8.12
+  Downloaded version_check v0.9.5
+  Downloaded anstyle-query v1.1.5
+  Downloaded zopfli v0.8.4
+  Downloaded unicode-ident v1.0.27
+  Downloaded uuid v1.28.0
+  Downloaded bumpalo v3.20.3
+  Downloaded crypto-common v0.1.7
+  Downloaded bitflags v1.3.2
+  Downloaded zmij v1.0.23
+  Downloaded which v8.0.6
+  Downloaded indexmap v2.14.2
+  Downloaded anstyle-parse v1.0.0
+  Downloaded anstream v1.0.0
+  Downloaded cargo-platform v0.3.3
+  Downloaded itertools v0.14.0
+  Downloaded arrayvec v0.5.2
+  Downloaded winnow v1.0.4
+  Downloaded hashbrown v0.17.1
+  Downloaded zlib-rs v0.6.8
+  Downloaded zip v8.6.0
+  Downloaded serde_json v1.0.154
+  Downloaded winnow v0.7.15
+  Downloaded autocfg v1.5.1
+  Downloaded anyhow v1.0.104
+  Downloaded camino v1.2.6
+  Downloaded heck v0.5.0
+  Downloaded unicode-width v0.2.2
+  Downloaded hex v0.4.3
+  Downloaded zerocopy v0.8.63
+  Downloaded defmt-macros v1.2.0
+  Downloaded thiserror-impl v2.0.21
+  Downloaded lock_api v0.4.14
+  Downloaded pathdiff v0.2.3
+  Downloaded typed-arena v2.0.2
+  Downloaded typed-path v0.12.3
+  Downloaded anstyle v1.0.14
+  Downloaded clap_derive v4.6.7
+  Downloaded defmt-parser v1.1.0
+  Downloaded dirs-sys v0.5.0
+  Downloaded env_logger v0.11.11
+  Downloaded is_terminal_polyfill v1.70.2
+  Downloaded toml_parser v1.1.5+spec-1.1.0
+  Downloaded stable_deref_trait v1.2.1
+  Downloaded serde_spanned v1.1.2
+  Downloaded clap v4.6.7
+  Downloaded num-iter v0.1.46
+  Downloaded option-ext v0.2.0
+  Downloaded clap_lex v1.1.1
+  Downloaded fixedbitset v0.4.2
+  Downloaded num_cpus v1.17.0
+  Downloaded block-buffer v0.10.4
+  Downloaded either v1.19.0
+  Downloaded foldhash v0.1.5
+  Downloaded generic-array v0.14.7
+  Downloaded colorchoice v1.0.5
+  Downloaded once_map v0.4.24
+  Downloaded itoa v1.0.18
+  Downloaded cpufeatures v0.2.17
+  Downloaded cfg-if v1.0.5
+  Downloaded equivalent v1.0.3
+  Downloaded num v0.4.3
+  Downloaded scopeguard v1.2.0
+  Downloaded strsim v0.11.1
+  Downloaded rand_core v0.10.1
+  Downloaded num-integer v0.1.47
+  Downloaded simd-adler32 v0.3.10
+  Downloaded thiserror v2.0.21
+  Downloaded env_filter v2.0.0
+  Downloaded cargo_metadata v0.23.1
+  Downloaded digest v0.10.7
+  Downloaded directories v6.0.0
+  Downloaded log v0.4.34
+  Downloaded toml_writer v1.1.3+spec-1.1.0
+  Downloaded quote v1.0.47
+  Downloaded num-rational v0.4.2
+  Downloaded pretty v0.12.5
+  Downloaded string-interner v0.19.0
+  Downloaded sha2 v0.10.9
+  Downloaded smallvec v1.16.3
+  Downloaded crc32fast v1.5.2
+  Downloaded proc-macro2 v1.0.107
+  Downloaded getrandom v0.3.4
+  Downloaded num-complex v0.4.6
+  Downloaded parking_lot_core v0.9.12
+  Downloaded semver v1.0.28
+  Downloaded once_cell v1.21.4
+  Downloaded parking_lot v0.12.5
+  Downloaded defmt v1.2.0
+  Downloaded toml_datetime v0.7.5+spec-1.1.0
+  Downloaded getrandom v0.4.3
+  Downloaded serde_derive v1.0.229
+  Downloaded toml v0.9.12+spec-1.1.0
+  Downloaded num-traits v0.2.19
+  Downloaded serde v1.0.229
+  Downloaded toml_edit v0.24.1+spec-1.1.0
+  Downloaded serde_core v1.0.229
+  Downloaded flate2 v1.1.10
+  Downloaded memchr v2.8.3
+  Downloaded num-bigint v0.4.8
+  Downloaded typenum v1.20.1
+  Downloaded jiff-core v0.1.1
+  Downloaded regex v1.13.1
+  Downloaded hashbrown v0.15.5
+  Downloaded aho-corasick v1.1.5
+  Downloaded clap_builder v4.6.7
+  Downloaded syn v2.0.119
+  Downloaded syn v3.0.9
+  Downloaded regex-syntax v0.8.11
+  Downloaded regex-automata v0.4.18
+  Downloaded jiff v0.2.38
+  Downloaded libc v0.2.190
+   Compiling serde_core v1.0.229
+   Compiling version_check v0.9.5
+   Compiling libc v0.2.190
+   Compiling generic-array v0.14.7
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling typenum v1.20.1
+   Compiling equivalent v1.0.3
+   Compiling cfg-if v1.0.5
+   Compiling crc32fast v1.5.2
+   Compiling utf8parse v0.2.2
+   Compiling hashbrown v0.17.1
+   Compiling anstyle-parse v1.0.0
+   Compiling option-ext v0.2.0
+   Compiling anstyle v1.0.14
+   Compiling winnow v1.0.4
+   Compiling colorchoice v1.0.5
+   Compiling anyhow v1.0.104
+   Compiling indexmap v2.14.2
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstyle-query v1.1.5
+   Compiling anstream v1.0.0
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling dirs-sys v0.5.0
+   Compiling syn v3.0.9
+   Compiling serde_spanned v1.1.2
+   Compiling toml_datetime v0.7.5+spec-1.1.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling bumpalo v3.20.3
+   Compiling zlib-rs v0.6.8
+   Compiling simd-adler32 v0.3.10
+   Compiling strsim v0.11.1
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling clap_lex v1.1.1
+   Compiling log v0.4.34
+   Compiling heck v0.5.0
+   Compiling winnow v0.7.15
+   Compiling clap_derive v4.6.7
+   Compiling toml v0.9.12+spec-1.1.0
+   Compiling flate2 v1.1.10
+   Compiling zopfli v0.8.4
+   Compiling clap_builder v4.6.7
+   Compiling digest v0.10.7
+   Compiling directories v6.0.0
+   Compiling which v8.0.6
+   Compiling num_cpus v1.17.0
+   Compiling memchr v2.8.3
+   Compiling typed-path v0.12.3
+   Compiling cpufeatures v0.2.17
+   Compiling sha2 v0.10.9
+   Compiling creusot-setup v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-setup)
+   Compiling clap v4.6.7
+   Compiling zip v8.6.0
+   Compiling hex v0.4.3
+   Compiling creusot-install v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-install)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 11.49s
+     Running `target/debug/creusot-install`
+Installing Why3 and Why3find...
+[NOTE] Package creusot-deps does not exist in opam repositories registered in the current switch.
+The following additional pinnings are required by creusot-deps.dev:
+  - why3.git-05bf4ddf at git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a
+  - why3-ide.git-05bf4ddf at git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a
+  - why3find.git-89dd8721 at git+https://github.com/creusot-rs/why3find.git#89dd8721fb9de7fea5d00e58ebdabdc75a8235b8
+Pin and install them? [Y/n] y
+[why3.git-05bf4ddf] synchronised (no changes)
+why3 is now pinned to git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a (version git-05bf4ddf)
+[why3-ide.git-05bf4ddf] synchronised (no changes)
+why3-ide is now pinned to git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a (version git-05bf4ddf)
+[why3find.git-89dd8721] synchronised (no changes)
+why3find is now pinned to git+https://github.com/creusot-rs/why3find.git#89dd8721fb9de7fea5d00e58ebdabdc75a8235b8 (version git-89dd8721)
+creusot-deps is now pinned to file:///home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.local/share/creusot (version dev)
+
+<><> Installing new switch packages <><><><><><><><><><><><><><><><><><><><><><>
+Switch invariant: ["ocaml" {>= "4.05.0"}]
+The following actions will be performed:
+=== install 50 packages
+  ∗ base-bigarray         base                  [required by cairo2]
+  ∗ base-domains          base
+  ∗ base-effects          base
+  ∗ base-nnp              base
+  ∗ base-threads          base                  [required by dune]
+  ∗ base-unix             base                  [required by dune]
+  ∗ cairo2                0.6.5                 [required by lablgtk3]
+  ∗ camlp-streams         5.0.1                 [required by lablgtk3, lablgtk3-sourceview3]
+  ∗ camlzip               1.14                  [required by creusot-deps]
+  ∗ compiler-cloning      enabled               [required by ocaml-compiler]
+  ∗ conf-autoconf         1                     [required by why3, why3-ide]
+  ∗ conf-cairo            1                     [required by cairo2]
+  ∗ conf-gmp              5                     [required by zarith]
+  ∗ conf-gtk3             18                    [required by lablgtk3]
+  ∗ conf-gtksourceview3   0+2                   [required by lablgtk3-sourceview3]
+  ∗ conf-pkg-config       5                     [required by conf-zlib, zarith]
+  ∗ conf-zlib             1                     [required by camlzip]
+  ∗ cpu                   2.0.0                 [required by why3find]
+  ∗ creusot-deps          dev (pinned)
+  ∗ csexp                 1.6.0                 [required by dune-private-libs]
+  ∗ dune                  3.23.1                [required by why3-ide, ocamlgraph, why3, why3find]
+  ∗ dune-configurator     3.23.1                [required by cairo2]
+  ∗ dune-private-libs     3.23.1                [required by dune-site]
+  ∗ dune-site             3.23.1                [required by why3find]
+  ∗ dyn                   3.23.1                [required by dune-private-libs]
+  ∗ fs-io                 3.23.1                [required by stdune]
+  ∗ lablgtk3              3.1.5                 [required by why3-ide]
+  ∗ lablgtk3-sourceview3  3.1.5                 [required by why3-ide]
+  ∗ menhir                20260209              [required by why3]
+  ∗ menhirCST             20260209              [required by menhir]
+  ∗ menhirGLR             20260209              [required by menhir]
+  ∗ menhirLib             20260209              [required by menhir]
+  ∗ menhirSdk             20260209              [required by menhir]
+  ∗ ocaml                 5.5.2
+  ∗ ocaml-base-compiler   5.5.2                 [required by ocaml]
+  ∗ ocaml-compiler        5.5.2                 [required by ocaml-base-compiler]
+  ∗ ocaml-options-vanilla 1
+  ∗ ocamlfind             1.9.9~preview         [required by why3, camlzip, why3-ide]
+  ∗ ocamlgraph            2.2.0                 [required by creusot-deps]
+  ∗ ordering              3.23.1                [required by dyn, stdune]
+  ∗ pp                    2.0.0                 [required by dune-private-libs]
+  ∗ stdune                3.23.1                [required by dune-private-libs]
+  ∗ terminal_size         0.2.0                 [required by why3find]
+  ∗ top-closure           3.23.1                [required by stdune]
+  ∗ why3                  git-05bf4ddf (pinned) [required by creusot-deps]
+  ∗ why3-ide              git-05bf4ddf (pinned) [required by creusot-deps]
+  ∗ why3find              git-89dd8721 (pinned) [required by creusot-deps]
+  ∗ xdg                   3.23.1                [required by why3find]
+  ∗ yojson                3.0.0                 [required by why3find]
+  ∗ zarith                1.14                  [required by creusot-deps]
+
+<><> Processing actions <><><><><><><><><><><><><><><><><><><><><><><><><><><><>
+∗ installed base-bigarray.base
+∗ installed base-threads.base
+∗ installed base-unix.base
+⬇ retrieved camlp-streams.5.0.1  (https://opam.ocaml.org/cache)
+∗ installed compiler-cloning.enabled
+⬇ retrieved camlzip.1.14  (https://opam.ocaml.org/cache)
+⬇ retrieved cairo2.0.6.5  (https://opam.ocaml.org/cache)
+∗ installed conf-autoconf.1
+⬇ retrieved conf-gmp.5  (https://opam.ocaml.org/cache)
+∗ installed conf-gmp.5
+⬇ retrieved creusot-deps.dev  (file:///home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.local/share/creusot)
+⬇ retrieved cpu.2.0.0  (https://opam.ocaml.org/cache)
+⬇ retrieved conf-pkg-config.5  (2 extra sources)
+⬇ retrieved conf-pkg-config.5  (2 extra sources)
+⬇ retrieved csexp.1.6.0  (https://opam.ocaml.org/cache)
+∗ installed conf-pkg-config.5
+∗ installed conf-gtk3.18
+∗ installed conf-zlib.1
+∗ installed conf-cairo.1
+∗ installed conf-gtksourceview3.0+2
+⬇ retrieved lablgtk3.3.1.5, lablgtk3-sourceview3.3.1.5  (https://opam.ocaml.org/cache)
+⬇ retrieved dune.3.23.1, dune-configurator.3.23.1, dune-private-libs.3.23.1, dune-site.3.23.1, dyn.3.23.1, fs-io.3.23.1, ordering.3.23.1, stdune.3.23.1, top-closure.3.23.1, xdg.3.23.1  (https://opam.ocaml.org/cache)
+⬇ retrieved ocaml.5.5.2  (https://opam.ocaml.org/cache)
+∗ installed ocaml-options-vanilla.1
+⬇ retrieved menhir.20260209, menhirCST.20260209, menhirGLR.20260209, menhirLib.20260209, menhirSdk.20260209  (https://opam.ocaml.org/cache)
+⬇ retrieved ocamlfind.1.9.9~preview  (https://opam.ocaml.org/cache)
+⬇ retrieved ocamlgraph.2.2.0  (https://opam.ocaml.org/cache)
+⬇ retrieved pp.2.0.0  (https://opam.ocaml.org/cache)
+⬇ retrieved ocaml-compiler.5.5.2  (https://opam.ocaml.org/cache)
+⬇ retrieved terminal_size.0.2.0  (https://opam.ocaml.org/cache)
+⬇ retrieved why3.git-05bf4ddf  (no changes)
+⬇ retrieved yojson.3.0.0  (https://opam.ocaml.org/cache)
+⬇ retrieved why3find.git-89dd8721  (no changes)
+⬇ retrieved zarith.1.14  (https://opam.ocaml.org/cache)
+⬇ retrieved why3-ide.git-05bf4ddf  (no changes)
+∗ installed ocaml-compiler.5.5.2
+∗ installed ocaml-base-compiler.5.5.2
+∗ installed ocaml.5.5.2
+∗ installed base-domains.base
+∗ installed base-effects.base
+∗ installed base-nnp.base
+∗ installed ocamlfind.1.9.9~preview
+∗ installed camlzip.1.14
+∗ installed zarith.1.14
+∗ installed dune.3.23.1
+∗ installed csexp.1.6.0
+∗ installed camlp-streams.5.0.1
+∗ installed fs-io.3.23.1
+∗ installed menhirCST.20260209
+∗ installed menhirGLR.20260209
+∗ installed dune-configurator.3.23.1
+∗ installed cpu.2.0.0
+∗ installed menhirSdk.20260209
+∗ installed menhirLib.20260209
+∗ installed cairo2.0.6.5
+∗ installed ordering.3.23.1
+∗ installed ocamlgraph.2.2.0
+∗ installed pp.2.0.0
+∗ installed terminal_size.0.2.0
+∗ installed dyn.3.23.1
+∗ installed top-closure.3.23.1
+∗ installed xdg.3.23.1
+∗ installed menhir.20260209
+∗ installed lablgtk3.3.1.5
+∗ installed yojson.3.0.0
+∗ installed lablgtk3-sourceview3.3.1.5
+∗ installed stdune.3.23.1
+∗ installed dune-private-libs.3.23.1
+∗ installed dune-site.3.23.1
+∗ installed why3.git-05bf4ddf
+∗ installed why3-ide.git-05bf4ddf
+∗ installed why3find.git-89dd8721
+∗ installed creusot-deps.dev
+Done.
+
+<><> ocaml-compiler.5.5.2 installed successfully ><><><><><><><><><><><><><><><>
+=> This switch had to be compiled from sources, but future switches with the 🐌
+   same compiler version and configuration should assemble instantly.
+# To update the current shell environment, run: eval $(opam env --switch=/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.local/share/creusot)
+   Compiling prelude-generator v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/prelude-generator)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.41s
+     Running `target/debug/prelude-generator`
+Building prelude...
+Installing prelude...
+Installing cargo-creusot...
+Installing creusot-rustc...
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0100 29.66M 100 29.66M   0      0 19.81M      0   00:01   00:01              0100 29.66M 100 29.66M   0      0 19.81M      0   00:01   00:01              0100 29.66M 100 29.66M   0      0 19.81M      0   00:01   00:01              0
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0 75 66.25M  75 50.05M   0      0 33.27M      0   00:01   00:01         47.76M100 66.25M 100 66.25M   0      0 38.83M      0   00:01   00:01         47.76M100 66.25M 100 66.25M   0      0 38.83M      0   00:01   00:01         47.76M100 66.25M 100 66.25M   0      0 38.82M      0   00:01   00:01         47.76M
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0100 20.93M 100 20.93M   0      0 31.60M      0                              0100 20.93M 100 20.93M   0      0 31.59M      0                              0100 20.93M 100 20.93M   0      0 31.58M      0                              0
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0           00:01              0  0      0   0      0   0      0      0      0           00:01              0  0      0   0      0   0      0      0      0           00:01              0
+  0      0   0      0   0      0      0      0           00:01              0 44 112.9M  44 50.10M   0      0 23.83M      0   00:04   00:02   00:02 50.10M100 112.9M 100 112.9M   0      0 38.12M      0   00:02   00:02         50.10M100 112.9M 100 112.9M   0      0 38.12M      0   00:02   00:02         50.10M100 112.9M 100 112.9M   0      0 38.12M      0   00:02   00:02         50.10M
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0 71.04M   0  98304   0      0  97812      0   12:41   00:01   12:40  97912 94 71.04M  94 67.31M   0      0 33.49M      0   00:02   00:02         33.50M100 71.04M 100 71.04M   0      0 33.85M      0   00:02   00:02         33.50M100 71.04M 100 71.04M   0      0 33.85M      0   00:02   00:02         33.50M100 71.04M 100 71.04M   0      0 33.85M      0   00:02   00:02         33.50M
+Install Alt-Ergo 2.6.4...Install Z3 5.3.2...Install CVC4 1.8...Install CVC5 1.4.1...Install Colibri2 0.7.1...Generating /home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.config/creusot/why3.conf
+cargo-creusot after INSTALL: /home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.cargo/bin/cargo-creusot

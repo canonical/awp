@@ -1,0 +1,6 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": { "vc_join_cons_head": { "prover": "cvc4", "time": 0.193 } }
+  }
+}

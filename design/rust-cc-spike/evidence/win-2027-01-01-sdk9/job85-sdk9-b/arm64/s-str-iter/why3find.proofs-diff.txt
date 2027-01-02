@@ -1,0 +1,49 @@
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/carried-proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json
+5c5
+<       "vc_produces_trans_RSplitN_char": { "prover": "cvc4", "time": 0.048 }
+---
+>       "vc_produces_trans_RSplitN_char": { "prover": "cvc5", "time": 0.77 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/carried-proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json
+5c5
+<       "vc_produces_trans_Split_char": { "prover": "cvc4", "time": 0.035 }
+---
+>       "vc_produces_trans_Split_char": { "prover": "cvc5", "time": 0.788 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/carried-proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json
+16c16
+<               { "prover": "colibri2", "time": 0.461 },
+---
+>               { "prover": "alt-ergo", "time": 0.472 },
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/carried-proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json
+4c4,18
+<     "Coma": { "vc_join_cons_empty": { "prover": "cvc4", "time": 0.103 } }
+---
+>     "Coma": {
+>       "vc_join_cons_empty": {
+>         "tactic": "compute_specified",
+>         "children": [
+>           {
+>             "tactic": "split_vc",
+>             "children": [
+>               { "prover": "alt-ergo", "time": 0.015 },
+>               { "prover": "alt-ergo", "time": 0.018 },
+>               { "prover": "alt-ergo", "time": 0.02 }
+>             ]
+>           }
+>         ]
+>       }
+>     }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/carried-proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json
+4c4,9
+<     "Coma": { "vc_join_cons_head": { "prover": "cvc4", "time": 0.193 } }
+---
+>     "Coma": {
+>       "vc_join_cons_head": {
+>         "tactic": "compute_specified",
+>         "children": [ { "prover": "z3", "time": 0.57 } ]
+>       }
+>     }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/carried-proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-b/arm64/s-str-iter/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json
+30c30
+<               { "prover": "cvc4", "time": 0.078 },
+---
+>               { "prover": "alt-ergo", "time": 0.279 },

@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.05s
+     Running tests/why3.rs (target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.02s
+     Running `/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/target/debug/prelude-generator`
+Building prelude...
+Default tests, chunk 1/1 (14 files)...
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma", lines 51-67: proof failed
+Goal Coma.vc_join_concat: ✘ (7/8)
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed
+Goal Coma.vc_rsplitn_shape: ✘ (35/36)
+Error: 2 unproved files
+Failure!
+error: test failed, to rerun pass `-p why3tests --test why3`
+
+Caused by:
+  process didn't exit successfully: `/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5 -j 1 str_iter` (exit status: 1)

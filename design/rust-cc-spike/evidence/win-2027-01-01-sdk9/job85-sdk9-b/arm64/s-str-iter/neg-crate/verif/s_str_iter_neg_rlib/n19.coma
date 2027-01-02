@@ -1,0 +1,576 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 338 0 338 33 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 339 18 339 66
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 340 18 340 61
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 341 18 341 66
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 342 18 342 85
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 343 18 343 80
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 344 18 344 66
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 345 18 345 61
+let%span slib'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 346 18 346 68
+let%span slib'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 347 18 347 63
+let%span slib'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 348 18 348 60
+let%span slib'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 349 18 349 55
+let%span slib'10 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 350 18 350 55
+let%span slib'11 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 351 18 351 95
+let%span slib'12 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 352 18 352 90
+let%span slib'13 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 353 18 353 70
+let%span slib'14 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 354 18 354 65
+let%span slib'15 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 355 18 355 60
+let%span slib'16 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 356 18 356 86
+let%span slib'17 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 357 18 357 81
+let%span slib'18 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 358 18 358 66
+let%span slib'19 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 359 18 359 61
+let%span slib'20 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 360 18 360 89
+let%span slib'21 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 361 18 361 84
+let%span slib'22 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 362 12 362 15
+let%span slib'23 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 362 4 362 16
+let%span slib'24 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 362 4 362 39
+let%span slib'25 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 362 4 362 63
+let%span slib'26 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 336 11 336 36
+let%span slib'27 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 337 10 337 28
+let%span slib'28 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 14 10 18 1
+let%span slib'29 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 20 4 20 4
+let%span slib'30 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 362 31 362 38
+let%span slib'31 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 362 21 362 30
+let%span score = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 258 8 258 28
+let%span score'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 160 8 160 17
+let%span score'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 796 4 796 36
+let%span score'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 650 8 650 49
+let%span score'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 314 8 314 29
+let%span score'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 197 14 197 46
+let%span score'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 200 12 200 27
+let%span score'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 560 8 564 9
+let%span score'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 301 14 301 40
+let%span score'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/seq/core.rs" 302 14 302 14
+let%span sstr_iter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 20 10 20 27
+let%span sstr_iter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 22 4 27 5
+let%span sstr_iter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 295 18 295 61
+let%span sstr_iter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 179 8 179 27
+let%span sstr_iter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 258 20 260 101
+let%span sstr_iter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/str_iter.rs" 252 28 252 98
+let%span sord = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/logic/ord.rs" 70 8 70 21
+let%span smod = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/str/mod.rs" 1690 4 1690 59
+let%span smod'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs" 4155 44 4155 48
+let%span smod'1 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/alloc/src/vec/mod.rs" 4155 4 4155 62
+let%span siterator = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 835 17 835 21
+let%span siterator'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 835 4 838 34
+let%span siterator'1 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/iterator.rs" 2089 44 2089 48
+let%span siter = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 158 27 158 27
+let%span siter'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 160 27 160 60
+let%span siter'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 161 27 161 67
+let%span siter'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 162 26 162 69
+let%span siter'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 202 27 202 61
+let%span siter'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 203 26 203 69
+let%span siter'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 46 14 46 47
+let%span siter'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 50 15 50 32
+let%span siter'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 51 15 51 32
+let%span siter'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 52 14 52 42
+let%span siter'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter.rs" 272 28 272 32
+let%span scollect = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/collect.rs" 322 17 322 21
+let%span scollect'0 = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/iter/traits/collect.rs" 322 4 322 27
+let%span svec = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/vec.rs" 18 14 18 41
+let%span svec'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/vec.rs" 258 19 258 53
+let%span svec'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/vec.rs" 259 18 259 18
+let%span sstring = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/string.rs" 176 18 176 51
+let%span sstring'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/string.rs" 207 20 207 50
+let%span smap = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/map.rs" 171 8 171 8
+let%span smap'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/map.rs" 158 8 158 8
+let%span smap'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/map.rs" 148 8 148 8
+let%span smap'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/map.rs" 64 12 73 104
+let%span smap'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/map.rs" 56 12 57 47
+let%span smap'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/map.rs" 41 14 41 61
+let%span smap'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/iter/map.rs" 29 8 29 52
+let%span suint_macros = "/rustc/522d96a5707c154b15960db186c03b84a52b4efb/library/core/src/num/uint_macros.rs" 51 8 51 27
+let%span schar = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/char.rs" 58 14 58 52
+let%span schar'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/char.rs" 59 14 59 51
+let%span schar'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std/src/std/char.rs" 60 14 60 50
+
+use seq.Seq
+use creusot.prelude.Char
+use creusot.prelude.MutBorrow
+use creusot.int.UInt64
+use creusot.int.UInt8
+use map.Map
+use creusot.prelude.Any
+use int.Int
+
+function cons_char [@inline:trivial] (self: Seq.seq Char.t) (x: Char.t) : Seq.seq Char.t = [%#score] Seq.cons x self
+
+meta "rewrite_def" function cons_char
+
+predicate ge_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord] other <= self
+
+meta "rewrite_def" predicate ge_log_Int
+
+type t_RangeFrom_Int = { start: int }
+
+function index_Seq_char [@inline:trivial] (self: Seq.seq Char.t) (range: t_RangeFrom_Int) : Seq.seq Char.t =
+  [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_char
+
+function tail_char [@inline:trivial] (self: Seq.seq Char.t) : Seq.seq Char.t =
+  [%#score'0] index_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_char
+
+function cons_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (x: Seq.seq Char.t) : Seq.seq (Seq.seq Char.t)
+ = [%#score] Seq.cons x self
+
+meta "rewrite_def" function cons_Seq_char
+
+function index_Seq_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) (range: t_RangeFrom_Int) : Seq.seq (Seq.seq Char.t)
+ = [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_Seq_char
+
+function tail_Seq_char [@inline:trivial] (self: Seq.seq (Seq.seq Char.t)) : Seq.seq (Seq.seq Char.t) =
+  [%#score'0] index_Seq_Seq_char self { start = 1 }
+
+meta "rewrite_def" function tail_Seq_char
+
+function split_char (h: Seq.seq Char.t) (c: Char.t) : Seq.seq (Seq.seq Char.t)
+
+axiom split_char_def: forall h: Seq.seq Char.t, c: Char.t [split_char h c]. split_char h c
+    = ([%#sstr_iter'0] if Seq.length h = 0 then
+      Seq.singleton (Seq.empty: Seq.seq Char.t)
+    else
+      let p = split_char (tail_char h) c in if Seq.get h 0 = c then
+        cons_Seq_char p (Seq.empty: Seq.seq Char.t)
+      else
+        cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) (Seq.get h 0))
+    
+    )
+
+axiom split_char_spec:
+  forall h: Seq.seq Char.t, c: Char.t [split_char h c]. [%#sstr_iter] ge_log_Int (Seq.length (split_char h c)) 1
+
+function split_step [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 19 0 19 49] (x: Char.t) (t: Seq.seq Char.t) (c: Char.t) : ()
+ = [%#slib'29] ()
+
+axiom split_step_spec: forall x: Char.t, t: Seq.seq Char.t, c: Char.t. [%#slib'28] split_char (cons_char t x) c
+    = (if x = c then
+      cons_Seq_char (split_char t c) (Seq.empty: Seq.seq Char.t)
+    else
+      cons_Seq_char (tail_Seq_char (split_char t c)) (cons_char (Seq.get (split_char t c) 0) x)
+    )
+
+type t_Split_char
+
+predicate inv_Split_char (_1: t_Split_char)
+
+function pending_Split_char (self: t_Split_char) : Seq.seq (Seq.seq Char.t)
+
+function split_pieces_char [@inline:trivial] (self: Char.t) (h: Seq.seq Char.t) : Seq.seq (Seq.seq Char.t) =
+  [%#sstr_iter'2] split_char h self
+
+meta "rewrite_def" function split_pieces_char
+
+function view_str (self: string) : Seq.seq Char.t
+
+let split_char'0 (self: string) (pat: Char.t) (return (x: t_Split_char)) = any
+  [ return (result: t_Split_char) ->
+  {[@stop_split] [@expl:split_char ensures] ([@stop_split] [@expl:split result type invariant] [%#smod] inv_Split_char result)
+    /\ ([@stop_split] [@expl:split ensures] [%#sstr_iter'1] pending_Split_char result
+    = split_pieces_char pat (view_str self))}
+    (! return {result}) ]
+
+predicate resolve_refmut_closure0 [@inline:trivial] (_1: MutBorrow.t ()) = _1.final = _1.current
+
+meta "rewrite_def" predicate resolve_refmut_closure0
+
+predicate is_empty_log_Seq_u8 (self: Seq.seq (Seq.seq UInt8.t))
+
+axiom is_empty_log_Seq_u8_def:
+  forall self: Seq.seq (Seq.seq UInt8.t) [is_empty_log_Seq_u8 self]. is_empty_log_Seq_u8 self
+    = ([%#score'5] Seq.length self = 0)
+
+axiom is_empty_log_Seq_u8_spec:
+  forall self: Seq.seq (Seq.seq UInt8.t) [is_empty_log_Seq_u8 self]. [%#score'4] is_empty_log_Seq_u8 self
+    = (self = (Seq.empty: Seq.seq (Seq.seq UInt8.t)))
+
+function index_Seq_Seq_u8 [@inline:trivial] (self: Seq.seq (Seq.seq UInt8.t)) (range: t_RangeFrom_Int) : Seq.seq (Seq.seq UInt8.t)
+ = [%#score'2] Seq.([..]) self range.start (Seq.length self)
+
+meta "rewrite_def" function index_Seq_Seq_u8
+
+function tail_Seq_u8 [@inline:trivial] (self: Seq.seq (Seq.seq UInt8.t)) : Seq.seq (Seq.seq UInt8.t) =
+  [%#score'0] index_Seq_Seq_u8 self { start = 1 }
+
+meta "rewrite_def" function tail_Seq_u8
+
+function flatten_u8 (self: Seq.seq (Seq.seq UInt8.t)) : Seq.seq UInt8.t
+
+axiom flatten_u8_def: forall self: Seq.seq (Seq.seq UInt8.t) [flatten_u8 self]. flatten_u8 self
+    = ([%#score'6] if is_empty_log_Seq_u8 self then
+      Seq.empty: Seq.seq UInt8.t
+    else
+      Seq.(++) (Seq.get self 0) (flatten_u8 (tail_Seq_u8 self))
+    )
+
+function map_char (self: Seq.seq Char.t) (m: Map.map Char.t (Seq.seq UInt8.t)) : Seq.seq (Seq.seq UInt8.t)
+
+axiom map_char_spec:
+  forall self: Seq.seq Char.t, m: Map.map Char.t (Seq.seq UInt8.t) [map_char self m]. [%#score'7] Seq.length (map_char self m)
+    = Seq.length self
+
+axiom map_char_spec'0:
+  forall self: Seq.seq Char.t, m: Map.map Char.t (Seq.seq UInt8.t) [map_char self m]. [%#score'8] forall i: int. 0 <= i
+        /\ i < Seq.length self -> Seq.get (map_char self m) i = (@) m (Seq.get self i)
+
+function flat_map_char [@inline:trivial] (self: Seq.seq Char.t) (f: Map.map Char.t (Seq.seq UInt8.t)) : Seq.seq UInt8.t
+ = [%#score'3] flatten_u8 (map_char self f)
+
+meta "rewrite_def" function flat_map_char
+
+function to_utf8_char (self: Char.t) : Seq.seq UInt8.t
+
+axiom to_utf8_char_spec: forall self: Char.t [to_utf8_char self]. [%#schar] 1 <= Seq.length (to_utf8_char self)
+    /\ Seq.length (to_utf8_char self) <= 4
+
+axiom to_utf8_char_spec'0: forall self: Char.t [to_utf8_char self]. [%#schar'0] (Char.to_int self <= 127)
+    = (Seq.length (to_utf8_char self) = 1)
+
+axiom to_utf8_char_spec'1: forall self: Char.t [to_utf8_char self]. [%#schar'1] Char.to_int self <= 127
+    -> UInt8.t'int (Seq.get (to_utf8_char self) 0) = Char.to_int self
+
+function to_bytes (self: Seq.seq Char.t) : Seq.seq UInt8.t =
+  [%#sstring'0] flat_map_char self (fun (c: Char.t) -> to_utf8_char c)
+
+let len (self: string) (return (x: UInt64.t)) = any
+  [ return (result: UInt64.t) -> {[@stop_split] [@expl:len ensures] [%#sstring] UInt64.t'int result
+    = Seq.length (to_bytes (view_str self))}
+    (! return {result}) ]
+
+predicate hist_inv_closure0 (self: ()) (result_state: ()) = [%#slib'31] true
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 362 21 362 30] [@coma:extspec]
+  (self: MutBorrow.t ()) (x: string) (return (x'0: UInt64.t)) = bb0
+  [ bb0 = s0
+    [ s0 = -{resolve_refmut_closure0 self}- s1
+    | s1 = len [%#slib'30] {x} (fun (_x: UInt64.t) -> [ &_ret <- _x ] s2)
+    | s2 = return {_ret} ] ] [ & _ret: UInt64.t = Any.any_l () | & self: MutBorrow.t () = self | & x: string = x ]
+  [ return (result: UInt64.t) -> {[@stop_split] [@expl:closure hist_inv post] hist_inv_closure0 self.current self.final}
+    return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+type t_Map_Split_char_closure0
+
+predicate produces_Split_char (self: t_Split_char) (visited: Seq.seq string) (o: t_Split_char) =
+  [%#sstr_iter'3] Seq.length visited <= Seq.length (pending_Split_char self)
+  /\ (forall i: int. 0 <= i /\ i < Seq.length visited
+      -> view_str (Seq.get visited i) = Seq.get (pending_Split_char self) i)
+  /\ pending_Split_char o
+  = Seq.([..]) (pending_Split_char self) (Seq.length visited) (Seq.length (pending_Split_char self))
+
+function produces_trans_Split_char (a: t_Split_char) (ab: Seq.seq string) (b: t_Split_char) (bc: Seq.seq string) (c: t_Split_char) : ()
+
+axiom produces_trans_Split_char_spec:
+  forall a: t_Split_char, ab: Seq.seq string, b: t_Split_char, bc: Seq.seq string, c: t_Split_char. ([%#siter'6] produces_Split_char a ab b)
+    -> ([%#siter'7] produces_Split_char b bc c) -> ([%#siter'8] produces_Split_char a (Seq.(++) ab bc) c)
+
+function produces_refl_Split_char (self: t_Split_char) : ()
+
+axiom produces_refl_Split_char_spec:
+  forall self: t_Split_char. [%#siter'5] produces_Split_char self (Seq.empty: Seq.seq string) self
+
+predicate inv_ref_str [@inline:trivial] (_1: string) = true
+
+meta "rewrite_def" predicate inv_ref_str
+
+predicate precondition_closure0 (self: ()) (args: string) =
+  [%#slib'31] let x = args in forall bor_self: MutBorrow.t (). bor_self.current = self -> closure0'pre bor_self x
+
+meta "rewrite_def" predicate precondition_closure0
+
+predicate completed_Split_char (self: MutBorrow.t t_Split_char) =
+  [%#sstr_iter'4] pending_Split_char self.current = (Seq.empty: Seq.seq (Seq.seq Char.t))
+  /\ pending_Split_char self.final = (Seq.empty: Seq.seq (Seq.seq Char.t))
+
+predicate next_precondition_Split_char [@inline:trivial] (iter: t_Split_char) (func: ()) =
+  [%#smap'1] forall e: string, i: t_Split_char [produces_Split_char iter (Seq.singleton e) i]. inv_ref_str e
+      /\ produces_Split_char iter (Seq.singleton e) i -> precondition_closure0 func e
+
+meta "rewrite_def" predicate next_precondition_Split_char
+
+predicate inv_Seq_ref_str [@inline:trivial] (_1: Seq.seq string) = true
+
+meta "rewrite_def" predicate inv_Seq_ref_str
+
+predicate inv_refmut_closure0 [@inline:trivial] (_1: MutBorrow.t ()) = true
+
+meta "rewrite_def" predicate inv_refmut_closure0
+
+predicate postcondition_mut_closure0 (self: ()) (args: string) (result_state: ()) (result: UInt64.t) =
+  [%#slib'31] let x = args in exists bor_self: MutBorrow.t (). bor_self.current = self
+    /\ bor_self.final = result_state /\ closure0'post'return bor_self x result /\ hist_inv_closure0 self result_state
+
+meta "rewrite_def" predicate postcondition_mut_closure0
+
+predicate preservation_Split_char [@inline:trivial] (iter: t_Split_char) (func: ()) =
+  [%#smap'0] forall s: Seq.seq string, e1: string, e2: string, f: MutBorrow.t (), b: UInt64.t, i: t_Split_char [produces_Split_char iter (Seq.snoc (Seq.snoc s e1) e2) i, postcondition_mut_closure0 f.current e1 f.final b]. hist_inv_closure0 func f.current
+    -> inv_Seq_ref_str s /\ inv_ref_str e1 /\ inv_ref_str e2 /\ inv_refmut_closure0 f
+    -> produces_Split_char iter (Seq.snoc (Seq.snoc s e1) e2) i
+    -> postcondition_mut_closure0 f.current e1 f.final b -> precondition_closure0 f.final e2
+
+meta "rewrite_def" predicate preservation_Split_char
+
+predicate reinitialize_Split_char [@inline:trivial] =
+  [%#smap] forall iter: MutBorrow.t t_Split_char, func: (). completed_Split_char iter
+    -> next_precondition_Split_char iter.final func /\ preservation_Split_char iter.final func
+
+meta "rewrite_def" predicate reinitialize_Split_char
+
+function iter_Map_Split_char_closure0 (self: t_Map_Split_char_closure0) : t_Split_char
+
+predicate inv_closure0 [@inline:trivial] (_1: ()) = true
+
+meta "rewrite_def" predicate inv_closure0
+
+function func_Map_Split_char_closure0 (self: t_Map_Split_char_closure0) : ()
+
+predicate invariant_Map_Split_char_closure0 (self: t_Map_Split_char_closure0)
+
+axiom invariant_Map_Split_char_closure0_spec:
+  forall self: t_Map_Split_char_closure0 [invariant_Map_Split_char_closure0 self]. [%#smap'4] invariant_Map_Split_char_closure0 self
+    -> inv_Split_char (iter_Map_Split_char_closure0 self) /\ inv_closure0 (func_Map_Split_char_closure0 self)
+
+predicate inv_Map_Split_char_closure0 (_1: t_Map_Split_char_closure0)
+
+axiom inv_axiom: forall _1: t_Map_Split_char_closure0 [inv_Map_Split_char_closure0 _1]. inv_Map_Split_char_closure0 _1
+    -> invariant_Map_Split_char_closure0 _1
+
+let map_Split_char (self: t_Split_char) (f: ()) (return (x: t_Map_Split_char_closure0)) =
+{[@stop_split] [@expl:map_Split_char requires] ([@stop_split] [@expl:map 'self' type invariant] [%#siterator] inv_Split_char self)
+  /\ ([@stop_split] [@expl:map requires #0] [%#siter] forall e: string, i2: t_Split_char. produces_Split_char self (Seq.singleton e) i2
+        /\ inv_ref_str e -> precondition_closure0 f e)
+  /\ ([@stop_split] [@expl:map requires #1] [%#siter'0] reinitialize_Split_char)
+  /\ ([@stop_split] [@expl:map requires #2] [%#siter'1] preservation_Split_char self f)}
+  any
+  [ return (result: t_Map_Split_char_closure0) ->
+  {[@stop_split] [@expl:map_Split_char ensures] ([@stop_split] [@expl:map result type invariant] [%#siterator'0] inv_Map_Split_char_closure0 result)
+    /\ ([@stop_split] [@expl:map ensures] [%#siter'2] iter_Map_Split_char_closure0 result = self
+    /\ func_Map_Split_char_closure0 result = f)}
+    (! return {result}) ]
+
+type t_Vec_usize_Global
+
+predicate precondition_into_iter (self: ()) (args: t_Map_Split_char_closure0) =
+  [%#scollect'0] let self'0 = args in [%#scollect] inv_Map_Split_char_closure0 self'0
+
+meta "rewrite_def" predicate precondition_into_iter
+
+predicate precondition_from_iter (self: ()) (args: t_Map_Split_char_closure0) =
+  [%#smod'1] let iter = args in ([%#smod'0] inv_Map_Split_char_closure0 iter)
+  /\ ([%#svec'0] precondition_into_iter () iter)
+
+meta "rewrite_def" predicate precondition_from_iter
+
+let into_iter_Map_Split_char_closure0 (self: t_Map_Split_char_closure0) (return (x: t_Map_Split_char_closure0)) =
+{[@stop_split] [@expl:into_iter 'self' type invariant] [%#scollect] inv_Map_Split_char_closure0 self}
+  any
+  [ return (result: t_Map_Split_char_closure0) ->
+  {[@stop_split] [@expl:into_iter_Map_Split_char_closure0 ensures] ([@stop_split] [@expl:into_iter result type invariant] [%#scollect'0] inv_Map_Split_char_closure0 result)
+    /\ ([@stop_split] [@expl:into_iter ensures] [%#siter'9] result = self)}
+    (! return {result}) ]
+
+predicate postcondition_into_iter (self: ()) (args: t_Map_Split_char_closure0) (result: t_Map_Split_char_closure0) =
+  [%#scollect'0] let self'0 = args in ([%#scollect'0] inv_Map_Split_char_closure0 result)
+  /\ ([%#siter'9] result = self'0)
+
+meta "rewrite_def" predicate postcondition_into_iter
+
+predicate is_empty_log_usize (self: Seq.seq UInt64.t)
+
+axiom is_empty_log_usize_def: forall self: Seq.seq UInt64.t [is_empty_log_usize self]. is_empty_log_usize self
+    = ([%#score'5] Seq.length self = 0)
+
+axiom is_empty_log_usize_spec:
+  forall self: Seq.seq UInt64.t [is_empty_log_usize self]. [%#score'4] is_empty_log_usize self
+    = (self = (Seq.empty: Seq.seq UInt64.t))
+
+predicate produces_Map_Split_char_closure0 [@inline:trivial] (self: t_Map_Split_char_closure0) (visited: Seq.seq UInt64.t) (succ: t_Map_Split_char_closure0) =
+  [%#smap'2] hist_inv_closure0 (func_Map_Split_char_closure0 self) (func_Map_Split_char_closure0 succ)
+  /\ (exists fs: Seq.seq (MutBorrow.t ()). Seq.length fs = Seq.length visited
+    /\ (exists s: Seq.seq string [produces_Split_char (iter_Map_Split_char_closure0 self) s (iter_Map_Split_char_closure0 succ)]. Seq.length s
+        = Seq.length visited
+      /\ produces_Split_char (iter_Map_Split_char_closure0 self) s (iter_Map_Split_char_closure0 succ)
+      /\ (forall i: int. 1 <= i /\ i < Seq.length fs -> (Seq.get fs (i - 1)).final = (Seq.get fs i).current)
+      /\ (if is_empty_log_usize visited then
+          func_Map_Split_char_closure0 self = func_Map_Split_char_closure0 succ
+        else
+          (Seq.get fs 0).current = func_Map_Split_char_closure0 self
+          /\ (Seq.get fs (Seq.length visited - 1)).final = func_Map_Split_char_closure0 succ
+        )
+      /\ (forall i: int. 0 <= i /\ i < Seq.length visited
+        -> hist_inv_closure0 (func_Map_Split_char_closure0 self) (Seq.get fs i).current
+        /\ postcondition_mut_closure0 (Seq.get fs i).current (Seq.get s i) (Seq.get fs i).final (Seq.get visited i))))
+
+meta "rewrite_def" predicate produces_Map_Split_char_closure0
+
+function produces_trans_Map_Split_char_closure0 (a: t_Map_Split_char_closure0) (ab: Seq.seq UInt64.t) (b: t_Map_Split_char_closure0) (bc: Seq.seq UInt64.t) (c: t_Map_Split_char_closure0) : ()
+
+axiom produces_trans_Map_Split_char_closure0_spec:
+  forall a: t_Map_Split_char_closure0, ab: Seq.seq UInt64.t, b: t_Map_Split_char_closure0, bc: Seq.seq UInt64.t, c: t_Map_Split_char_closure0. ([%#siter'6] produces_Map_Split_char_closure0 a ab b)
+    -> ([%#siter'7] produces_Map_Split_char_closure0 b bc c)
+    -> ([%#siter'8] produces_Map_Split_char_closure0 a (Seq.(++) ab bc) c)
+
+function produces_refl_Map_Split_char_closure0 (self: t_Map_Split_char_closure0) : ()
+
+axiom produces_refl_Map_Split_char_closure0_spec:
+  forall self: t_Map_Split_char_closure0. [%#siter'5] produces_Map_Split_char_closure0 self (Seq.empty: Seq.seq UInt64.t) self
+
+constant const_MAX: UInt64.t = [%#suint_macros] (18446744073709551615: UInt64.t)
+
+function view_Vec_usize_Global (self: t_Vec_usize_Global) : Seq.seq UInt64.t
+
+axiom view_Vec_usize_Global_spec:
+  forall self: t_Vec_usize_Global [view_Vec_usize_Global self]. [%#svec] Seq.length (view_Vec_usize_Global self)
+    <= UInt64.t'int const_MAX
+
+predicate completed_Map_Split_char_closure0 (self: MutBorrow.t t_Map_Split_char_closure0) =
+  [%#smap'3] (exists inner: MutBorrow.t t_Split_char. inner.current = iter_Map_Split_char_closure0 self.current
+      /\ inner.final = iter_Map_Split_char_closure0 self.final /\ completed_Split_char inner)
+  /\ func_Map_Split_char_closure0 self.current = func_Map_Split_char_closure0 self.final
+
+predicate resolve_Split_char (_1: t_Split_char)
+
+predicate resolve_closure0 [@inline:trivial] (_1: ()) = true
+
+meta "rewrite_def" predicate resolve_closure0
+
+predicate resolve_Map_Split_char_closure0 [@inline:trivial] (self: t_Map_Split_char_closure0) =
+  [%#smap'5] resolve_Split_char (iter_Map_Split_char_closure0 self)
+  /\ resolve_closure0 (func_Map_Split_char_closure0 self)
+
+meta "rewrite_def" predicate resolve_Map_Split_char_closure0
+
+predicate resolve_Map_Split_char_closure0'0 (_1: t_Map_Split_char_closure0)
+
+axiom resolve_axiom:
+  forall _1: t_Map_Split_char_closure0 [resolve_Map_Split_char_closure0'0 _1]. resolve_Map_Split_char_closure0'0 _1
+    -> resolve_Map_Split_char_closure0 _1
+
+let from_iter_Vec_usize_Global (iter: t_Map_Split_char_closure0) (return (x: t_Vec_usize_Global)) =
+{[@stop_split] [@expl:from_iter_Vec_usize_Global requires] ([@stop_split] [@expl:from_iter 'iter' type invariant] [%#smod'0] inv_Map_Split_char_closure0 iter)
+  /\ ([@stop_split] [@expl:from_iter requires] [%#svec'0] precondition_into_iter () iter)}
+  any
+  [ return (result: t_Vec_usize_Global) ->
+  {[@stop_split] [@expl:from_iter ensures] [%#svec'1] exists into_iter: t_Map_Split_char_closure0, done': MutBorrow.t t_Map_Split_char_closure0. postcondition_into_iter () iter into_iter
+      /\ produces_Map_Split_char_closure0 into_iter (view_Vec_usize_Global result) done'.current
+      /\ completed_Map_Split_char_closure0 done' /\ resolve_Map_Split_char_closure0'0 done'.final}
+    (! return {result}) ]
+
+predicate postcondition_from_iter (self: ()) (args: t_Map_Split_char_closure0) (result: t_Vec_usize_Global) =
+  [%#smod'1] let iter = args in [%#svec'1] exists into_iter: t_Map_Split_char_closure0, done': MutBorrow.t t_Map_Split_char_closure0. postcondition_into_iter () iter into_iter
+    /\ produces_Map_Split_char_closure0 into_iter (view_Vec_usize_Global result) done'.current
+    /\ completed_Map_Split_char_closure0 done' /\ resolve_Map_Split_char_closure0'0 done'.final
+
+meta "rewrite_def" predicate postcondition_from_iter
+
+let collect_Map_Split_char_closure0 (self: t_Map_Split_char_closure0) (return (x: t_Vec_usize_Global)) =
+{[@stop_split] [@expl:collect_Map_Split_char_closure0 requires] ([@stop_split] [@expl:collect 'self' type invariant] [%#siterator'1] inv_Map_Split_char_closure0 self)
+  /\ ([@stop_split] [@expl:collect requires] [%#siter'3] precondition_from_iter () self)}
+  any
+  [ return (result: t_Vec_usize_Global) ->
+  {[@stop_split] [@expl:collect ensures] [%#siter'4] postcondition_from_iter () self result}
+    (! return {result}) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let n19 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs" 338 0 338 33] (s: string)
+  (return (x: t_Vec_usize_Global)) = {[@stop_split] [@expl:n19 requires] [%#slib'26] view_str s
+  = Seq.create 3 [|Char.of_int 97;Char.of_int 32;Char.of_int 98|]}
+  (! bb0
+  [ bb0 = s0
+    [ s0 =
+      {[@expl:assertion] [%#slib] Seq.(==) (Seq.create 1 [|Char.of_int 98|]) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 98))}
+      s1
+    | s1 = {[@expl:assertion] [%#slib'0] Seq.create 1 [|Char.of_int 98|]
+      = cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 98)}
+      s2
+    | s2 = {[@expl:assertion] [%#slib'1] split_step (Char.of_int 98) (Seq.empty: Seq.seq Char.t) (Char.of_int 32) = ()}
+      s3
+    | s3 =
+      {[@expl:assertion] [%#slib'2] Seq.(==) (tail_Seq_char (Seq.create 1 [|Seq.empty: Seq.seq Char.t|])) (Seq.empty: Seq.seq (Seq.seq Char.t))}
+      s4
+    | s4 = {[@expl:assertion] [%#slib'3] tail_Seq_char (Seq.create 1 [|Seq.empty: Seq.seq Char.t|])
+      = (Seq.empty: Seq.seq (Seq.seq Char.t))}
+      s5
+    | s5 =
+      {[@expl:assertion] [%#slib'4] Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 98)) (Seq.create 1 [|Char.of_int 98|])}
+      s6
+    | s6 = {[@expl:assertion] [%#slib'5] cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 98)
+      = Seq.create 1 [|Char.of_int 98|]}
+      s7
+    | s7 =
+      {[@expl:assertion] [%#slib'6] Seq.(==) (split_char (Seq.create 1 [|Char.of_int 98|]) (Char.of_int 32)) (Seq.create 1 [|Seq.create 1 [|Char.of_int 98|]|])}
+      s8
+    | s8 = {[@expl:assertion] [%#slib'7] split_char (Seq.create 1 [|Char.of_int 98|]) (Char.of_int 32)
+      = Seq.create 1 [|Seq.create 1 [|Char.of_int 98|]|]}
+      s9
+    | s9 =
+      {[@expl:assertion] [%#slib'8] Seq.(==) (Seq.create 2 [|Char.of_int 32;Char.of_int 98|]) (cons_char (Seq.create 1 [|Char.of_int 98|]) (Char.of_int 32))}
+      s10
+    | s10 = {[@expl:assertion] [%#slib'9] Seq.create 2 [|Char.of_int 32;Char.of_int 98|]
+      = cons_char (Seq.create 1 [|Char.of_int 98|]) (Char.of_int 32)}
+      s11
+    | s11 =
+      {[@expl:assertion] [%#slib'10] split_step (Char.of_int 32) (Seq.create 1 [|Char.of_int 98|]) (Char.of_int 32)
+      = ()}
+      s12
+    | s12 =
+      {[@expl:assertion] [%#slib'11] Seq.(==) (split_char (Seq.create 2 [|Char.of_int 32;Char.of_int 98|]) (Char.of_int 32)) (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 98|]|])}
+      s13
+    | s13 = {[@expl:assertion] [%#slib'12] split_char (Seq.create 2 [|Char.of_int 32;Char.of_int 98|]) (Char.of_int 32)
+      = Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 98|]|]}
+      s14
+    | s14 =
+      {[@expl:assertion] [%#slib'13] Seq.(==) (Seq.create 3 [|Char.of_int 97;Char.of_int 32;Char.of_int 98|]) (cons_char (Seq.create 2 [|Char.of_int 32;Char.of_int 98|]) (Char.of_int 97))}
+      s15
+    | s15 = {[@expl:assertion] [%#slib'14] Seq.create 3 [|Char.of_int 97;Char.of_int 32;Char.of_int 98|]
+      = cons_char (Seq.create 2 [|Char.of_int 32;Char.of_int 98|]) (Char.of_int 97)}
+      s16
+    | s16 =
+      {[@expl:assertion] [%#slib'15] split_step (Char.of_int 97) (Seq.create 2 [|Char.of_int 32;Char.of_int 98|]) (Char.of_int 32)
+      = ()}
+      s17
+    | s17 =
+      {[@expl:assertion] [%#slib'16] Seq.(==) (tail_Seq_char (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 98|]|])) (Seq.create 1 [|Seq.create 1 [|Char.of_int 98|]|])}
+      s18
+    | s18 =
+      {[@expl:assertion] [%#slib'17] tail_Seq_char (Seq.create 2 [|Seq.empty: Seq.seq Char.t;Seq.create 1 [|Char.of_int 98|]|])
+      = Seq.create 1 [|Seq.create 1 [|Char.of_int 98|]|]}
+      s19
+    | s19 =
+      {[@expl:assertion] [%#slib'18] Seq.(==) (cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 97)) (Seq.create 1 [|Char.of_int 97|])}
+      s20
+    | s20 = {[@expl:assertion] [%#slib'19] cons_char (Seq.empty: Seq.seq Char.t) (Char.of_int 97)
+      = Seq.create 1 [|Char.of_int 97|]}
+      s21
+    | s21 =
+      {[@expl:assertion] [%#slib'20] Seq.(==) (split_char (Seq.create 3 [|Char.of_int 97;Char.of_int 32;Char.of_int 98|]) (Char.of_int 32)) (Seq.create 2 [|Seq.create 1 [|Char.of_int 97|];Seq.create 1 [|Char.of_int 98|]|])}
+      s22
+    | s22 =
+      {[@expl:assertion] [%#slib'21] split_char (Seq.create 3 [|Char.of_int 97;Char.of_int 32;Char.of_int 98|]) (Char.of_int 32)
+      = Seq.create 2 [|Seq.create 1 [|Char.of_int 97|];Seq.create 1 [|Char.of_int 98|]|]}
+      s23
+    | s23 = split_char'0 [%#slib'23] {s} {[%#slib'22] Char.of_int 32} (fun (_x: t_Split_char) -> [ &_52 <- _x ] s24)
+    | s24 = [ &_54 <- () ] s25
+    | s25 = map_Split_char [%#slib'24] {_52} {_54} (fun (_x: t_Map_Split_char_closure0) -> [ &_51 <- _x ] s26)
+    | s26 = collect_Map_Split_char_closure0 [%#slib'25] {_51} (fun (_x: t_Vec_usize_Global) -> [ &_ret <- _x ] s27)
+    | s27 = return {_ret} ] ]
+  [ & _ret: t_Vec_usize_Global = Any.any_l ()
+  | & s: string = s
+  | & _51: t_Map_Split_char_closure0 = Any.any_l ()
+  | & _52: t_Split_char = Any.any_l ()
+  | & _54: () = Any.any_l () ])
+  [ return (result: t_Vec_usize_Global) ->
+  {[@stop_split] [@expl:n19 ensures] [%#slib'27] Seq.length (view_Vec_usize_Global result) = 3}
+    (! return {result}) ]

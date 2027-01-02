@@ -1,0 +1,22 @@
+creusot d58c6ef13673db600733aa44a0baf1eb4af5b9e9+awp.9
+carried patches (the first SDK, creusot-sdk-plan.md R2): P1-P7, P14, patch P15; no P8
+applied 0001-derived-comparison-bounds.patch sha256=d17b403ea7e4cb2d1d91d4fb734295ea67a44642d15f70513eff7acb40556b7f
+applied 0002-creusot-std-osstring-deep-model.patch sha256=1125e85f030a6b0007e8820fb5cedcb5a7db0e9498ef5a166886132421ca64b9
+applied 0003-dyn-fn-opaque.patch sha256=e5b02af1d0357308a5a14b374960940d1884bd3061b911e1c37f64f975e90a27
+applied 0004-trusted-inherited-contract.patch sha256=39b6bbb564bb47f5e859714526dd917c5c2f4e45ef7543fb3242dfdba6f62578
+applied 0005-str-valtree-constant.patch sha256=71f23017073fdec83736aa1e249171aab666a741604d8cb574a0f171c0f16a17
+applied 0006-char-switch.patch sha256=0a19d1faae0e25ed4a625b7dad97eef87ca473500ca5df5b8f7f84d3ce54ab23
+applied 0007-reveal-local-opaque-types.patch sha256=cb9eb3125f43a8de89945bd7ff4e12d1c48a3854f7da79a270ee61cdf51fdaed
+applied 0014-trusted-const-opaque.patch sha256=f686f0d051cb9785c1062afff6f1a5b867b04315d62844abff9fbf5293b0ebae
+applied 0015-creusot-std-str-iterators.patch sha256=dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb
+creusot HEAD d58c6ef13673db600733aa44a0baf1eb4af5b9e9
+toolchain in creusot/: nightly-2026-12-06-x86_64-unknown-linux-gnu (overridden by '/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/rust-toolchain')
+rustc in creusot/: rustc 1.102.0-nightly (522d96a57 2026-12-05)
+cargo-creusot: /home/r261231-spike-rust-cc-pr1/spike/work/sdk9/home/.cargo/bin/cargo-creusot
+why3: Why3 platform, version 1.8.2+git
+why3find: why3find v1.3.0+dev
+data/bin: alt-ergo colibri2 cvc4 cvc5 why3 why3find z3 
+provers (why3.conf):
+data why3find.json provers:   "provers": [ "alt-ergo", "z3", "cvc5", "cvc4", "colibri2" ],
+sudo-rs HEAD e4cfa9cf7b71e287dd5046633c0f5276072d147d
+host: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 cpus

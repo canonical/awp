@@ -1,0 +1,8 @@
+0 ? line=? goal vc_join_concat : [@asym_split] infix_lseq 2 (length (infix_plpl a b)) end 
+1 ? line=? goal vc_join_concat : [@asym_split] get (infix_plpl a b) 0 = get a 0 end 
+2 ? line=? goal vc_join_concat : [@asym_split] mixfix_lbdtdtrb (infix_plpl a b) 1 (length (infix_plpl a b)) = infix_plpl (mixfix_lbdtdtrb a 1 (length a)) b end 
+3 join_concat requires line=? goal vc_join_concat : [@expl:join_concat requires] infix_lseq 1 (length (mixfix_lbdtdtrb a 1 (length a))) /\ infix_lseq 1 (length b) end 
+4 variant decreases line=? goal vc_join_concat : [@expl:variant decreases] infix_lseq 0 (length a) /\ infix_ls (length (mixfix_lbdtdtrb a 1 (length a))) (length a) end 
+5 join_concat ensures line=? goal vc_join_concat : [@expl:join_concat ensures] join_char (infix_plpl a b) c = infix_plpl (snoc (join_char a c) c) (join_char b c) end 
+6 ? line=? goal vc_join_concat : [@asym_split] mixfix_lbdtdtrb (infix_plpl a b) 1 (length (infix_plpl a b)) = b end 
+7 join_concat ensures line=? goal vc_join_concat : [@expl:join_concat ensures] join_char (infix_plpl a b) c = infix_plpl (snoc (join_char a c) c) (join_char b c) end 

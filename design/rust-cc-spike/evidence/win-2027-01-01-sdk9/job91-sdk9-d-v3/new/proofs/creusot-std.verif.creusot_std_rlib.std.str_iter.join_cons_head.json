@@ -1,0 +1,11 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": {
+      "vc_join_cons_head": {
+        "tactic": "compute_specified",
+        "children": [ { "prover": "z3", "time": 0.925 } ]
+      }
+    }
+  }
+}

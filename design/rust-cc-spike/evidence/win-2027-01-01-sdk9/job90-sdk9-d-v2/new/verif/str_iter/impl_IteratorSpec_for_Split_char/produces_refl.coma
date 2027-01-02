@@ -1,0 +1,30 @@
+(* <std::str::Split<'a, char> as std::iter::IteratorSpec> *)
+
+use seq.Seq
+use creusot.prelude.Char
+use int.Int
+
+type t_Split_char
+
+function pending_Split_char (self: t_Split_char) : Seq.seq (Seq.seq Char.t)
+
+function view_str (self: string) : Seq.seq Char.t
+
+predicate produces_Split_char (self: t_Split_char) (visited: Seq.seq string) (o: t_Split_char) =
+  Seq.length visited <= Seq.length (pending_Split_char self)
+  /\ (forall i: int. 0 <= i /\ i < Seq.length visited
+      -> view_str (Seq.get visited i) = Seq.get (pending_Split_char self) i)
+  /\ pending_Split_char o
+  = Seq.([..]) (pending_Split_char self) (Seq.length visited) (Seq.length (pending_Split_char self))
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+constant self : t_Split_char
+
+function produces_refl_Split_char (self: t_Split_char) : ()
+
+goal vc_produces_refl_Split_char:
+  Seq.(==) (Seq.([..]) (pending_Split_char self) 0 (Seq.length (pending_Split_char self))) (pending_Split_char self)
+  && ([@stop_split] [@expl:produces_refl ensures] produces_Split_char self (Seq.empty: Seq.seq string) self)

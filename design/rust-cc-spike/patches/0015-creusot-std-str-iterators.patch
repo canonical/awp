@@ -25,10 +25,10 @@ index 613bd182d..83801e0f0 100644
  mod tuples;
 diff --git a/creusot-std/src/std/str_iter.rs b/creusot-std/src/std/str_iter.rs
 new file mode 100644
-index 000000000..640ebab4d
+index 000000000..463fc44d5
 --- /dev/null
 +++ b/creusot-std/src/std/str_iter.rs
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,347 @@
 +//! Models of the `str` iterators `Chars`, `Split<'_, char>` and `RSplitN<'_, char>`, and
 +//! specifications of `str::chars`, `str::split` and `str::rsplitn` with a `char` pattern
 +//! (awp patch P15, `design/creusot-str-iterator-spec-3.md`).
@@ -97,6 +97,13 @@ index 000000000..640ebab4d
 +    proof_assert!(p.tail().cons(p[0].cons(x)).tail() == p.tail());
 +    proof_assert!(p.tail().cons(p[0].cons(x))[0] == p[0].cons(x));
 +    proof_assert!(p.tail().cons(p[0].cons(x)).len() == p.len());
++    // hints only (the shipped provers, creusot-sdk-plan.md R6): one unfolding of `join_char` on
++    // each side, then `cons` moved past `snoc` and `concat`
++    proof_assert!(p.len() == 1 ==> join_char(p.tail().cons(p[0].cons(x)), c) == p[0].cons(x) && join_char(p, c) == p[0]);
++    proof_assert!(p.len() >= 2 ==> join_char(p.tail().cons(p[0].cons(x)), c) == p[0].cons(x).snoc(c).concat(join_char(p.tail(), c)));
++    proof_assert!(p.len() >= 2 ==> join_char(p, c) == p[0].snoc(c).concat(join_char(p.tail(), c)));
++    proof_assert!(p[0].cons(x).snoc(c).ext_eq(p[0].snoc(c).cons(x)));
++    proof_assert!(p[0].snoc(c).cons(x).concat(join_char(p.tail(), c)).ext_eq(p[0].snoc(c).concat(join_char(p.tail(), c)).cons(x)));
 +}
 +
 +/// Helper: prepending an empty piece prepends the separator to the join.
@@ -146,8 +153,27 @@ index 000000000..640ebab4d
 +    if a.len() >= 2 {
 +        proof_assert!(a.concat(b).tail() == a.tail().concat(b));
 +        join_concat(a.tail(), b, c);
++        // hints only (the shipped provers, creusot-sdk-plan.md R6): with x = a[0].snoc(c),
++        // y = join_char(a.tail(), c), z = join_char(b, c) and w = [c] ++ z: one unfolding of
++        // `join_char` on each side, `snoc` as a concatenation, then `Seq::concat_assoc` (proved
++        // upstream), one rewriting a step
++        proof_assert!(
++            join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(a.tail().concat(b), c))
++        );
++        proof_assert!(join_char(a, c) == a[0].snoc(c).concat(join_char(a.tail(), c)));
++        proof_assert!(join_char(a.tail(), c).snoc(c).ext_eq(join_char(a.tail(), c).concat(Seq::singleton(c))));
++        proof_assert!(a[0].snoc(c).concat(join_char(a.tail(), c)).snoc(c).ext_eq(a[0].snoc(c).concat(join_char(a.tail(), c)).concat(Seq::singleton(c))));
++        Seq::concat_assoc(join_char(a.tail(), c), Seq::singleton(c), join_char(b, c));
++        Seq::concat_assoc(a[0].snoc(c), join_char(a.tail(), c), Seq::singleton(c).concat(join_char(b, c)));
++        Seq::concat_assoc(a[0].snoc(c).concat(join_char(a.tail(), c)), Seq::singleton(c), join_char(b, c));
++        proof_assert!(join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(a.tail(), c).snoc(c).concat(join_char(b, c))));
++        proof_assert!(join_char(a.tail(), c).snoc(c).concat(join_char(b, c)) == join_char(a.tail(), c).concat(Seq::singleton(c).concat(join_char(b, c))));
++        proof_assert!(join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(a.tail(), c)).concat(Seq::singleton(c).concat(join_char(b, c))));
++        proof_assert!(join_char(a, c).snoc(c).concat(join_char(b, c)) == a[0].snoc(c).concat(join_char(a.tail(), c)).concat(Seq::singleton(c).concat(join_char(b, c))));
 +    } else {
 +        proof_assert!(a.concat(b).tail() == b);
++        proof_assert!(join_char(a.concat(b), c) == a[0].snoc(c).concat(join_char(b, c)));
++        proof_assert!(join_char(a, c) == a[0]);
 +    }
 +}
 +
@@ -167,6 +193,13 @@ index 000000000..640ebab4d
 +    let b = p.subsequence(k - m + 1, k + 1);
 +    let r = b.reverse().snoc(join_char(a, c));
 +    proof_assert!(r == rsplitn_char(h, c, n));
++    // hints only (the shipped provers, creusot-sdk-plan.md R6): the pieces' lengths and elements
++    proof_assert!(0 <= m && m <= k && k + 1 == p.len());
++    proof_assert!(a.len() == k - m + 1 && b.len() == m);
++    proof_assert!(a.concat(b).len() == p.len());
++    proof_assert!(forall<i> 0 <= i && i < a.len() ==> a.concat(b)[i] == a[i] && a[i] == p[i]);
++    proof_assert!(forall<i> a.len() <= i && i < p.len() ==> a.concat(b)[i] == b[i - a.len()]);
++    proof_assert!(forall<i> a.len() <= i && i < p.len() ==> b[i - a.len()] == p[i]);
 +    proof_assert!(a.concat(b).ext_eq(p));
 +    proof_assert!(a.concat(b) == p);
 +    proof_assert!(r.len() == b.len() + 1);
@@ -175,10 +208,15 @@ index 000000000..640ebab4d
 +    proof_assert!(forall<i> 1 <= i && i <= b.len() ==> r.reverse()[i] == r[b.len() - i]);
 +    proof_assert!(forall<i> 0 <= i && i < b.len() ==> r[i] == b.reverse()[i]);
 +    proof_assert!(forall<i> 0 <= i && i < b.len() ==> b.reverse()[i] == b[b.len() - 1 - i]);
++    proof_assert!(forall<i> 1 <= i && i <= b.len() ==> r.reverse()[i] == b[i - 1]);
++    proof_assert!(b.cons(join_char(a, c)).len() == r.reverse().len());
++    proof_assert!(forall<i> 1 <= i && i <= b.len() ==> b.cons(join_char(a, c))[i] == b[i - 1]);
 +    proof_assert!(r.reverse().ext_eq(b.cons(join_char(a, c))));
 +    proof_assert!(r.reverse() == b.cons(join_char(a, c)));
 +    if b.len() >= 1 {
 +        join_concat(a, b, c);
++        proof_assert!(b.cons(join_char(a, c)).tail().len() == b.len());
++        proof_assert!(forall<i> 0 <= i && i < b.len() ==> b.cons(join_char(a, c)).tail()[i] == b[i]);
 +        proof_assert!(b.cons(join_char(a, c)).tail().ext_eq(b));
 +        proof_assert!(b.cons(join_char(a, c)).tail() == b);
 +    } else {
@@ -302,8 +340,14 @@ index 000000000..640ebab4d
 +                proof_assert!(b.pending().len() == a.pending().len() - ab.len());
 +                proof_assert!(forall<i> 0 <= i && i < bc.len() ==> bc[i]@ == a.pending()[ab.len() + i]);
 +                proof_assert!(forall<i> 0 <= i && i < ab.concat(bc).len() ==> ab.concat(bc)[i]@ == a.pending()[i]);
++                proof_assert!(ab.concat(bc).len() == ab.len() + bc.len());
++                proof_assert!(ab.concat(bc).len() <= a.pending().len());
++                proof_assert!(c.pending().len() == a.pending().len() - ab.concat(bc).len());
++                proof_assert!(forall<i> 0 <= i && i < c.pending().len() ==>
++                    c.pending()[i] == a.pending()[ab.concat(bc).len() + i]);
 +                proof_assert!(c.pending().ext_eq(
 +                    a.pending().subsequence(ab.concat(bc).len(), a.pending().len())));
++                proof_assert!(c.pending() == a.pending().subsequence(ab.concat(bc).len(), a.pending().len()));
 +            }
 +        }
 +    };
@@ -446,10 +490,10 @@ index 000000000..eb3c4e2b6
 +  && ([@stop_split] [@expl:produces_refl ensures] produces_RSplitN_char self (Seq.empty: Seq.seq string) self)
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_RSplitN_char/produces_trans.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_RSplitN_char/produces_trans.coma
 new file mode 100644
-index 000000000..12422f5bf
+index 000000000..b7ac462ba
 --- /dev/null
 +++ b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_RSplitN_char/produces_trans.coma
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,51 @@
 +(* <std::str::RSplitN<'a, char> as std::iter::IteratorSpec> *)
 +
 +use seq.Seq
@@ -492,7 +536,14 @@ index 000000000..12422f5bf
 +      -> view_str (Seq.get bc i) = Seq.get (pending_RSplitN_char a) (Seq.length ab + i))
 +  && (forall i: int. 0 <= i /\ i < Seq.length (Seq.(++) ab bc)
 +      -> view_str (Seq.get (Seq.(++) ab bc) i) = Seq.get (pending_RSplitN_char a) i)
++  && Seq.length (Seq.(++) ab bc) = Seq.length ab + Seq.length bc
++  && Seq.length (Seq.(++) ab bc) <= Seq.length (pending_RSplitN_char a)
++  && Seq.length (pending_RSplitN_char c) = Seq.length (pending_RSplitN_char a) - Seq.length (Seq.(++) ab bc)
++  && (forall i: int. 0 <= i /\ i < Seq.length (pending_RSplitN_char c)
++      -> Seq.get (pending_RSplitN_char c) i = Seq.get (pending_RSplitN_char a) (Seq.length (Seq.(++) ab bc) + i))
 +  && Seq.(==) (pending_RSplitN_char c) (Seq.([..]) (pending_RSplitN_char a) (Seq.length (Seq.(++) ab bc)) (Seq.length (pending_RSplitN_char a)))
++  && pending_RSplitN_char c
++    = Seq.([..]) (pending_RSplitN_char a) (Seq.length (Seq.(++) ab bc)) (Seq.length (pending_RSplitN_char a))
 +  && ([@stop_split] [@expl:produces_trans ensures] produces_RSplitN_char a (Seq.(++) ab bc) c)
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_refl.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_refl.coma
 new file mode 100644
@@ -532,10 +583,10 @@ index 000000000..890aa9bd2
 +  && ([@stop_split] [@expl:produces_refl ensures] produces_Split_char self (Seq.empty: Seq.seq string) self)
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_trans.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_trans.coma
 new file mode 100644
-index 000000000..8d597c647
+index 000000000..c28f54ab1
 --- /dev/null
 +++ b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/impl_IteratorSpec_for_Split_char/produces_trans.coma
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,51 @@
 +(* <std::str::Split<'a, char> as std::iter::IteratorSpec> *)
 +
 +use seq.Seq
@@ -578,7 +629,14 @@ index 000000000..8d597c647
 +      -> view_str (Seq.get bc i) = Seq.get (pending_Split_char a) (Seq.length ab + i))
 +  && (forall i: int. 0 <= i /\ i < Seq.length (Seq.(++) ab bc)
 +      -> view_str (Seq.get (Seq.(++) ab bc) i) = Seq.get (pending_Split_char a) i)
++  && Seq.length (Seq.(++) ab bc) = Seq.length ab + Seq.length bc
++  && Seq.length (Seq.(++) ab bc) <= Seq.length (pending_Split_char a)
++  && Seq.length (pending_Split_char c) = Seq.length (pending_Split_char a) - Seq.length (Seq.(++) ab bc)
++  && (forall i: int. 0 <= i /\ i < Seq.length (pending_Split_char c)
++      -> Seq.get (pending_Split_char c) i = Seq.get (pending_Split_char a) (Seq.length (Seq.(++) ab bc) + i))
 +  && Seq.(==) (pending_Split_char c) (Seq.([..]) (pending_Split_char a) (Seq.length (Seq.(++) ab bc)) (Seq.length (pending_Split_char a)))
++  && pending_Split_char c
++    = Seq.([..]) (pending_Split_char a) (Seq.length (Seq.(++) ab bc)) (Seq.length (pending_Split_char a))
 +  && ([@stop_split] [@expl:produces_trans ensures] produces_Split_char a (Seq.(++) ab bc) c)
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_char.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_char.coma
 new file mode 100644
@@ -636,10 +694,10 @@ index 000000000..bad725ad7
 +  
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma
 new file mode 100644
-index 000000000..7f863ab4f
+index 000000000..3d7a3fdde
 --- /dev/null
 +++ b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_concat.coma
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,93 @@
 +use creusot.prelude.Char
 +use seq.Seq
 +use int.Int
@@ -678,6 +736,12 @@ index 000000000..7f863ab4f
 +
 +meta "rewrite_def" predicate well_founded_relation_Int
 +
++function concat_assoc_char (self: Seq.seq Char.t) (other1: Seq.seq Char.t) (other2: Seq.seq Char.t) : ()
++
++axiom concat_assoc_char_spec:
++  forall self: Seq.seq Char.t, other1: Seq.seq Char.t, other2: Seq.seq Char.t. Seq.(++) (Seq.(++) self other1) other2
++    = Seq.(++) self (Seq.(++) other1 other2)
++
 +meta "compute_max_steps" 1000000
 +
 +meta "select_lsinst" "all"
@@ -700,10 +764,30 @@ index 000000000..7f863ab4f
 +      /\ ([@expl:variant decreases] well_founded_relation_Int (Seq.length a) (Seq.length (tail_Seq_char a))))
 +    /\ (([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) (tail_Seq_char a) b) c
 +      = Seq.(++) (Seq.snoc (join_char (tail_Seq_char a) c) c) (join_char b c))
-+    -> ([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
-+    = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c)))
++    -> join_char (Seq.(++) a b) c = Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (Seq.(++) (tail_Seq_char a) b) c)
++    && join_char a c = Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)
++    && Seq.(==) (Seq.snoc (join_char (tail_Seq_char a) c) c) (Seq.(++) (join_char (tail_Seq_char a) c) (Seq.singleton c))
++    && Seq.(==) (Seq.snoc (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) c) (Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.singleton c))
++    && (([@stop_split] [@expl:concat_assoc ensures] Seq.(++) (Seq.(++) (join_char (tail_Seq_char a) c) (Seq.singleton c)) (join_char b c)
++      = Seq.(++) (join_char (tail_Seq_char a) c) (Seq.(++) (Seq.singleton c) (join_char b c)))
++    -> ([@stop_split] [@expl:concat_assoc ensures] Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.(++) (Seq.singleton c) (join_char b c))
++      = Seq.(++) (Seq.snoc (Seq.get a 0) c) (Seq.(++) (join_char (tail_Seq_char a) c) (Seq.(++) (Seq.singleton c) (join_char b c))))
++    -> ([@stop_split] [@expl:concat_assoc ensures] Seq.(++) (Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.singleton c)) (join_char b c)
++      = Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.(++) (Seq.singleton c) (join_char b c)))
++    -> join_char (Seq.(++) a b) c
++      = Seq.(++) (Seq.snoc (Seq.get a 0) c) (Seq.(++) (Seq.snoc (join_char (tail_Seq_char a) c) c) (join_char b c))
++    && Seq.(++) (Seq.snoc (join_char (tail_Seq_char a) c) c) (join_char b c)
++      = Seq.(++) (join_char (tail_Seq_char a) c) (Seq.(++) (Seq.singleton c) (join_char b c))
++    && join_char (Seq.(++) a b) c
++      = Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.(++) (Seq.singleton c) (join_char b c))
++    && Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c)
++      = Seq.(++) (Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char (tail_Seq_char a) c)) (Seq.(++) (Seq.singleton c) (join_char b c))
++    && ([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
++    = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c))))
 +  else
 +    tail_Seq_char (Seq.(++) a b) = b
++    && join_char (Seq.(++) a b) c = Seq.(++) (Seq.snoc (Seq.get a 0) c) (join_char b c)
++    && join_char a c = Seq.get a 0
 +    && ([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
 +    = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c))
 +  )
@@ -768,10 +852,10 @@ index 000000000..4bf48da3e
 +  = cons_char (join_char p c) c)
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_cons_head.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_cons_head.coma
 new file mode 100644
-index 000000000..9c74bfc97
+index 000000000..7643a98e0
 --- /dev/null
 +++ b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/join_cons_head.coma
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,120 @@
 +use creusot.prelude.Char
 +use seq.Seq
 +use int.Int
@@ -826,14 +910,78 @@ index 000000000..9c74bfc97
 +  -> tail_Seq_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) = tail_Seq_char p
 +  && Seq.get (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) 0 = cons_char (Seq.get p 0) x
 +  && Seq.length (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) = Seq.length p
-+  && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
-+  = cons_char (join_char p c) x)
++  && (if Seq.length p = 1 then
++    if join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c = cons_char (Seq.get p 0) x then
++      join_char p c = Seq.get p 0
++      && (if ge_log_Int (Seq.length p) 2 then
++        join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++          = Seq.(++) (Seq.snoc (cons_char (Seq.get p 0) x) c) (join_char (tail_Seq_char p) c)
++        && (if ge_log_Int (Seq.length p) 2 then
++          join_char p c = Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)
++          && Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++          && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++          && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++          = cons_char (join_char p c) x)
++        else
++          Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++          && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++          && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++          = cons_char (join_char p c) x)
++        )
++      else
++        if ge_log_Int (Seq.length p) 2 then
++          join_char p c = Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)
++          && Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++          && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++          && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++          = cons_char (join_char p c) x)
++        else
++          Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++          && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++          && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++          = cons_char (join_char p c) x)
++      
++      )
++    else
++      false
++  
++  else
++    if ge_log_Int (Seq.length p) 2 then
++      join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++        = Seq.(++) (Seq.snoc (cons_char (Seq.get p 0) x) c) (join_char (tail_Seq_char p) c)
++      && (if ge_log_Int (Seq.length p) 2 then
++        join_char p c = Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)
++        && Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++        && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++        && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++        = cons_char (join_char p c) x)
++      else
++        Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++        && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++        && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++        = cons_char (join_char p c) x)
++      )
++    else
++      if ge_log_Int (Seq.length p) 2 then
++        join_char p c = Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)
++        && Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++        && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++        && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++        = cons_char (join_char p c) x)
++      else
++        Seq.(==) (Seq.snoc (cons_char (Seq.get p 0) x) c) (cons_char (Seq.snoc (Seq.get p 0) c) x)
++        && Seq.(==) (Seq.(++) (cons_char (Seq.snoc (Seq.get p 0) c) x) (join_char (tail_Seq_char p) c)) (cons_char (Seq.(++) (Seq.snoc (Seq.get p 0) c) (join_char (tail_Seq_char p) c)) x)
++        && ([@stop_split] [@expl:join_cons_head ensures] join_char (cons_Seq_char (tail_Seq_char p) (cons_char (Seq.get p 0) x)) c
++        = cons_char (join_char p c) x)
++    
++  
++  )
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma
 new file mode 100644
-index 000000000..5aa05f84b
+index 000000000..43fa6b3e6
 --- /dev/null
 +++ b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,247 @@
 +use creusot.prelude.Char
 +use seq.Seq
 +use seq.Reverse
@@ -932,6 +1080,12 @@ index 000000000..5aa05f84b
 +
 +axiom split_join_spec: forall h: Seq.seq Char.t, c: Char.t. join_char (split_char h c) c = h
 +
++function concat_assoc_char (self: Seq.seq Char.t) (other1: Seq.seq Char.t) (other2: Seq.seq Char.t) : ()
++
++axiom concat_assoc_char_spec:
++  forall self: Seq.seq Char.t, other1: Seq.seq Char.t, other2: Seq.seq Char.t. Seq.(++) (Seq.(++) self other1) other2
++    = Seq.(++) self (Seq.(++) other1 other2)
++
 +function join_concat (a: Seq.seq (Seq.seq Char.t)) (b: Seq.seq (Seq.seq Char.t)) (c: Char.t) : ()
 +
 +axiom join_concat_def:
@@ -961,60 +1115,118 @@ index 000000000..5aa05f84b
 +  -> (let p = split_char h c in let k = Seq.length p - 1 in if n - 1 < k then
 +    let m = n - 1 in let a = Seq.([..]) p 0 (k - m + 1) in let b = Seq.([..]) p (k - m + 1) (k
 +    + 1) in let r = Seq.snoc (Reverse.reverse b) (join_char a c) in r = rsplitn_char h c n
-+    && Seq.(==) (Seq.(++) a b) p
-+    && Seq.(++) a b = p
-+    && Seq.length r = Seq.length b + 1
-+    && Seq.length (Reverse.reverse r) = Seq.length b + 1
-+    && Seq.get (Reverse.reverse r) 0 = join_char a c
-+    && (forall i: int. 1 <= i /\ i <= Seq.length b -> Seq.get (Reverse.reverse r) i = Seq.get r (Seq.length b - i))
-+    && (forall i: int. 0 <= i /\ i < Seq.length b -> Seq.get r i = Seq.get (Reverse.reverse b) i)
-+    && (forall i: int. 0 <= i /\ i < Seq.length b -> Seq.get (Reverse.reverse b) i = Seq.get b (Seq.length b - 1 - i))
-+    && Seq.(==) (Reverse.reverse r) (cons_Seq_char b (join_char a c))
-+    && Reverse.reverse r = cons_Seq_char b (join_char a c)
-+    && (if ge_log_Int (Seq.length b) 1 then
-+      ([@stop_split] [@expl:join_concat requires] ge_log_Int (Seq.length a) 1 /\ ge_log_Int (Seq.length b) 1)
-+      /\ (([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
-+        = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c))
-+      -> Seq.(==) (tail_Seq_char (cons_Seq_char b (join_char a c))) b
-+      && tail_Seq_char (cons_Seq_char b (join_char a c)) = b
-+      && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
-+        = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
-+      /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h)))
++    && (if 0 <= m then
++      if m <= k then
++        k + 1 = Seq.length p
++        && (if Seq.length a = k - m + 1 then
++          Seq.length b = m
++          && Seq.length (Seq.(++) a b) = Seq.length p
++          && (forall i: int. 0 <= i /\ i < Seq.length a
++              -> Seq.get (Seq.(++) a b) i = Seq.get a i /\ Seq.get a i = Seq.get p i)
++          && (forall i: int. Seq.length a <= i /\ i < Seq.length p
++              -> Seq.get (Seq.(++) a b) i = Seq.get b (i - Seq.length a))
++          && (forall i: int. Seq.length a <= i /\ i < Seq.length p -> Seq.get b (i - Seq.length a) = Seq.get p i)
++          && Seq.(==) (Seq.(++) a b) p
++          && Seq.(++) a b = p
++          && Seq.length r = Seq.length b + 1
++          && Seq.length (Reverse.reverse r) = Seq.length b + 1
++          && Seq.get (Reverse.reverse r) 0 = join_char a c
++          && (forall i: int. 1 <= i /\ i <= Seq.length b
++              -> Seq.get (Reverse.reverse r) i = Seq.get r (Seq.length b - i))
++          && (forall i: int. 0 <= i /\ i < Seq.length b -> Seq.get r i = Seq.get (Reverse.reverse b) i)
++          && (forall i: int. 0 <= i /\ i < Seq.length b
++              -> Seq.get (Reverse.reverse b) i = Seq.get b (Seq.length b - 1 - i))
++          && (forall i: int. 1 <= i /\ i <= Seq.length b -> Seq.get (Reverse.reverse r) i = Seq.get b (i - 1))
++          && Seq.length (cons_Seq_char b (join_char a c)) = Seq.length (Reverse.reverse r)
++          && (forall i: int. 1 <= i /\ i <= Seq.length b
++              -> Seq.get (cons_Seq_char b (join_char a c)) i = Seq.get b (i - 1))
++          && Seq.(==) (Reverse.reverse r) (cons_Seq_char b (join_char a c))
++          && Reverse.reverse r = cons_Seq_char b (join_char a c)
++          && (if ge_log_Int (Seq.length b) 1 then
++            ([@stop_split] [@expl:join_concat requires] ge_log_Int (Seq.length a) 1 /\ ge_log_Int (Seq.length b) 1)
++            /\ (([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
++              = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c))
++            -> Seq.length (tail_Seq_char (cons_Seq_char b (join_char a c))) = Seq.length b
++            && (forall i: int. 0 <= i /\ i < Seq.length b
++                -> Seq.get (tail_Seq_char (cons_Seq_char b (join_char a c))) i = Seq.get b i)
++            && Seq.(==) (tail_Seq_char (cons_Seq_char b (join_char a c))) b
++            && tail_Seq_char (cons_Seq_char b (join_char a c)) = b
++            && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
++              = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
++            /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h)))
++          else
++            Seq.(==) a p
++            && a = p
++            && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
++              = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
++            /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h))
++          )
++        else
++          false
++        )
++      else
++        false
++    
 +    else
-+      Seq.(==) a p
-+      && a = p
-+      && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
-+        = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
-+      /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h))
++      false
 +    )
 +  else
 +    let m = k in let a = Seq.([..]) p 0 (k - m + 1) in let b = Seq.([..]) p (k - m + 1) (k
 +    + 1) in let r = Seq.snoc (Reverse.reverse b) (join_char a c) in r = rsplitn_char h c n
-+    && Seq.(==) (Seq.(++) a b) p
-+    && Seq.(++) a b = p
-+    && Seq.length r = Seq.length b + 1
-+    && Seq.length (Reverse.reverse r) = Seq.length b + 1
-+    && Seq.get (Reverse.reverse r) 0 = join_char a c
-+    && (forall i: int. 1 <= i /\ i <= Seq.length b -> Seq.get (Reverse.reverse r) i = Seq.get r (Seq.length b - i))
-+    && (forall i: int. 0 <= i /\ i < Seq.length b -> Seq.get r i = Seq.get (Reverse.reverse b) i)
-+    && (forall i: int. 0 <= i /\ i < Seq.length b -> Seq.get (Reverse.reverse b) i = Seq.get b (Seq.length b - 1 - i))
-+    && Seq.(==) (Reverse.reverse r) (cons_Seq_char b (join_char a c))
-+    && Reverse.reverse r = cons_Seq_char b (join_char a c)
-+    && (if ge_log_Int (Seq.length b) 1 then
-+      ([@stop_split] [@expl:join_concat requires] ge_log_Int (Seq.length a) 1 /\ ge_log_Int (Seq.length b) 1)
-+      /\ (([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
-+        = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c))
-+      -> Seq.(==) (tail_Seq_char (cons_Seq_char b (join_char a c))) b
-+      && tail_Seq_char (cons_Seq_char b (join_char a c)) = b
-+      && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
-+        = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
-+      /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h)))
++    && (if 0 <= m then
++      if m <= k then
++        k + 1 = Seq.length p
++        && (if Seq.length a = k - m + 1 then
++          Seq.length b = m
++          && Seq.length (Seq.(++) a b) = Seq.length p
++          && (forall i: int. 0 <= i /\ i < Seq.length a
++              -> Seq.get (Seq.(++) a b) i = Seq.get a i /\ Seq.get a i = Seq.get p i)
++          && (forall i: int. Seq.length a <= i /\ i < Seq.length p
++              -> Seq.get (Seq.(++) a b) i = Seq.get b (i - Seq.length a))
++          && (forall i: int. Seq.length a <= i /\ i < Seq.length p -> Seq.get b (i - Seq.length a) = Seq.get p i)
++          && Seq.(==) (Seq.(++) a b) p
++          && Seq.(++) a b = p
++          && Seq.length r = Seq.length b + 1
++          && Seq.length (Reverse.reverse r) = Seq.length b + 1
++          && Seq.get (Reverse.reverse r) 0 = join_char a c
++          && (forall i: int. 1 <= i /\ i <= Seq.length b
++              -> Seq.get (Reverse.reverse r) i = Seq.get r (Seq.length b - i))
++          && (forall i: int. 0 <= i /\ i < Seq.length b -> Seq.get r i = Seq.get (Reverse.reverse b) i)
++          && (forall i: int. 0 <= i /\ i < Seq.length b
++              -> Seq.get (Reverse.reverse b) i = Seq.get b (Seq.length b - 1 - i))
++          && (forall i: int. 1 <= i /\ i <= Seq.length b -> Seq.get (Reverse.reverse r) i = Seq.get b (i - 1))
++          && Seq.length (cons_Seq_char b (join_char a c)) = Seq.length (Reverse.reverse r)
++          && (forall i: int. 1 <= i /\ i <= Seq.length b
++              -> Seq.get (cons_Seq_char b (join_char a c)) i = Seq.get b (i - 1))
++          && Seq.(==) (Reverse.reverse r) (cons_Seq_char b (join_char a c))
++          && Reverse.reverse r = cons_Seq_char b (join_char a c)
++          && (if ge_log_Int (Seq.length b) 1 then
++            ([@stop_split] [@expl:join_concat requires] ge_log_Int (Seq.length a) 1 /\ ge_log_Int (Seq.length b) 1)
++            /\ (([@stop_split] [@expl:join_concat ensures] join_char (Seq.(++) a b) c
++              = Seq.(++) (Seq.snoc (join_char a c) c) (join_char b c))
++            -> Seq.length (tail_Seq_char (cons_Seq_char b (join_char a c))) = Seq.length b
++            && (forall i: int. 0 <= i /\ i < Seq.length b
++                -> Seq.get (tail_Seq_char (cons_Seq_char b (join_char a c))) i = Seq.get b i)
++            && Seq.(==) (tail_Seq_char (cons_Seq_char b (join_char a c))) b
++            && tail_Seq_char (cons_Seq_char b (join_char a c)) = b
++            && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
++              = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
++            /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h)))
++          else
++            Seq.(==) a p
++            && a = p
++            && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
++              = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
++            /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h))
++          )
++        else
++          false
++        )
++      else
++        false
++    
 +    else
-+      Seq.(==) a p
-+      && a = p
-+      && ([@stop_split] [@expl:rsplitn_shape ensures] ([@stop_split] [@expl:rsplitn_shape ensures #0] Seq.length (rsplitn_char h c n)
-+        = (if n < Seq.length (split_char h c) then n else Seq.length (split_char h c)))
-+      /\ ([@stop_split] [@expl:rsplitn_shape ensures #1] join_char (Reverse.reverse (rsplitn_char h c n)) c = h))
++      false
 +    )
 +  )
 diff --git a/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/split_char.coma b/tests/creusot-std/verif/creusot_std_rlib/std/str_iter/split_char.coma
@@ -1312,7 +1524,7 @@ index 7bc6d08a5..92be65297 100644
  
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_refl.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_refl.json
 new file mode 100644
-index 000000000..aa6c14b60
+index 000000000..9abaae73e
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_refl.json
 @@ -0,0 +1,8 @@
@@ -1320,13 +1532,13 @@ index 000000000..aa6c14b60
 +  "profile": [],
 +  "proofs": {
 +    "Coma": {
-+      "vc_produces_refl_Chars": { "prover": "alt-ergo", "time": 0.012 }
++      "vc_produces_refl_Chars": { "prover": "alt-ergo", "time": 0.013 }
 +    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_trans.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_trans.json
 new file mode 100644
-index 000000000..f14cb96ab
+index 000000000..8ad98e12c
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_trans.json
 @@ -0,0 +1,8 @@
@@ -1334,13 +1546,13 @@ index 000000000..f14cb96ab
 +  "profile": [],
 +  "proofs": {
 +    "Coma": {
-+      "vc_produces_trans_Chars": { "prover": "alt-ergo", "time": 0.018 }
++      "vc_produces_trans_Chars": { "prover": "alt-ergo", "time": 0.012 }
 +    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_refl.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_refl.json
 new file mode 100644
-index 000000000..440a47e66
+index 000000000..49b713fe5
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_refl.json
 @@ -0,0 +1,11 @@
@@ -1350,28 +1562,31 @@ index 000000000..440a47e66
 +    "Coma": {
 +      "vc_produces_refl_RSplitN_char": {
 +        "prover": "alt-ergo",
-+        "time": 0.012
++        "time": 0.013
 +      }
 +    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json
 new file mode 100644
-index 000000000..b4c7fae34
+index 000000000..a85ae0ef2
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,11 @@
 +{
 +  "profile": [],
 +  "proofs": {
 +    "Coma": {
-+      "vc_produces_trans_RSplitN_char": { "prover": "cvc4", "time": 0.048 }
++      "vc_produces_trans_RSplitN_char": {
++        "prover": "alt-ergo",
++        "time": 0.034
++      }
 +    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_refl.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_refl.json
 new file mode 100644
-index 000000000..653774701
+index 000000000..fc56f3a96
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_refl.json
 @@ -0,0 +1,8 @@
@@ -1379,13 +1594,13 @@ index 000000000..653774701
 +  "profile": [],
 +  "proofs": {
 +    "Coma": {
-+      "vc_produces_refl_Split_char": { "prover": "alt-ergo", "time": 0.02 }
++      "vc_produces_refl_Split_char": { "prover": "alt-ergo", "time": 0.015 }
 +    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json
 new file mode 100644
-index 000000000..250eb858c
+index 000000000..24694d22f
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json
 @@ -0,0 +1,8 @@
@@ -1393,28 +1608,28 @@ index 000000000..250eb858c
 +  "profile": [],
 +  "proofs": {
 +    "Coma": {
-+      "vc_produces_trans_Split_char": { "prover": "cvc4", "time": 0.035 }
++      "vc_produces_trans_Split_char": { "prover": "alt-ergo", "time": 0.044 }
 +    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_char.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_char.json
 new file mode 100644
-index 000000000..e0b983f42
+index 000000000..63f9c5857
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_char.json
 @@ -0,0 +1,6 @@
 +{
 +  "profile": [],
 +  "proofs": {
-+    "Coma": { "vc_join_char": { "prover": "alt-ergo", "time": 0.018 } }
++    "Coma": { "vc_join_char": { "prover": "alt-ergo", "time": 0.015 } }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json
 new file mode 100644
-index 000000000..ba2f643c3
+index 000000000..ada762e34
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,35 @@
 +{
 +  "profile": [],
 +  "proofs": {
@@ -1425,14 +1640,24 @@ index 000000000..ba2f643c3
 +          {
 +            "tactic": "split_vc",
 +            "children": [
-+              { "prover": "alt-ergo", "time": 0.01 },
-+              { "prover": "alt-ergo", "time": 0.021 },
-+              { "prover": "alt-ergo", "time": 0.022 },
 +              { "prover": "alt-ergo", "time": 0.019 },
-+              { "prover": "alt-ergo", "time": 0.013 },
-+              { "prover": "colibri2", "time": 0.461 },
-+              { "prover": "alt-ergo", "time": 0.013 },
-+              { "prover": "alt-ergo", "time": 0.018 }
++              { "prover": "alt-ergo", "time": 0.012 },
++              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.018 },
++              { "prover": "alt-ergo", "time": 0.014 },
++              { "prover": "alt-ergo", "time": 0.026 },
++              { "prover": "alt-ergo", "time": 0.031 },
++              { "prover": "alt-ergo", "time": 0.067 },
++              { "prover": "alt-ergo", "time": 0.081 },
++              { "prover": "alt-ergo", "time": 0.019 },
++              { "prover": "alt-ergo", "time": 0.049 },
++              { "prover": "alt-ergo", "time": 0.024 },
++              { "prover": "alt-ergo", "time": 0.041 },
++              { "prover": "alt-ergo", "time": 0.031 },
++              { "prover": "alt-ergo", "time": 0.017 },
++              { "prover": "alt-ergo", "time": 0.023 },
++              { "prover": "alt-ergo", "time": 0.033 },
++              { "prover": "alt-ergo", "time": 0.015 }
 +            ]
 +          }
 +        ]
@@ -1442,34 +1667,94 @@ index 000000000..ba2f643c3
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json
 new file mode 100644
-index 000000000..5b8971f77
+index 000000000..c9b3072cc
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,20 @@
 +{
 +  "profile": [],
 +  "proofs": {
-+    "Coma": { "vc_join_cons_empty": { "prover": "cvc4", "time": 0.103 } }
++    "Coma": {
++      "vc_join_cons_empty": {
++        "tactic": "compute_specified",
++        "children": [
++          {
++            "tactic": "split_vc",
++            "children": [
++              { "prover": "alt-ergo", "time": 0.017 },
++              { "prover": "alt-ergo", "time": 0.015 },
++              { "prover": "alt-ergo", "time": 0.028 }
++            ]
++          }
++        ]
++      }
++    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json
 new file mode 100644
-index 000000000..7e454015d
+index 000000000..fa7feed90
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,52 @@
 +{
 +  "profile": [],
 +  "proofs": {
-+    "Coma": { "vc_join_cons_head": { "prover": "cvc4", "time": 0.193 } }
++    "Coma": {
++      "vc_join_cons_head": {
++        "tactic": "compute_specified",
++        "children": [
++          {
++            "tactic": "split_vc",
++            "children": [
++              { "prover": "alt-ergo", "time": 0.023 },
++              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.01 },
++              { "prover": "alt-ergo", "time": 0.024 },
++              { "prover": "alt-ergo", "time": 0.022 },
++              { "prover": "alt-ergo", "time": 0.019 },
++              { "prover": "alt-ergo", "time": 0.013 },
++              { "prover": "alt-ergo", "time": 0.015 },
++              { "prover": "alt-ergo", "time": 0.015 },
++              { "prover": "alt-ergo", "time": 0.016 },
++              { "prover": "alt-ergo", "time": 0.019 },
++              { "prover": "alt-ergo", "time": 0.023 },
++              { "prover": "alt-ergo", "time": 0.021 },
++              { "prover": "alt-ergo", "time": 0.019 },
++              { "prover": "alt-ergo", "time": 0.01 },
++              { "prover": "alt-ergo", "time": 0.021 },
++              { "prover": "alt-ergo", "time": 0.055 },
++              { "prover": "alt-ergo", "time": 0.068 },
++              { "prover": "alt-ergo", "time": 0.027 },
++              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.042 },
++              { "prover": "alt-ergo", "time": 0.028 },
++              { "prover": "alt-ergo", "time": 0.056 },
++              { "prover": "alt-ergo", "time": 0.077 },
++              { "prover": "alt-ergo", "time": 0.03 },
++              { "prover": "alt-ergo", "time": 0.016 },
++              { "prover": "alt-ergo", "time": 0.026 },
++              { "prover": "alt-ergo", "time": 0.021 },
++              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.019 },
++              { "prover": "alt-ergo", "time": 0.015 },
++              { "prover": "alt-ergo", "time": 0.022 },
++              { "prover": "alt-ergo", "time": 0.012 },
++              { "prover": "alt-ergo", "time": 0.018 }
++            ]
++          }
++        ]
++      }
++    }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json
 new file mode 100644
-index 000000000..34efd6760
+index 000000000..bbcbb9c14
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,83 @@
 +{
 +  "profile": [],
 +  "proofs": {
@@ -1480,42 +1765,72 @@ index 000000000..34efd6760
 +          {
 +            "tactic": "split_vc",
 +            "children": [
-+              { "prover": "alt-ergo", "time": 0.036 },
-+              { "prover": "alt-ergo", "time": 0.181 },
-+              { "prover": "alt-ergo", "time": 0.017 },
-+              { "prover": "alt-ergo", "time": 0.025 },
-+              { "prover": "alt-ergo", "time": 0.03 },
-+              { "prover": "z3", "time": 0.126 },
-+              { "prover": "alt-ergo", "time": 0.091 },
-+              { "prover": "alt-ergo", "time": 0.036 },
-+              { "prover": "alt-ergo", "time": 0.076 },
-+              { "prover": "cvc5", "time": 0.139 },
++              { "prover": "alt-ergo", "time": 0.018 },
++              { "prover": "alt-ergo", "time": 0.01 },
++              { "prover": "alt-ergo", "time": 0.013 },
++              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.021 },
++              { "prover": "alt-ergo", "time": 0.04 },
++              { "prover": "alt-ergo", "time": 0.029 },
++              { "prover": "alt-ergo", "time": 0.039 },
++              { "prover": "alt-ergo", "time": 0.042 },
++              { "prover": "alt-ergo", "time": 0.015 },
++              { "prover": "alt-ergo", "time": 0.031 },
++              { "prover": "alt-ergo", "time": 0.028 },
++              { "prover": "z3", "time": 0.092 },
++              { "prover": "alt-ergo", "time": 0.081 },
++              { "prover": "alt-ergo", "time": 0.027 },
++              { "prover": "alt-ergo", "time": 0.082 },
++              { "prover": "alt-ergo", "time": 0.099 },
 +              { "prover": "alt-ergo", "time": 0.016 },
++              { "prover": "alt-ergo", "time": 0.034 },
++              { "prover": "alt-ergo", "time": 0.038 },
 +              { "prover": "alt-ergo", "time": 0.023 },
-+              { "prover": "cvc5", "time": 0.069 },
-+              { "prover": "alt-ergo", "time": 0.017 },
-+              { "prover": "alt-ergo", "time": 0.06 },
-+              { "prover": "alt-ergo", "time": 0.074 },
-+              { "prover": "alt-ergo", "time": 0.02 },
-+              { "prover": "alt-ergo", "time": 0.034 },
-+              { "prover": "alt-ergo", "time": 0.034 },
-+              { "prover": "cvc4", "time": 0.078 },
 +              { "prover": "alt-ergo", "time": 0.019 },
-+              { "prover": "alt-ergo", "time": 0.02 },
-+              { "prover": "alt-ergo", "time": 0.032 },
-+              { "prover": "alt-ergo", "time": 0.108 },
-+              { "prover": "alt-ergo", "time": 0.076 },
++              { "prover": "alt-ergo", "time": 0.028 },
++              { "prover": "alt-ergo", "time": 0.056 },
++              { "prover": "alt-ergo", "time": 0.026 },
++              { "prover": "alt-ergo", "time": 0.019 },
++              { "prover": "alt-ergo", "time": 0.055 },
++              { "prover": "alt-ergo", "time": 0.034 },
++              { "prover": "alt-ergo", "time": 0.017 },
++              { "prover": "alt-ergo", "time": 0.033 },
++              { "prover": "alt-ergo", "time": 0.018 },
++              { "prover": "alt-ergo", "time": 0.016 },
++              { "prover": "alt-ergo", "time": 0.017 },
++              { "prover": "alt-ergo", "time": 0.034 },
++              { "prover": "alt-ergo", "time": 0.014 },
++              { "prover": "alt-ergo", "time": 0.022 },
++              { "prover": "alt-ergo", "time": 0.025 },
++              { "prover": "alt-ergo", "time": 0.041 },
++              { "prover": "alt-ergo", "time": 0.065 },
++              { "prover": "alt-ergo", "time": 0.029 },
++              { "prover": "alt-ergo", "time": 0.038 },
++              { "prover": "alt-ergo", "time": 0.04 },
++              { "prover": "alt-ergo", "time": 0.016 },
 +              { "prover": "alt-ergo", "time": 0.03 },
-+              { "prover": "alt-ergo", "time": 0.094 },
-+              { "prover": "cvc5", "time": 0.092 },
++              { "prover": "alt-ergo", "time": 0.033 },
++              { "prover": "alt-ergo", "time": 0.139 },
++              { "prover": "alt-ergo", "time": 0.11 },
++              { "prover": "alt-ergo", "time": 0.036 },
++              { "prover": "alt-ergo", "time": 0.119 },
++              { "prover": "alt-ergo", "time": 0.113 },
 +              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.046 },
++              { "prover": "alt-ergo", "time": 0.065 },
++              { "prover": "alt-ergo", "time": 0.022 },
++              { "prover": "alt-ergo", "time": 0.018 },
++              { "prover": "alt-ergo", "time": 0.026 },
++              { "prover": "alt-ergo", "time": 0.07 },
++              { "prover": "alt-ergo", "time": 0.047 },
++              { "prover": "alt-ergo", "time": 0.02 },
++              { "prover": "alt-ergo", "time": 0.068 },
++              { "prover": "alt-ergo", "time": 0.033 },
++              { "prover": "alt-ergo", "time": 0.011 },
 +              { "prover": "alt-ergo", "time": 0.03 },
-+              { "prover": "cvc5", "time": 0.06 },
-+              { "prover": "alt-ergo", "time": 0.02 },
-+              { "prover": "alt-ergo", "time": 0.062 },
-+              { "prover": "alt-ergo", "time": 0.049 },
-+              { "prover": "alt-ergo", "time": 0.02 },
-+              { "prover": "alt-ergo", "time": 0.037 }
++              { "prover": "alt-ergo", "time": 0.017 },
++              { "prover": "alt-ergo", "time": 0.016 },
++              { "prover": "alt-ergo", "time": 0.014 }
 +            ]
 +          }
 +        ]
@@ -1525,37 +1840,37 @@ index 000000000..34efd6760
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_char.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_char.json
 new file mode 100644
-index 000000000..a7e7fc338
+index 000000000..d98a26b4d
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_char.json
 @@ -0,0 +1,6 @@
 +{
 +  "profile": [],
 +  "proofs": {
-+    "Coma": { "vc_split_char": { "prover": "alt-ergo", "time": 0.028 } }
++    "Coma": { "vc_split_char": { "prover": "alt-ergo", "time": 0.013 } }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.json
 new file mode 100644
-index 000000000..efbcbd9c1
+index 000000000..eb45275dc
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.json
 @@ -0,0 +1,6 @@
 +{
 +  "profile": [],
 +  "proofs": {
-+    "Coma": { "vc_split_join": { "prover": "cvc5", "time": 0.056 } }
++    "Coma": { "vc_split_join": { "prover": "cvc5", "time": 0.068 } }
 +  }
 +}
 diff --git a/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_no_sep.json b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_no_sep.json
 new file mode 100644
-index 000000000..d2ae25fd5
+index 000000000..9a93959b1
 --- /dev/null
 +++ b/tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_no_sep.json
 @@ -0,0 +1,6 @@
 +{
 +  "profile": [],
 +  "proofs": {
-+    "Coma": { "vc_split_no_sep": { "prover": "alt-ergo", "time": 0.076 } }
++    "Coma": { "vc_split_no_sep": { "prover": "alt-ergo", "time": 0.062 } }
 +  }
 +}

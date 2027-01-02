@@ -1,0 +1,2 @@
+Preparing worktree (detached HEAD d58c6ef13)
+HEAD is now at d58c6ef13 Fix a panic on `#[cfg]` attributes on function parameters

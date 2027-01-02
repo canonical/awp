@@ -1,0 +1,35 @@
+Goal Coma.vc_n11_split: ✘ (55/57)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 34, characters 1-45: proof failed
+Goal Coma.vc_n1: ✘ (35/36)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 242, characters 1-20: proof failed
+Goal Coma.vc_n12: ✘ (8/9)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 254, characters 1-29: proof failed
+Goal Coma.vc_n16: ✘ (14/15)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 205, characters 1-28: proof failed
+Goal Coma.vc_n11: ✘ (37/38)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 96, characters 1-19: proof failed
+Goal Coma.vc_n5: ✘ (3/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 75, characters 1-35: proof failed
+Goal Coma.vc_n2: ✘ (3/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 87, characters 1-19: proof failed
+Goal Coma.vc_n4: ✘ (5/6)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 81, characters 1-45: proof failed
+Goal Coma.vc_n3: ✘ (3/4)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 338, characters 1-34: proof failed
+Goal Coma.vc_n19: ✘ (25/26)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 266, characters 1-36: proof failed
+Goal Coma.vc_n17: ✘ (4/5)
+File "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-str-iter/neg/src/lib.rs", line 273, characters 1-46: proof failed
+Goal Coma.vc_n18: ✘ (66/67)
+Error: 12 unproved files
+Error: 'why3find prove' failed
+
+Stack backtrace:
+   0: <anyhow::Error>::msg::<&str>
+   1: cargo_creusot::why3find_wrapper::why3find_prove
+   2: cargo_creusot::main
+   3: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+   4: std::rt::lang_start::<core::result::Result<(), anyhow::Error>>::{closure#0}
+   5: std::rt::lang_start_internal
+   6: main
+   7: <unknown>

@@ -1,0 +1,51 @@
+ Downloading crates ...
+  Downloaded borsh-derive v1.8.1
+  Downloaded glob v0.3.4
+  Downloaded errno v0.3.14
+  Downloaded wait-timeout v0.2.1
+  Downloaded fnv v1.0.7
+  Downloaded proc-macro-crate v3.5.0
+  Downloaded fastrand v2.5.0
+  Downloaded console v0.16.6
+  Downloaded ref-cast-impl v1.0.27
+  Downloaded ref-cast v1.0.27
+  Downloaded bytes v1.12.1
+  Downloaded chacha20 v0.10.2
+  Downloaded termcolor v1.4.1
+  Downloaded quick-error v1.2.3
+  Downloaded cfg_aliases v0.2.2
+  Downloaded rand_xorshift v0.5.0
+  Downloaded toml_datetime v1.1.2+spec-1.1.0
+  Downloaded bit-set v0.11.1
+  Downloaded unarray v0.1.4
+  Downloaded cpufeatures v0.3.1
+  Downloaded rusty-fork v0.3.1
+  Downloaded bit-vec v0.10.1
+  Downloaded core_detect v1.0.0
+  Downloaded roxmltree v0.21.1
+  Downloaded bitflags v2.13.2
+  Downloaded tempfile v3.27.0
+  Downloaded similar v2.7.0
+  Downloaded toml_edit v0.25.17+spec-1.1.0
+  Downloaded insta v1.49.0
+  Downloaded borsh v1.8.1
+  Downloaded rand v0.10.3
+  Downloaded proptest v1.12.0
+  Downloaded rustix v1.1.5
+  Downloaded linux-raw-sys v0.12.1
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.11
+   Compiling roxmltree v0.21.1
+   Compiling glob v0.3.4
+   Compiling termcolor v1.4.1
+   Compiling regex-automata v0.4.18
+   Compiling regex v1.13.1
+   Compiling why3tests v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/why3tests)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 3.31s
+     Running tests/why3.rs (target/debug/build/why3tests/ca164263b22621d5/out/why3-ca164263b22621d5)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.02s
+     Running `/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/target/debug/prelude-generator`
+Building prelude...
+Default tests, chunk 1/1 (14 files)...
+Proved (14 files) ✔
+Success!

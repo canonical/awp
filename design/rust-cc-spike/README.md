@@ -66,3 +66,7 @@ are in `../rust-cc-spike.md`.
 | `scripts/batch40.sh` … `batch45.sh` | the patch P16 builds and runs (`evidence/…/run32-p16-batch40/` to `run37-p16-batch45/`; 44 and 45 apply implementation review 1's minors) |
 | `sudo-rs-found-issues.md` | the spike's findings ledger on sudo-rs (awp's found-issues format; FI-1: the syslog writer's panics) |
 | `upstream/creusot-trusted-static-opaque.md`, `upstream/sudo-rs-syslog-writer-panic.md` | patch P16's upstream draft (with the byte-array static ICE), and FI-1's sudo-rs draft (neither filed) |
+| `scripts/sdk9-env.sh`, `setup-sdk9.sh`, `sdk9-versions.sh`, `sdk9-provers.sh` | the first SDK's tree (`creusot-sdk-plan.md` R2: P1-P7, P14, patch P15, no P8) in an isolated HOME under `$WORK/sdk9`, and the SDK's prover sets (`regen`, `amd64`, `arm64`; Colibri2 absent) |
+| `scripts/sdk9-regen.sh`, `sdk9-replay.sh`, `sdk9-labels.sh` | P15's proof files regenerated with Alt-Ergo, Z3 and CVC5; their replay under a set; the labels of each sub-goal |
+| `scripts/sdk9-u1.sh`, `sdk9-s-iter.sh`, `sdk9-s-str-iter.sh`, `cc-derive.sh`, `checks/cc-derive-3b.rs`, `cc-derive-3c.rs` | U1 with the pristine `ui` run; s-iter and s-str-iter with the P8-dependent tests in their own crates; the `cc-derive` cases (3) and (5) |
+| `scripts/sdk9-a.sh` … `sdk9-a5.sh`, `sdk9-b.sh`, `sdk9-c.sh`, `sdk9-d.sh`, `sdk9/` | the jobs 77 to 94 (`evidence/win-2027-01-01-sdk9/`); `sdk9/` holds the hint variants of `str_iter.rs` (`str_iter-v1.rs` … `-v5.rs`, v5 shipped), the carried one, job 77's regenerated proof files and the new P15 under its sha |

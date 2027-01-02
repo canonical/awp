@@ -1,0 +1,3 @@
+verif/u1_impl_trait_nine_rlib/impl_MyTrait_for_unit/a.coma
+verif/u1_impl_trait_nine_rlib/main.coma
+verif/u1_impl_trait_nine_rlib/returns_iterator.coma

@@ -2,7 +2,8 @@
 
 **Creusot:** `d58c6ef13` (master, 2026-12-18), `nightly-2026-12-06`. awp carries it as P15,
 `patches/0015-creusot-std-str-iterators.patch` (`creusot-str-iterator-spec-3.md`; refreshed after
-the implementation review, 2027-01-01).
+the implementation review, 2027-01-01, and again the same day for proofs with Alt-Ergo, Z3 and CVC5
+only: sha256 `c47abed90c84…`).
 
 ## What it adds
 
@@ -14,9 +15,12 @@ the implementation review, 2027-01-01).
 - **`View for Chars`** (the chars still to come) and `IteratorSpec for Chars`, in the style of
   `slice::Iter`.
 - **`pending()`** on `Split<'a, P>` and `RSplitN<'a, P>` (the views of the pieces still to come), and
-  `IteratorSpec` for `Split<'a, char>` and `RSplitN<'a, char>`. Their laws, and `split_join` and
-  `rsplitn_shape`, carry `proof_assert!` hints in their bodies (extensional equalities, lengths,
-  elements); no contract holds a hint.
+  `IteratorSpec` for `Split<'a, char>` and `RSplitN<'a, char>`. Their laws, the lemmas and the
+  helpers carry `proof_assert!` hints in their bodies (extensional equalities, lengths, elements,
+  one unfolding of `join_char` at a time, and in `join_concat` three calls of the proved
+  `Seq::concat_assoc`); no contract holds a hint. The hints are there so that every proof step is
+  short: the module's 132 proof steps take at most 0.14 s each (Alt-Ergo for 130 of them), and the
+  replay passes from a fresh cache with Alt-Ergo, Z3 and CVC5 alone.
 - **Extern specs:** `str::chars` (`result@ == self@`), `str::split` and `str::rsplitn`
   (`result.pending() == pat.split_pieces(self@)`, `pat.rsplitn_pieces(self@, n@)`), each
   `#[check(ghost)]`, with an added bound `P: PatternSpec`, a sealed trait implemented for `char`
@@ -26,8 +30,9 @@ the implementation review, 2027-01-01).
 **`tests/`:**
 - the module's golden `.coma` files (`tests/creusot-std/verif/creusot_std_rlib/std/str_iter/`);
 - its 14 proof files (`tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.*.json`),
-  written by `cargo test --test why3 -- --update --no-cache str_iter`, so that the suite's replay
-  passes;
+  written by `cargo test --test why3 -- --update --no-cache str_iter` with the root `why3find.json`'s
+  prover list cut to Alt-Ergo, Z3 and CVC5 for that run (no step uses Colibri2 or CVC4), so that
+  the suite's replay passes with or without those two;
 - `tests/should_fail/bug/603.stderr`: rustc's help text lists the `IteratorSpec` implementors, now
   "and 31 others" instead of "and 28 others".
 

@@ -1,0 +1,9 @@
+carried files=14
+provers regen rc=0 regen ok: "provers": [ "alt-ergo", "z3", "cvc5" ], bin: alt-ergo cvc5 why3 why3find z3  stashed: colibri2 cvc4 
+regen rc=0
+provers restore rc=0 restore ok: root and data why3find.json byte-equal to the originals (root also to git); bin: alt-ergo colibri2 cvc4 cvc5 why3 why3find z3 
+regen files=14 names-equal=yes
+regen provers= 50 alt-ergo; 6 cvc5; 2 z3;
+regen colibri2-or-cvc4=0
+carried-vs-regenerated diff-lines=169
+tree-outside-tests=0 root-why3find.json-vs-git=equal

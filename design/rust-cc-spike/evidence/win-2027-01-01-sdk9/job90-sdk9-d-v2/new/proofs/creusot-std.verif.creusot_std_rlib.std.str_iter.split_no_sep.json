@@ -1,0 +1,6 @@
+{
+  "profile": [],
+  "proofs": {
+    "Coma": { "vc_split_no_sep": { "prover": "alt-ergo", "time": 0.06 } }
+  }
+}

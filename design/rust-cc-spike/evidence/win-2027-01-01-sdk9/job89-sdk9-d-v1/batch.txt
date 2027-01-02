@@ -1,0 +1,38 @@
+setup-sdk9.sh rc=0
+hints-only yes
+bless rc=0 Translating creusot-std... blessed
+changed-by-bless: 
+ui creusot-std after bless rc=0 creusot-std... ok
+regen rc=0 files=14 colibri2-or-cvc4=0 Proved (14 files) ✔ 
+replay amd64 j=default #1 rc=0 
+replay amd64 j=default #2 rc=0 
+replay amd64 j=default #3 rc=0 
+replay amd64 j=default #4 rc=0 
+replay amd64 j=default #5 rc=1 Goal Coma.vc_join_concat: ✘ (12/13) 
+SUMMARY replay amd64 j=default passed=4/5
+replay amd64 j=1 #1 rc=0 
+replay amd64 j=1 #2 rc=0 
+replay amd64 j=1 #3 rc=0 
+replay amd64 j=1 #4 rc=0 
+replay amd64 j=1 #5 rc=0 
+SUMMARY replay amd64 j=1 passed=5/5
+replay arm64 j=default #1 rc=0 
+replay arm64 j=default #2 rc=0 
+replay arm64 j=default #3 rc=0 
+replay arm64 j=default #4 rc=0 
+replay arm64 j=default #5 rc=0 
+SUMMARY replay arm64 j=default passed=5/5
+replay arm64 j=1 #1 rc=0 
+replay arm64 j=1 #2 rc=0 
+replay arm64 j=1 #3 rc=0 
+replay arm64 j=1 #4 rc=0 
+replay arm64 j=1 #5 rc=0 
+SUMMARY replay arm64 j=1 passed=5/5
+amd64 c5-view-proves-view_wrong-fails as-expected
+amd64 c3b-still-refused-as-at-pin as-expected
+amd64 c3c-refused-at-call as-expected
+amd64 c3c-pin-refused as-expected
+arm64 c5-view-proves-view_wrong-fails as-expected
+arm64 c3b-still-refused-as-at-pin as-expected
+arm64 c3c-refused-at-call as-expected
+arm64 c3c-pin-refused as-expected

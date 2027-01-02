@@ -1,0 +1,13 @@
+   Compiling creusot-std v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-std)
+   Compiling creusot-tests v0.0.0 (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/tests)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.85s
+     Running tests/ui.rs (target/debug/build/creusot-tests/4af4123c37a1c3ef/out/ui-4af4123c37a1c3ef)
+Building creusot-rustc...
+   Compiling creusot v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot)
+   Compiling creusot-rustc v0.17.0-dev (/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/creusot/creusot-rustc)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 1.87s
+Building cargo-creusot...
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.13s
+Translating creusot-std... blessed
+1 blessed out of 1 tests
+All tests passed!

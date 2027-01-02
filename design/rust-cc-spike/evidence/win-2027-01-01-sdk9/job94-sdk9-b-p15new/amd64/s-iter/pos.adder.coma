@@ -1,0 +1,27 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 29 0 29 37 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 30 12 30 13
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 30 8 30 13
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+
+let closure0 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 30 4 30 7] [@coma:extspec]
+  (self: ()) (x: UInt32.t) (return (x'0: UInt32.t)) = bb0
+  [ bb0 = s0
+    [ s0 = UInt32.add [%#slib'0] {x} {[%#slib] (1: UInt32.t)} (fun (_x: UInt32.t) -> [ &_ret <- _x ] s1)
+    | s1 = return {_ret} ] ] [ & _ret: UInt32.t = Any.any_l () | & x: UInt32.t = x ]
+  [ return (result: UInt32.t) -> return {result} ]
+
+meta "rewrite_def" predicate closure0'pre
+
+meta "rewrite_def" predicate closure0'post'return
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let adder [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 29 0 29 37] (return (x: ())) =
+(! bb0
+  [ bb0 = s0 [ s0 = [ &_ret <- () ] s1 | s1 = return {_ret} ] ] [ & _ret: () = Any.any_l () ])
+  [ return (result: ()) -> (! return {result}) ]

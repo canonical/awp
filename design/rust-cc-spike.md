@@ -1027,9 +1027,14 @@ diagnostic variant (no error, no `ERROR_UNBOUND`, no syntax error, 73 unproved f
 ## P15, the `str` iterators (win, 2026-12-31 to 2027-01-01)
 
 Spec `creusot-str-iterator-spec-3.md` (bench repo; final after two Fable reviews), rule 10 phase 2.
+**Since 2027-01-01 (creusot-sdk-plan.md §7 step 1 (d); the person's answer to Q-B):** P15 is
+**`c47abed90c84ba58c76191775cf2cbf9071c9b7606223b23135dcb7b9b98fd14`**: hints only and regenerated
+proofs, so that it replays with Alt-Ergo, Z3 and CVC5 alone (*The first SDK's tree*, below). What
+follows is the record of the phase-2 file.
+
 **Patch set** (each run's `summary.txt` records it): P1-P8 and P14 as at stage 1, and **P15**
 `0015-creusot-std-str-iterators.patch`, sha256
-**`dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb`** since batch39 (implementation
+**`dc2ac4ab4790bd7194023cd98909083f84feabf4321c70b8fb0a0f61bc3e2acb`** from batch39 to 2027-01-01 (implementation
 review 1: it adds the module's 14 proof files in `tests/why3find.proofs/` and the new
 `tests/should_fail/bug/603.stderr` golden, m1 and n1; no source file changed). Before: `e57861cae0e6…`
 (batch30 to batch38, the same sources), and batch29's first revision `2da7f3c90b27…`, whose laws lacked
@@ -1272,8 +1277,98 @@ and the judgments of §*The tests* below (the closure finding, the array length)
   (`tokens.rs:232`), E-d, unchanged. **The next enhancement** (the person's route): E-b1, a
   `DeepModel` for `GroupId` (`mod.rs 652`), which gives 14 of 148.
 
+## The first SDK's tree: nine files, no P8, and patch P15 for the shipped provers (win, 2027-01-01)
+
+`creusot-sdk-plan.md` (bench repo; draft 7, final) §7 steps 1 and 2, with the person's answers of
+2027-01-01: Q-A (i), **nine files**: P1-P7, P14 and patch P15, `…-awp.9`, P8 held until its three
+conditions exist; Q-B **"Rework P15's hints"**. The nine apply in name order at the pin
+(`setup-sdk9.sh`, `applied.txt` in every job).
+
+**How the jobs ran.** The slot runs one job at a time and patch P16's jobs ran between these, some
+reusing the Creusot installed by the job before. So every sdk9 job has its own HOME, CARGO_HOME,
+opam root and Creusot data dir under `$WORK/sdk9` (`scripts/sdk9-env.sh`; only RUSTUP_HOME is
+shared) and writes to `$OUT/sdk9-<tag>/`; the tree installed was the shared working copy with the
+sdk9 files on top, so P16's scripts stayed as they were. **The prover sets** (`scripts/sdk9-provers.sh`,
+as the SDK will make them, plan §3.2): the prover list of the data dir's `why3find.json` (the file
+every spike crate copies) and of the tree's root `why3find.json` (the file upstream's why3 harness
+links) cut to the set, the other binaries moved out of the data dir's `bin/`; restored after each
+use and checked byte-equal (the root file also to git). `regen` and `arm64`: Alt-Ergo, Z3, CVC5;
+`amd64`: the same and CVC4. Colibri2 is absent from every set.
+
+| Job | Script | Evidence (`evidence/win-2027-01-01-sdk9/`) | What, and the result |
+|---|---|---|---|
+| 77 | `sdk9-a.sh` | `job77-sdk9-a/` | the nine-file tree built; P15's 14 proof files regenerated with the `regen` set: **all 14 proved, no Colibri2 or CVC4 step, a change under `tests/` only**; but the replay right after failed `rsplitn_shape` (35/36) under both sets |
+| 81-84 | `sdk9-a2.sh` … `sdk9-a5.sh` | `job81-…` to `job84-…` | the diagnosis: from a fresh cache (every why3find cache removed) the **carried** files replay 5/5 and the regenerated ones **0/5** in every case (both sets, default jobs and `-j 1`, job 83). The failing steps are the two the carried files gave to Colibri2 (`join_concat`, child 5) and CVC4 (`rsplitn_shape`, child 19): Alt-Ergo proves them in update mode (0.12-0.55 s) above the replay's scaled limits (0.16-0.33 s, `--log-prover-results`, job 82). `fast` raised to 1.0 does not help; three fresh regenerations at `-j 1` replay 2 of 6 and flake elsewhere (job 84). Reported; the person answered Q-B: rework the hints |
+| 85 | `sdk9-b.sh` (carried P15) | `job85-sdk9-b/` | step 2 and step 1 (c) on the nine-file tree (below), with the carried P15, whose replay fails without Colibri2 |
+| 87 | `sdk9-c.sh` | `job87-sdk9-c/` | cc-derive again (job 85's run had two script faults, below) and the control: `sdk9-s-str-iter.sh` under the **full** install |
+| 89-93 | `sdk9-d.sh sdk9/str_iter-v1.rs` … `-v5.rs` | `job89-…-v1/` to `job93-…-v5/` | the hint rework, one variant a job: the labels of every sub-goal of the fragile lemmas (`labels-*/`), the variant checked **hints only**, creusot-std's goldens blessed, the 14 proof files regenerated with the `regen` set, then **five fresh replays per case** (amd64, arm64; default jobs, `-j 1`): v1 19/20, v2 17/20, v3 20/20, v4 20/20 (but an `unused_parens` warning in creusot-std's translation, which `ui` counts as a failure), **v5 20/20, `creusot-std... ok`** |
+| 94 | `sdk9-b.sh sdk9/0015-…c47abed90c84.patch` | `job94-sdk9-b-p15new/` | step 1 (c) again with the new P15 |
+
+### The new patch P15 (`c47abed90c84…`)
+
+- **What changed against `dc2ac4ab…`** (the patch files compared hunk by hunk): `creusot-std/src/std/str_iter.rs`;
+  the goldens of the five lemmas given hints (`join_concat`, `join_cons_head`, `rsplitn_shape`, and
+  the `produces_trans` of `Split<char>` and `RSplitN<char>`), re-blessed by upstream's
+  `cargo test --test ui -- --bless creusot-std`; the 14 proof files, regenerated. The other 12
+  files (`lib.rs`, `std.rs`, the nine other goldens, `603.stderr`) are byte-equal. 32 files,
+  +1668 −1. It applies after P14 at the pin with the other eight files.
+- **Hints only.** The job removes every `proof_assert!`, every call of `Seq::concat_assoc` (a lemma
+  creusot-std proves; the carried file already names it in `Chars`' `produces_trans`) and every
+  comment from the variant and from the carried `str_iter.rs`, and requires the two to be equal
+  ("hints-only yes" in jobs 89-93). No contract, definition, bound or trusted item changed; no
+  `if` or `let` was added (`join_cons_head`'s case split is written as implications inside
+  `proof_assert!`s).
+- **The hints:** `join_concat`, one unfolding of `join_char` on each side, `snoc` as a
+  concatenation, three `Seq::concat_assoc` calls and a four-step equality chain;
+  `rsplitn_shape`, the pieces' lengths and elements before each extensional equality;
+  `join_cons_head` (proved by Z3 in one 0.93 s step in v3), one unfolding per side and `cons`
+  moved past `snoc` and `concat`; the two `produces_trans`, lengths and elements before the
+  extensional equality.
+- **The proofs:** 132 steps (Alt-Ergo 130, Z3 1, CVC5 1), none null, none by Colibri2 or CVC4,
+  **the slowest 0.139 s** (`job93-…/new/proofs/`); the carried file's slowest were near or above
+  the replay limits. The proving mode rewrites them identically on both sets (job 94,
+  `written-vs-carried diff-lines=0`).
+- **How the file was made:** on the pin with P1-P7 and P14 committed (a scratch commit), P15 applied,
+  then `str_iter.rs`, the `str_iter` goldens and the 14 proof files replaced by job 93's
+  (`job93-…/new/`), `git add -A`, `git diff --cached --abbrev=9`. The same commands on the carried
+  files give `dc2ac4ab…` byte for byte.
+
+### The results on the nine-file tree (jobs 85, 87, 94)
+
+| Check | amd64 set | arm64 set | Against the ten-file records |
+|---|---|---|---|
+| **pristine `ui`** (step 2; `sdk9-u1.sh`, a worktree at `d58c6ef13`, no patch) | **All tests passed** (561: 89 + 319 + 152 test files, and creusot-std), rc 0 | — (translation only) | the run the plan found missing (CS14) |
+| `ui` on the nine-file tree | 4 of 561: `bug/2254.rs`, `impl_trait.rs`, `unsupported/char_pattern.rs`, `lang/const.rs`; creusot-std translates unchanged | — | **each byte-equal to the ten-file tree's** (`uicmp.py` against `run31…/u1/ui-stage1.log`: `same` ×4), and three of them to the P1-P6 build's (`ui-p1p6.log`: `same`), so the attribution stands: **P2** (2254, "and 49 others"), **P6** (char_pattern), **P5** (const), **P7** (impl_trait, absent from P1-P6). None is P8's. `603.rs` passes (P15 carries its golden); `unsound_dyn.rs` still fails as upstream's test wants (P3) |
+| `impl_trait.rs` proved | the nine-file build: no failing goal; the pristine build: `vc_main` fails | — | as U1's stage-1 record (P7 reveals; without it the goal fails) |
+| patch P15 replay (`sdk9-replay.sh`) | `c47abed…`: proved, first attempt | proved, first attempt | the carried file fails under both sets (job 85) |
+| s-dyn, s7-p4, s-str, s-char, s-const, s-deref | as recorded | as recorded | `summary.txt` identical to `run15-stage1/` |
+| s-os; cc-derive (5) | `view` proves, exactly `vc_view_wrong` fails | the same | as `run2/s-os/` |
+| cc-derive (3b) | the hand-written `impl PartialEq for Q<T>` refused, E0277 `T: DeepModel` at `eq` | the same | **the same first error as the bare pin's build** (P1 is narrow) |
+| cc-derive (3c) | `a == b` on `Q<Ipv4Addr>` refused **at the call**, E0277 `Ipv4Addr: DeepModel`; the bare pin refuses the derive itself | the same | new |
+| cc-derive (1), (2) (s1c) | c1 and c2 as recorded: the 15 derived and written comparison goals fail | the same | as `run3-review1/s1c/`; P1's positive test is still "to revise" (round-1 finding 16, step 3) |
+| s-iter (`sdk9-s-iter.sh`) | every P7 test as recorded; the P8 tests (T1, T1b in `p8-t1`, `p8-t1b`; n7, n10, m3b, reify) refused, E0277 `…IteratorSpec` (`DoubleEndedIteratorSpec` for m3b) at the bound; n6 as recorded; no P8 list written | the same | the P8 tests' expectation on this tree is the bare pin's refusal; `pos` (T2-T4, U3) now proves completely, T1's `vc_first_I` having moved with T1 |
+| s-str-iter (`sdk9-s-str-iter.sh`) | as recorded but: `pos` fails `vc_t5_split`; `neg` has one more failing function, `vc_n11_split`; `diag` fails its T5 hints; t8a and t8b refused, E0277 at the bound | the same, and `pos` also fails `vc_l3` and `vc_l9` | **every must-not-prove function still fails exactly its named false claim** (`neg-subgoals.txt`). The differences are **the provers'**: under the full install, on the same tree, `pos`, `neg` and `diag` are as recorded (job 87). `t5_split` and `n11_split` are the test crates' own helper lemmas (T5's and N11's hint chains, 10 s a goal); L3 and L9 are literal tests. **Open on those sets** (plan Q-B, *for a spike check*); no lemma of P15 is among them |
+| S1 run (3), stage-1 E1 list | stops at `<Command as Token>::construct`, `unsupported function call type`, `tokens.rs:234`: **E-d**, as the ten-file tree (C5) | — | the plan expected the stop at the first of the four P8-elaborated functions: it is E-d, reached first; whether those four translate without P8 is not reached (translation stops at the first error) |
+| S1 run (3), diagnostic variant | the same stop (the k5 rows do not remove E-d) | the same | — |
+
+**Two script faults of job 85, fixed in job 87 and recorded:** `cc-derive.sh` used `v` as its loop
+variable, which `lib.sh`'s `run` overwrites, so the bare-pin crates were misnamed; and 3c did not
+compile (`PartialEq` ambiguous with the prelude's glob import), and its "as-expected" was a false
+pass. 3c now uses `std::net::Ipv4Addr` (`PartialEq`, no `DeepModel` in creusot-std): a local type
+with a derived `PartialEq` is refused at its own derive first (job 87).
+
+**For step 3 (the Fable review of the tree):** P1-P6, P7 standing alone (above: every P7 test is as
+recorded, with its P8-leaning tests refused at the bound), P1's positive test, and the delta of
+patch P15 (`dc2ac4ab…` to `c47abed…`: the hints and the regenerated proof files), which the person's
+short review of the reworked P15 reads first.
+
 ## Next
 
+00. **The first SDK's tree (nine files, no P8) is built and tested, and patch P15 is
+   `c47abed90c84…`** (*The first SDK's tree*, above; `creusot-sdk-plan.md` §7 steps 1 and 2): the
+   pristine `ui` run passes (0 of 561), the nine-file tree's four differences are attributed, and the
+   reworked P15 replays from a fresh cache with Alt-Ergo, Z3 and CVC5 alone. Next: the person's short
+   Fable review of the reworked P15, then the plan's step 3, the Fable review of the tree.
 0. **Stage 1 (P7, P8) and P14 are built and tested**, and the findings of reviews 1 and 2 are
    fixed (*Review 1 of stage 1*, *Review 2 of stage 1*, above); the next Fable review round
    follows (C6). **For the person:** rule 3's module condition (review 1, m7) and the refusal of

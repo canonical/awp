@@ -1,0 +1,38 @@
+ M creusot-std/src/lib.rs
+ M creusot-std/src/std.rs
+ M creusot/src/analysis.rs
+ M creusot/src/backend.rs
+ M creusot/src/backend/module_context.rs
+ M creusot/src/backend/module_context/elaborator.rs
+ M creusot/src/backend/program.rs
+ M creusot/src/backend/projections.rs
+ M creusot/src/backend/resolve.rs
+ M creusot/src/backend/term.rs
+ M creusot/src/backend/ty.rs
+ M creusot/src/ctx.rs
+ M creusot/src/translation.rs
+ M creusot/src/translation/constant.rs
+ M creusot/src/translation/function.rs
+ M creusot/src/translation/function/terminator.rs
+ M creusot/src/translation/specification.rs
+ M creusot/src/translation/traits.rs
+ M creusot/src/validate/traits.rs
+ M tests/should_fail/bug/603.stderr
+?? creusot-std/src/std/ffi.rs
+?? creusot-std/src/std/str_iter.rs
+?? creusot/src/translation/reveal.rs
+?? tests/creusot-std/verif/creusot_std_rlib/std/str_iter/
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_refl.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_trans.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_refl.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_refl.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_char.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_char.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.json
+?? tests/why3find.proofs/creusot-std.verif.creusot_std_rlib.std.str_iter.split_no_sep.json

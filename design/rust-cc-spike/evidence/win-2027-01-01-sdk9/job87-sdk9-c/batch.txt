@@ -1,0 +1,7 @@
+provers amd64 rc=0
+amd64 cc-derive.sh rc=0
+provers arm64 rc=0
+arm64 cc-derive.sh rc=0
+restore rc=0
+full sdk9-s-str-iter.sh rc=0
+why3-str_iter-replay UNEXPECTED: rc=1 (see why3-str_iter-replay.log)

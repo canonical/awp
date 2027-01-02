@@ -1,0 +1,312 @@
+{
+  "goal": "<none>",
+  "prover": "alt-ergo@",
+  "timeout": 5.0,
+  "time": 0.37992,
+  "why3find time": 0.3886439800262451,
+  "result": "Valid"
+}
+{
+  "goal": "<none>",
+  "prover": "cvc5@",
+  "timeout": 5.0,
+  "time": 0.428817,
+  "why3find time": 0.30780506134033203,
+  "result": "Valid"
+}
+{
+  "goal": "<none>",
+  "prover": "z3@",
+  "timeout": 5.0,
+  "time": 0.53656,
+  "why3find time": 0.6076090335845947,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape [rsplitn_shape ensures]",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.030954,
+  "why3find time": 0.010429859161376953,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.012594,
+  "why3find time": 0.02083587646484375,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.02421,
+  "why3find time": 0.031375885009765625,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape [rsplitn_shape ensures]",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.038716,
+  "why3find time": 0.041333913803100586,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.01307,
+  "why3find time": 0.020800113677978516,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape [join_concat requires]",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.019307,
+  "why3find time": 0.020731210708618164,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.008385999999999999,
+  "why3find time": 0.010396003723144531,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.064905,
+  "why3find time": 0.07215785980224609,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.019979,
+  "why3find time": 0.02062201499938965,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.050594,
+  "why3find time": 0.07188606262207031,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.074782,
+  "why3find time": 0.07201385498046875,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.016439,
+  "why3find time": 0.03103494644165039,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.018043,
+  "why3find time": 0.02078104019165039,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.00492,
+  "why3find time": 0.010426998138427734,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.1637586206896552,
+  "why3find time": 0.18464398384094238,
+  "result": "Timeout"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.015778,
+  "why3find time": 0.02089691162109375,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape [rsplitn_shape ensures]",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.029247,
+  "why3find time": 0.030926942825317383,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.004013,
+  "why3find time": 0.010336160659790039,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.042248,
+  "why3find time": 0.0614619255065918,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape [rsplitn_shape ensures]",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.046447,
+  "why3find time": 0.0410459041595459,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.013543,
+  "why3find time": 0.020658016204833984,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.137035,
+  "why3find time": 0.1435391902923584,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape [join_concat requires]",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.0153,
+  "why3find time": 0.020666122436523438,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.016892,
+  "why3find time": 0.02070307731628418,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.053261,
+  "why3find time": 0.061697959899902344,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.021625,
+  "why3find time": 0.02053999900817871,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.050929,
+  "why3find time": 0.06149482727050781,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.025181,
+  "why3find time": 0.030909061431884766,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.015711,
+  "why3find time": 0.020685195922851562,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.015993,
+  "why3find time": 0.01077580451965332,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.139667,
+  "why3find time": 0.14311885833740234,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "alt-ergo@",
+  "timeout": 0.1637586206896552,
+  "time": 0.015096,
+  "why3find time": 0.020468950271606445,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "cvc5@",
+  "timeout": 0.198159426987061,
+  "time": 0.047043,
+  "why3find time": 0.06142997741699219,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "cvc5@",
+  "timeout": 0.198159426987061,
+  "time": 0.068678,
+  "why3find time": 0.08199906349182129,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "cvc5@",
+  "timeout": 0.198159426987061,
+  "time": 0.136557,
+  "why3find time": 0.15351390838623047,
+  "result": "Valid"
+}
+{
+  "goal": "vc_rsplitn_shape",
+  "prover": "z3@",
+  "timeout": 0.1691551071878941,
+  "time": 0.07016500000000001,
+  "why3find time": 0.11207985877990723,
+  "result": "Valid"
+}

@@ -1,0 +1,45 @@
+File "creusot-std/verif/creusot_std_rlib/std/str_iter/rsplitn_shape.coma", lines 122-183: proof failed
+Goal Coma.vc_rsplitn_shape: ✘ (34/36)
+Theory creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.Coma: ✘ (34/36)
+  Goal vc_rsplitn_shape ✘
+    compute_specified
+      split_vc
+        alt-ergo (21ms)
+        alt-ergo (135ms)
+        alt-ergo (16ms)
+        alt-ergo (21ms)
+        alt-ergo (23ms)
+        z3 (127ms)
+        alt-ergo (63ms)
+        alt-ergo (31ms)
+        alt-ergo (68ms)
+        cvc5 (82ms)
+        alt-ergo (12ms)
+        alt-ergo (16ms)
+        Unknown
+        alt-ergo (14ms)
+        alt-ergo (43ms)
+        alt-ergo (63ms)
+        alt-ergo (16ms)
+        alt-ergo (34ms)
+        alt-ergo (28ms)
+        Unknown
+        alt-ergo (14ms)
+        alt-ergo (28ms)
+        alt-ergo (24ms)
+        alt-ergo (90ms)
+        alt-ergo (80ms)
+        alt-ergo (32ms)
+        alt-ergo (76ms)
+        cvc5 (93ms)
+        alt-ergo (22ms)
+        alt-ergo (16ms)
+        cvc5 (54ms)
+        alt-ergo (15ms)
+        alt-ergo (56ms)
+        alt-ergo (30ms)
+        alt-ergo (19ms)
+        alt-ergo (28ms)
+Cache 0/39
+Proofs ✔ (-) (none)
+Error: 1 unproved file

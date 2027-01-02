@@ -1,0 +1,169 @@
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_refl.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_refl.json
+5c5
+<       "vc_produces_refl_Chars": { "prover": "alt-ergo", "time": 0.012 }
+---
+>       "vc_produces_refl_Chars": { "prover": "alt-ergo", "time": 0.017 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_trans.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_trans.json
+5c5
+<       "vc_produces_trans_Chars": { "prover": "alt-ergo", "time": 0.018 }
+---
+>       "vc_produces_trans_Chars": { "prover": "alt-ergo", "time": 0.02 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_refl.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_refl.json
+7c7
+<         "time": 0.012
+---
+>         "time": 0.025
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json
+5c5
+<       "vc_produces_trans_RSplitN_char": { "prover": "cvc4", "time": 0.048 }
+---
+>       "vc_produces_trans_RSplitN_char": { "prover": "cvc5", "time": 0.673 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_refl.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_refl.json
+5c5
+<       "vc_produces_refl_Split_char": { "prover": "alt-ergo", "time": 0.02 }
+---
+>       "vc_produces_refl_Split_char": { "prover": "alt-ergo", "time": 0.018 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json
+5c5
+<       "vc_produces_trans_Split_char": { "prover": "cvc4", "time": 0.035 }
+---
+>       "vc_produces_trans_Split_char": { "prover": "cvc5", "time": 0.629 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.join_char.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.join_char.json
+4c4
+<     "Coma": { "vc_join_char": { "prover": "alt-ergo", "time": 0.018 } }
+---
+>     "Coma": { "vc_join_char": { "prover": "alt-ergo", "time": 0.015 } }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json
+11,14d10
+<               { "prover": "alt-ergo", "time": 0.01 },
+<               { "prover": "alt-ergo", "time": 0.021 },
+<               { "prover": "alt-ergo", "time": 0.022 },
+<               { "prover": "alt-ergo", "time": 0.019 },
+16,18c12,18
+<               { "prover": "colibri2", "time": 0.461 },
+<               { "prover": "alt-ergo", "time": 0.013 },
+<               { "prover": "alt-ergo", "time": 0.018 }
+---
+>               { "prover": "alt-ergo", "time": 0.014 },
+>               { "prover": "alt-ergo", "time": 0.017 },
+>               { "prover": "alt-ergo", "time": 0.009 },
+>               { "prover": "alt-ergo", "time": 0.012 },
+>               { "prover": "alt-ergo", "time": 0.367 },
+>               { "prover": "alt-ergo", "time": 0.016 },
+>               { "prover": "alt-ergo", "time": 0.017 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json
+4c4,18
+<     "Coma": { "vc_join_cons_empty": { "prover": "cvc4", "time": 0.103 } }
+---
+>     "Coma": {
+>       "vc_join_cons_empty": {
+>         "tactic": "compute_specified",
+>         "children": [
+>           {
+>             "tactic": "split_vc",
+>             "children": [
+>               { "prover": "alt-ergo", "time": 0.01 },
+>               { "prover": "alt-ergo", "time": 0.019 },
+>               { "prover": "alt-ergo", "time": 0.033 }
+>             ]
+>           }
+>         ]
+>       }
+>     }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json
+4c4,9
+<     "Coma": { "vc_join_cons_head": { "prover": "cvc4", "time": 0.193 } }
+---
+>     "Coma": {
+>       "vc_join_cons_head": {
+>         "tactic": "compute_specified",
+>         "children": [ { "prover": "z3", "time": 0.759 } ]
+>       }
+>     }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json
+11,20c11,12
+<               { "prover": "alt-ergo", "time": 0.036 },
+<               { "prover": "alt-ergo", "time": 0.181 },
+<               { "prover": "alt-ergo", "time": 0.017 },
+<               { "prover": "alt-ergo", "time": 0.025 },
+<               { "prover": "alt-ergo", "time": 0.03 },
+<               { "prover": "z3", "time": 0.126 },
+<               { "prover": "alt-ergo", "time": 0.091 },
+<               { "prover": "alt-ergo", "time": 0.036 },
+<               { "prover": "alt-ergo", "time": 0.076 },
+<               { "prover": "cvc5", "time": 0.139 },
+---
+>               { "prover": "alt-ergo", "time": 0.021 },
+>               { "prover": "alt-ergo", "time": 0.135 },
+21a14
+>               { "prover": "alt-ergo", "time": 0.021 },
+23,28c16,27
+<               { "prover": "cvc5", "time": 0.069 },
+<               { "prover": "alt-ergo", "time": 0.017 },
+<               { "prover": "alt-ergo", "time": 0.06 },
+<               { "prover": "alt-ergo", "time": 0.074 },
+<               { "prover": "alt-ergo", "time": 0.02 },
+<               { "prover": "alt-ergo", "time": 0.034 },
+---
+>               { "prover": "z3", "time": 0.127 },
+>               { "prover": "alt-ergo", "time": 0.063 },
+>               { "prover": "alt-ergo", "time": 0.031 },
+>               { "prover": "alt-ergo", "time": 0.068 },
+>               { "prover": "cvc5", "time": 0.082 },
+>               { "prover": "alt-ergo", "time": 0.012 },
+>               { "prover": "alt-ergo", "time": 0.016 },
+>               { "prover": "alt-ergo", "time": 0.195 },
+>               { "prover": "alt-ergo", "time": 0.014 },
+>               { "prover": "alt-ergo", "time": 0.043 },
+>               { "prover": "alt-ergo", "time": 0.063 },
+>               { "prover": "alt-ergo", "time": 0.016 },
+30,32c29,35
+<               { "prover": "cvc4", "time": 0.078 },
+<               { "prover": "alt-ergo", "time": 0.019 },
+<               { "prover": "alt-ergo", "time": 0.02 },
+---
+>               { "prover": "alt-ergo", "time": 0.028 },
+>               { "prover": "alt-ergo", "time": 0.124 },
+>               { "prover": "alt-ergo", "time": 0.014 },
+>               { "prover": "alt-ergo", "time": 0.028 },
+>               { "prover": "alt-ergo", "time": 0.024 },
+>               { "prover": "alt-ergo", "time": 0.09 },
+>               { "prover": "alt-ergo", "time": 0.08 },
+34d36
+<               { "prover": "alt-ergo", "time": 0.108 },
+35a38,43
+>               { "prover": "cvc5", "time": 0.093 },
+>               { "prover": "alt-ergo", "time": 0.022 },
+>               { "prover": "alt-ergo", "time": 0.016 },
+>               { "prover": "cvc5", "time": 0.054 },
+>               { "prover": "alt-ergo", "time": 0.015 },
+>               { "prover": "alt-ergo", "time": 0.056 },
+37,46c45,46
+<               { "prover": "alt-ergo", "time": 0.094 },
+<               { "prover": "cvc5", "time": 0.092 },
+<               { "prover": "alt-ergo", "time": 0.02 },
+<               { "prover": "alt-ergo", "time": 0.03 },
+<               { "prover": "cvc5", "time": 0.06 },
+<               { "prover": "alt-ergo", "time": 0.02 },
+<               { "prover": "alt-ergo", "time": 0.062 },
+<               { "prover": "alt-ergo", "time": 0.049 },
+<               { "prover": "alt-ergo", "time": 0.02 },
+<               { "prover": "alt-ergo", "time": 0.037 }
+---
+>               { "prover": "alt-ergo", "time": 0.019 },
+>               { "prover": "alt-ergo", "time": 0.028 }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.split_char.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.split_char.json
+4c4
+<     "Coma": { "vc_split_char": { "prover": "alt-ergo", "time": 0.028 } }
+---
+>     "Coma": { "vc_split_char": { "prover": "alt-ergo", "time": 0.009 } }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.json
+4c4
+<     "Coma": { "vc_split_join": { "prover": "cvc5", "time": 0.056 } }
+---
+>     "Coma": { "vc_split_join": { "prover": "cvc5", "time": 0.072 } }
+diff -r /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/carried/creusot-std.verif.creusot_std_rlib.std.str_iter.split_no_sep.json /home/r261231-spike-rust-cc-pr1/spike/work/evidence/sdk9-a/regen/regenerated/creusot-std.verif.creusot_std_rlib.std.str_iter.split_no_sep.json
+4c4
+<     "Coma": { "vc_split_no_sep": { "prover": "alt-ergo", "time": 0.076 } }
+---
+>     "Coma": { "vc_split_no_sep": { "prover": "alt-ergo", "time": 0.073 } }

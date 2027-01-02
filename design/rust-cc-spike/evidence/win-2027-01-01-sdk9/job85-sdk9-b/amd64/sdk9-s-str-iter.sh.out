@@ -1,0 +1,91 @@
+patch-set: 0001=d17b403ea7e4 0002=1125e85f030a 0003=e5b02af1d035 0004=39b6bbb564bb 0005=71f23017073f 0006=0a19d1faae0e 0007=cb9eb3125f43 0008=e4118afadbcc 0014=f686f0d051cb 0015=dc2ac4ab4790 0016=88dab4321786 
+ui-creusot-std as-expected
+why3find.proofs carried=14
+why3-str_iter-replay rc=1
+why3-str_iter-replay UNEXPECTED: rc=1 (see why3-str_iter-replay.log)
+why3-str_iter-prove rc=0
+why3-str_iter-prove as-expected
+why3find.proofs written=14
+why3find.proofs written-vs-carried diff-lines=5
+proofs-restored as-expected
+pos-split as-expected
+pos why3find-time=10.0
+pos rc=1 ice=no
+pos UNEXPECTED: failed=[vc_t5_split] pos rc=1 ice=no
+neg why3find-time=10.0
+neg rc=1 ice=no
+neg UNEXPECTED: failed=[vc_n1 vc_n11 vc_n11_split vc_n12 vc_n16 vc_n17 vc_n18 vc_n19 vc_n2 vc_n3 vc_n4 vc_n5] want=[vc_n1 vc_n11 vc_n12 vc_n16 vc_n17 vc_n18 vc_n19 vc_n2 vc_n3 vc_n4 vc_n5]
+neg-one-subgoal-vc_n1 as-expected
+neg-one-subgoal-vc_n11 as-expected
+neg-one-subgoal-vc_n12 as-expected
+neg-one-subgoal-vc_n16 as-expected
+neg-one-subgoal-vc_n17 as-expected
+neg-one-subgoal-vc_n18 as-expected
+neg-one-subgoal-vc_n19 as-expected
+neg-one-subgoal-vc_n2 as-expected
+neg-one-subgoal-vc_n3 as-expected
+neg-one-subgoal-vc_n4 as-expected
+neg-one-subgoal-vc_n5 as-expected
+diag why3find-time=10.0
+diag rc=1 ice=no
+diag failed=[vc_t5_split vc_t5_split_40 vc_t5_split_41 vc_t5_split_42 vc_t5_split_43 vc_t5_split_44 vc_t5_split_45 vc_t5_split_46 vc_t5_split_47 vc_t5_split_48 vc_t5_split_49 vc_t5_split_50 vc_t5_split_51 vc_t5_split_52 vc_t5_split_53 vc_t5_split_54 vc_t5_split_55]
+t8a rc=1 ice=no
+t8a as-expected
+t8a first-error: error[E0277]: the trait bound `<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec` is not satisfied --> src/lib.rs:6:14 | 6 | for x in it { 
+t8b rc=1 ice=no
+t8b as-expected
+t8b first-error: error[E0277]: the trait bound `<I as std::iter::IntoIterator>::IntoIter: creusot_std::prelude::IteratorSpec` is not satisfied --> src/lib.rs:10:14 | 10 | for x in it { 
+fnvalue-char rc=0 ice=no
+fnvalue-char as-expected
+n4ctl resolve-lines=2
+n4-resolve rc=0 ice=no
+n4-resolve-proves as-expected
+n6a rc=1 ice=no
+n6b rc=1 ice=no
+n7a rc=1 ice=no
+n7b rc=1 ice=no
+n7c rc=1 ice=no
+n8 rc=1 ice=no
+n9a rc=1 ice=no
+n9b rc=1 ice=no
+n9c rc=1 ice=no
+n13 rc=1 ice=no
+n14 rc=1 ice=no
+n15a rc=1 ice=no
+n15b rc=1 ice=no
+n15c rc=1 ice=no
+n15d rc=1 ice=no
+n6a as-expected
+n6b as-expected
+n7a as-expected
+n7b as-expected
+n7c as-expected
+n8 as-expected
+n9a as-expected
+n9b as-expected
+n9c as-expected
+n13 as-expected
+n14 as-expected
+n15a as-expected
+n15a error: error: could not resolve trait instance for creusot_std::std::str_iter::PatternSpec::split_pieces[&str]
+n15b as-expected
+n15b error: error: could not resolve trait instance for creusot_std::std::str_iter::PatternSpec::split_pieces[&str]
+n15c as-expected
+n15c error: error: could not resolve trait instance for creusot_std::std::str_iter::PatternSpec::rsplitn_pieces[&str]
+n15d as-expected
+n15d error: error: could not resolve trait instance for creusot_std::std::str_iter::PatternSpec::split_pieces[P]
+x1 build rc=0
+x2 build rc=0
+review1-x1 build rc=0
+review1-x2 build rc=0
+review2-x1b build rc=0
+x1 as-expected
+x2 as-expected
+x2-rsplitn-state as-expected
+review1-x1: strings 37449 bad 0
+review1-x2: bad 0
+review2-x1b: strings 37449 bad 0
+build-stable rc=0 rustc 1.101.0 (4fe83d837 2026-12-22)
+build-stable as-expected
+build-nightly rc=0
+build-nightly as-expected

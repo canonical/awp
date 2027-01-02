@@ -1,0 +1,13 @@
+c5 rc=1 ice=no
+c5-view-proves-view_wrong-fails as-expected
+c3b rc=1 ice=no
+c3b-pin rc=1 ice=no
+c3b first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:14:5 | 14 | fn eq(&self, other: &Self) -> bool { | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `creusot_std::model::DeepModel` is not implemented for `T` 
+c3b-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:14:5 | 14 | fn eq(&self, other: &Self) -> bool { | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `creusot_std::model::DeepModel` is not implemented for `T` 
+c3c rc=1 ice=no
+c3c-pin rc=1 ice=no
+c3c first-error: error[E0277]: the trait bound `X: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:13:10 | 13 | #[derive(PartialEq)] | ^^^^^^^^^ unsatisfied trait bound 
+c3c-pin first-error: error[E0277]: the trait bound `T: creusot_std::model::DeepModel` is not satisfied --> src/lib.rs:7:10 | 7 | #[derive(PartialEq, DeepModel)] | ^^^^^^^^^ the trait `creusot_std::model::DeepModel` is not implemented for `T` 
+c3b-still-refused-as-at-pin as-expected
+c3c-refused-at-call UNEXPECTED: c3c rc=1 ice=no
+c3c-pin-refused as-expected

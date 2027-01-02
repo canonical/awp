@@ -1,0 +1,58 @@
+(* #"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 82 0 82 11 *)
+
+let%span slib = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 83 15 83 19
+let%span slib'0 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 83 12 83 20
+let%span slib'1 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 84 18 84 28
+let%span slib'2 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 85 18 85 28
+let%span slib'3 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 73 15 73 28
+let%span slib'4 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 78 23 78 24
+let%span slib'5 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 78 32 78 33
+let%span slib'6 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 77 10 77 52
+let%span slib'7 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 65 8 65 9
+let%span slib'8 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 69 20 69 27
+let%span slib'9 = "/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 58 20 58 32
+
+use creusot.int.UInt32
+use creusot.prelude.Any
+use int.Int
+
+type t_S = { a: UInt32.t }
+
+predicate invariant_S [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 57 4 57 30] (self: t_S) =
+  [%#slib'9] UInt32.t'int self.a < 10
+
+predicate inv_S (_1: t_S)
+
+axiom inv_axiom [@rewrite]: forall _1: t_S [inv_S _1]. inv_S _1 = invariant_S _1
+
+let mk (return (x: t_S)) = any
+  [ return (result: t_S) -> {[@stop_split] [@expl:mk result type invariant] [%#slib'3] inv_S result}
+    (! return {result}) ]
+
+function m_S [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 64 4 64 21] (self: t_S) : int
+ = [%#slib'7] 5
+
+function k_S [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 68 4 68 21] (self: t_S) : int
+ = [%#slib'8] UInt32.t'int self.a
+
+let id_S (x: t_S) (return (x'0: t_S)) = {[@stop_split] [@expl:id 'x' type invariant] [%#slib'4] inv_S x}
+  any
+  [ return (result: t_S) ->
+  {[@stop_split] [@expl:id_S ensures] ([@stop_split] [@expl:id result type invariant] [%#slib'5] inv_S result)
+    /\ ([@stop_split] [@expl:id ensures] [%#slib'6] m_S result = m_S x /\ k_S result = k_S x)}
+    (! return {result}) ]
+
+meta "compute_max_steps" 1000000
+
+meta "select_lsinst" "all"
+
+let t4 [#"/home/r261231-spike-rust-cc-pr1/spike/work/sdk9/work/s-iter/pos/src/lib.rs" 82 0 82 11] (return (x: ())) =
+(! bb0
+  [ bb0 = s0
+    [ s0 = mk [%#slib] (fun (_x: t_S) -> [ &_2 <- _x ] s1)
+    | s1 = id_S [%#slib'0] {_2} (fun (_x: t_S) -> [ &y <- _x ] s2)
+    | s2 = s3 [ _ck -> (! {[@expl:type invariant] inv_S y} any) ]
+    | s3 = {[@expl:assertion] [%#slib'1] m_S y = 5} s4
+    | s4 = {[@expl:assertion] [%#slib'2] k_S y < 10} s5
+    | s5 = return {_ret} ] ] [ & _ret: () = Any.any_l () | & y: t_S = Any.any_l () | & _2: t_S = Any.any_l () ])
+  [ return (result: ()) -> (! return {result}) ]

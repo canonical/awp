@@ -1,0 +1,14 @@
+creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_refl.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Chars.produces_trans.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_refl.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_RSplitN_char.produces_trans.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_refl.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.impl_IteratorSpec_for_Split_char.produces_trans.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.join_char.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.join_concat.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_empty.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.join_cons_head.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.rsplitn_shape.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.split_char.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.split_join.json
+creusot-std.verif.creusot_std_rlib.std.str_iter.split_no_sep.json
