@@ -12,12 +12,15 @@ third party can fetch the same bytes again, and the text of each is put in
 one normal form.
 
 Revision 2 builds the fetch and the record, and rules C-S0 to C-S2 of
-`bin/cc-lint.sh --corpus`. It stages nothing: every fetched document is
-`quarantined unfiltered` until the leak filter and the screener exist (later
-revisions). A PASS of `--corpus` is the campaign's own statement about files
+`bin/cc-lint.sh --corpus`. Revision 3 adds the leak filter (`names`,
+`filter`), the candidate sentences and the budget (`candidates`), and rules
+C-S3, C-S4 and C-S7. Nothing is staged before the screener exists (a later
+revision): a fetched text is `quarantined unfiltered`, then, filtered,
+`quarantined unscreened` (or `quarantined redacted` past 20%), or `deferred`
+past the caps. A PASS of `--corpus` is the campaign's own statement about files
 it can write; the evidence of provenance is a `verify --refetch` run outside
 the campaign (the plan's F3). It is run as `bin/cc-corpus.sh
-seeds|fetch|verify PREFIX`, which goes through the loader of bin/cc-lint.sh,
+seeds|fetch|names|filter|candidates|verify PREFIX`, which goes through the loader of bin/cc-lint.sh,
 so this file is read at the skill pin like the rest of format 3.
 
 Environment:
@@ -33,16 +36,20 @@ Environment:
 
 import datetime
 import hashlib
+import html
 import html.parser
 import ipaddress
 import json
 import os
 import posixpath
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -73,7 +80,7 @@ DENY_PATH = re.compile(r"/-/(tree|blob|raw|commit|commits|merge_requests|issues|
                        r"|src|plain|source|xref|snapshot|patch)/|/(doxygen|api|driver-api|core-api)/|/pipermail/")
 DENY_QUERY = re.compile(r"(^|[;&])a=(blob|tree|blob_plain|commit|commitdiff|snapshot|patch)($|[;&])")
 DENY_HOST = re.compile(r"(^|\.)(lore\.kernel\.org|marc\.info|mail-archive\.com|pastebin\.com|gist\.github\.com"
-                       r"|raw\.githubusercontent\.com|raw\.github\.com|api\.github\.com|sourcegraph\.com"
+                       r"|raw\.githubusercontent\.com|raw\.github\.com|api\.github\.com|cs\.github\.com|sourcegraph\.com"
                        r"|grep\.app|searchcode\.com|codesearch\.debian\.net|elixir\.bootlin\.com|lkml\.org"
                        r"|groups\.google\.com|spinics\.net|lwn\.net)$|^(lists|patchwork|paste|mail)\.")
 CHALLENGE = (b"_Incapsula_Resource", b"cf-chl", b"captcha")
@@ -88,6 +95,9 @@ MAX_BYTES = 20 * 1024 * 1024
 MAX_TEXT = 2 * 1024 * 1024
 MIN_WORDS = 150
 MAX_CRAWL = 200
+MAX_WIKI_PAGES = 200
+# The size limit of a file git writes: a packfile of one page of the bound.
+FSIZE_SLACK = 1024 * 1024
 BLOCKED_KEPT = 4096
 # The budget of one fetch (spec 3.3 gives the per-document bounds; these
 # bound the whole): requests, bytes, and wall time.
@@ -142,7 +152,11 @@ def canonical(u):
     lower-cased, without a trailing dot or a leading `www.`; the path
     percent-decoded, with its dot segments resolved, lower-cased."""
     p = urllib.parse.urlsplit(u)
-    host = (p.hostname or "").rstrip(".")
+    host = unicodedata.normalize("NFKC", p.hostname or "").rstrip(".")
+    try:
+        host = host.encode("idna").decode("ascii").lower() if host else host
+    except UnicodeError:
+        host = "invalid-host"
     if host.startswith("www."):
         host = host[4:]
     path = urllib.parse.unquote(p.path)
@@ -539,13 +553,18 @@ def license_of(text):
 def crawl_links(base, links):
     """The links of a seed page under the seed's path prefix, one level."""
     b = urllib.parse.urlsplit(base)
-    prefix = b.path if b.path.endswith("/") else (b.path.rsplit("/", 1)[0] + "/")
+    _, bhost, bpath, _ = canonical(base)
+    last = bpath.rsplit("/", 1)[-1]
+    # A seed whose last segment has no extension is a directory: normal_url
+    # has removed its trailing slash (review 1 of #163, finding 4).
+    prefix = (bpath if base.endswith("/") or (last and "." not in last) else bpath.rsplit("/", 1)[0]).rstrip("/") + "/"
     out = []
     for h in links:
         u = normal_url(urllib.parse.urljoin(base, h))
         p = urllib.parse.urlsplit(u)
-        if p.scheme in ("http", "https") and p.netloc == b.netloc and (p.path + "/").startswith(prefix) \
-                and u != normal_url(base) and u not in out:
+        _, host, path, _ = canonical(u)
+        if p.scheme in ("http", "https") and p.netloc == b.netloc and host == bhost \
+                and (path + "/").startswith(prefix) and u != normal_url(base) and u not in out:
             out.append(u)
     return out[:MAX_CRAWL]
 
@@ -571,18 +590,134 @@ def forge_base():
     return os.environ.get("CC_CORPUS_FORGE")
 
 
-def git_neutral(*args, cwd):
-    """git with no configuration of the user or the system, no GIT_CONFIG_*
-    variable, HTTPS only (file: too for the tests' forge), no redirect, no
-    credential, from a directory of its own."""
+def git_env(cwd, lazy=True):
+    """The environment of the corpus's git: nothing of the user's, the
+    system's or an enclosing repository's configuration (the discovery of a
+    repository stops at the parent of cwd), no GIT_* variable inherited."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0",
-               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", HOME=cwd)
+               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", HOME=cwd,
+               GIT_CEILING_DIRECTORIES=os.path.dirname(os.path.abspath(cwd)), LC_ALL="C", LANG="C")
+    if not lazy:
+        env["GIT_NO_LAZY_FETCH"] = "1"
+    return env
+
+
+def git_options():
     proto = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always"]
     if forge_base():
         proto += ["-c", "protocol.file.allow=always"]
-    return subprocess.run(["git", *proto, "-c", "http.followRedirects=false", "-c", "credential.helper=",
-                           *args], capture_output=True, cwd=cwd, env=env, stdin=subprocess.DEVNULL, timeout=300)
+    return proto + ["-c", "http.followRedirects=false", "-c", "credential.helper="]
+
+
+def git_limits():
+    """In the child: no file it writes may pass the size bound by much (a
+    packfile of one page included), and it leads its own process group."""
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_BYTES + FSIZE_SLACK, MAX_BYTES + FSIZE_SLACK))
+
+
+def git_run(args, cwd, lazy=True, seconds=300):
+    """git in its own process group, with the size limit, killed with its
+    whole group at the deadline. (returncode, stdout, stderr); returncode
+    None at the deadline."""
+    p = subprocess.Popen(["git", *git_options(), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         stdin=subprocess.DEVNULL, cwd=cwd, env=git_env(cwd, lazy), start_new_session=True,
+                         preexec_fn=git_limits)
+    try:
+        out, err = p.communicate(timeout=seconds)
+        return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            # The group ended between the deadline and the kill.
+            pass
+        p.communicate()
+        return None, b"", b"timeout"
+
+
+class GitResult:
+    def __init__(self, rc, out, err):
+        self.returncode, self.stdout, self.stderr = (rc if rc is not None else -9), out, err
+
+
+def git_neutral(*args, cwd, lazy=True):
+    """git with no configuration of the user, the system or an enclosing
+    repository, no GIT_CONFIG_* variable, HTTPS only (file: too for the
+    tests' forge), no redirect, no credential, from a directory of its own,
+    in C messages; with lazy=False a partial clone fetches nothing it lacks.
+    Each call is bounded in time (its whole process group) and in the size
+    of a file it writes."""
+    return GitResult(*git_run(list(args), cwd, lazy))
+
+
+def dir_bytes(d):
+    total = 0
+    for root, _, files in os.walk(d):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total
+
+
+# The bytes read from the pipe of the last blob (for the tests: what is
+# read, not what is kept).
+READ = {"last": 0}
+
+
+def kill_group(p):
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except OSError:
+        # The group ended between the decision and the kill.
+        pass
+
+
+def git_stream(args, cwd, limit, seconds):
+    """(complete, bytes) of git's standard output, read in chunks and never
+    more than limit + 1 bytes: at the bound, or at the deadline (a timer
+    kills the group, so a blocked read returns), the whole process group is
+    killed. complete is True when git ended on its own with status 0. The
+    size limit and the process group are those of git_run."""
+    p = subprocess.Popen(["git", *git_options(), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         stdin=subprocess.DEVNULL, cwd=cwd, env=git_env(cwd), start_new_session=True,
+                         preexec_fn=git_limits)
+    timer = threading.Timer(seconds, kill_group, (p,))
+    timer.start()
+    chunks, n = [], 0
+    try:
+        while n <= limit:
+            b = p.stdout.read(min(65536, limit + 1 - n))
+            if not b:
+                break
+            chunks.append(b)
+            n += len(b)
+        stopped = n > limit
+        if stopped:
+            kill_group(p)
+    finally:
+        timer.cancel()
+        p.stdout.close()
+        p.wait()
+    READ["last"] = n
+    return (not stopped and p.returncode == 0), b"".join(chunks)
+
+
+def git_blob(sha1, cwd, budget=None):
+    """The bytes of one blob, at most MAX_BYTES + 1, or None. The fetch of a
+    missing blob runs under the size limit on the files git writes, and the
+    page is read from the pipe in chunks that stop at the bound: a page of
+    any size costs at most the bound in memory. What the fetch adds to the
+    clone counts in the budget."""
+    before = dir_bytes(cwd)
+    complete, out = git_stream(["cat-file", "blob", sha1], cwd, MAX_BYTES, DOC_SECONDS)
+    if budget is not None:
+        budget.bytes += max(0, dir_bytes(cwd) - before)
+    if not complete and len(out) <= MAX_BYTES:
+        return None
+    return out
 
 
 def clone_url(url):
@@ -594,40 +729,42 @@ def clone_url(url):
     return f"{forge_base().rstrip('/')}/{p.hostname}{p.path}"
 
 
-def wiki_documents(url, before):
+def wiki_documents(url, before, budget=None):
     """[(commit, path, bytes)] of the top-level Markdown files of a wiki
     repository at its last commit before the cut-off; or a reason. A partial
-    clone without blobs; only the Markdown blobs of the top level under the
-    size bound are read."""
+    clone without blobs (a server that ignores the filter is refused); the
+    top level is listed without its sizes and without a lazy fetch; at most
+    MAX_WIKI_PAGES names; each blob read through a pipe that stops at the
+    size bound (git_blob), and what its fetch adds to the clone counted in
+    the budget."""
     if not url.endswith(".wiki.git") or wiki_repository_of(url) != url:
         return "repository"
     with tempfile.TemporaryDirectory() as d:
         src = clone_url(url)
-        try:
-            if git_neutral("ls-remote", src, cwd=d).returncode != 0:
-                return "no-resolution"
-            if git_neutral("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w", cwd=d).returncode != 0:
-                return "no-resolution"
-            r = git_neutral("rev-list", "-1", f"--before={before.isoformat()}", "HEAD", cwd=f"{d}/w")
-            commit = r.stdout.decode().strip()
-            if r.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
-                return "no-snapshot"
-            tree = git_neutral("ls-tree", "-l", commit, cwd=f"{d}/w").stdout.decode().split("\n")
-            out, total = [], 0
-            for line in tree:
-                m = re.fullmatch(r"\d+ blob ([0-9a-f]{40}) +(\d+)\t(.+)", line)
-                if not m or not m.group(3).lower().endswith(".md") or "/" in m.group(3):
-                    continue
-                size = int(m.group(2))
-                total += size
-                if size > MAX_BYTES or total > BUDGET["bytes"]:
-                    continue
-                b = git_neutral("cat-file", "blob", m.group(1), cwd=f"{d}/w")
-                if b.returncode == 0:
-                    out.append((commit, m.group(3), b.stdout))
-            return out
-        except subprocess.TimeoutExpired:
-            return "timeout"
+        if git_neutral("ls-remote", src, cwd=d).returncode != 0:
+            return "no-resolution"
+        c = git_neutral("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w", cwd=d)
+        if budget is not None:
+            budget.bytes += dir_bytes(f"{d}/w")
+        if c.returncode != 0 or b"filtering not recognized" in c.stderr:
+            return "no-resolution"
+        r = git_neutral("rev-list", "-1", f"--before={before.isoformat()}", "HEAD", cwd=f"{d}/w", lazy=False)
+        commit = r.stdout.decode().strip()
+        if r.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return "no-snapshot"
+        tree = git_neutral("ls-tree", commit, cwd=f"{d}/w", lazy=False).stdout.decode().split("\n")
+        names = []
+        for line in tree:
+            m = re.fullmatch(r"\d+ blob ([0-9a-f]{40})\t(.+)", line)
+            if m and m.group(2).lower().endswith(".md") and "/" not in m.group(2):
+                names.append((m.group(2), m.group(1)))
+        out = []
+        for name, blob in sorted(names)[:MAX_WIKI_PAGES]:
+            if budget is not None and budget.spent():
+                break
+            data = git_blob(blob, f"{d}/w", budget)
+            out.append((commit, name, data if data is not None else b""))
+        return out
 
 
 def wiki_repository_of(url):
@@ -689,10 +826,18 @@ class Record:
         self.p["corpus"].write_text(body, encoding="utf-8")
         # Only documents of an open licence, or in the public domain, are
         # committed; the others stay local.
-        keep = [f"{r['id']}.{x}" for r in self.rows if r["license"] not in ("open", "public-domain")
-                for x in ("bytes", "txt")]
-        if self.p["store"].is_dir():
-            (self.p["store"] / ".gitignore").write_text("".join(f"/{k}\n" for k in keep))
+        write_gitignore(str(self.p["dir"])[:-len("-intent")], self.rows)
+
+
+def write_gitignore(prefix, rows):
+    """Only documents of an open licence, or in the public domain, are
+    committed (spec 3.2): the bytes, the text and the staged text of the
+    others stay local."""
+    store = paths(prefix)["store"]
+    keep = [f"{r['id']}.{x}" for r in rows if r["license"] not in ("open", "public-domain")
+            for x in ("bytes", "txt", "staged.txt")]
+    if store.is_dir():
+        (store / ".gitignore").write_text("".join(f"/{k}\n" for k in keep))
 
 
 def document(rec, cls, locator, data, seed):
@@ -791,7 +936,7 @@ def fetch(api, prefix):
             if budget.spent():
                 rec.add(cls, "blocked budget", f"seed:{w}", seed=seed)
                 continue
-            docs = wiki_documents(w, before)
+            docs = wiki_documents(w, before, budget)
             if isinstance(docs, str):
                 rec.add(cls, f"blocked {docs}", f"seed:{w}", seed=seed)
                 continue
@@ -812,6 +957,17 @@ def fetch(api, prefix):
 
 
 # --- verify and the record of the re-fetch --------------------------------------
+
+def manifest_digest(rows):
+    """What a re-fetch is a re-fetch of: the ids, locators and digests of the
+    rows, and nothing the filter or the budget write later."""
+    return sha("".join(f"{r.get('id')}\t{r.get('locator')}\t{r.get('sha256')}\n" for r in rows).encode())
+
+
+def write_corpus(prefix, rows):
+    body = "\t".join(HEADER) + "\n" + "".join("\t".join(r[k] for k in HEADER) + "\n" for r in rows)
+    paths(prefix)["corpus"].write_text(body, encoding="utf-8")
+
 
 def read_corpus(prefix):
     f = paths(prefix)["corpus"]
@@ -866,7 +1022,7 @@ def verify(api, prefix, again):
         data = refetch(r) if again else local_bytes(prefix, r)
         if data is None or sha(data) != r["sha256"]:
             bad.append(r["id"])
-    manifest = sha(paths(prefix)["corpus"].read_bytes())
+    manifest = manifest_digest(rows)
     if again:
         f = paths(prefix)["refetch"]
         old = f.read_text() if f.is_file() else ""
@@ -921,7 +1077,7 @@ def lint(api, prefix):
         t = paths(prefix)["store"] / f"{r['id']}.txt"
         if r["text-sha256"] != "-" and (not t.is_file() or sha(t.read_bytes()) != r["text-sha256"]):
             out.append(f"FAIL C-S1 {r['id']}: sha256 mismatch (text)")
-    manifest = sha(paths(prefix)["corpus"].read_bytes())
+    manifest = manifest_digest(rows)
     f = paths(prefix)["refetch"]
     rec = [l.split("\t") for l in (f.read_text().split("\n") if f.is_file() else []) if l]
     mine = [x for x in rec if x[0] == manifest]
@@ -966,6 +1122,350 @@ def lint(api, prefix):
         docs = [r for r in rows if r["seed"] == f"{cells[2]}:{i}" and held(r)]
         if why and docs:
             out.append(f"FAIL C-S2 seed {i}: {why} ({cells[1]}) has documents")
+    out += lint_filtered(api, prefix, rows)
+    return out
+
+
+# --- the leak filter, the candidates (revision 3) -------------------------------
+
+CODE_SHAPE = re.compile(r"#\s*include\b|^\s*(\+\+\+|---|@@) |(^|\s)(\+\+\+|---) [ab]/|->|\bstruct \w+ \*", re.M)
+ROFF_FONT = re.compile(r"\\f(\[[^\]]*\]|\(..|[BIRP1-9])")
+# Code points that render as nothing beyond category Cf: Unicode's
+# Default_Ignorable_Code_Point outside Cf, and the braille blank.
+IGNORABLE = set(range(0xFE00, 0xFE10)) | set(range(0xE0100, 0xE01F0)) | set(range(0x180B, 0x1810)) | {
+    0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0, 0x2800}
+CANDIDATE = re.compile(r"\b(must|shall|never|always|only|cannot|may not|unless|at most|at least)\b"
+                       r"|\b(den(y|i)|refus|reject|permit|allow|requir|restrict|confin|enforc|mediat|guarant"
+                       r"|ensur|prevent|privileg|fail)\w*", re.I)
+DEFAULTS = {"corpus_min": 100, "corpus_candidates": 800, "corpus_words": 150000}
+
+
+def names_path(prefix):
+    return Path(f"{prefix}-cc7/repro/names.txt")
+
+
+def read_names(prefix):
+    f = names_path(prefix)
+    if not f.is_file():
+        return None
+    return sorted({l.strip() for l in f.read_text(encoding="utf-8", errors="replace").split("\n") if l.strip()})
+
+
+def make_names(api, prefix):
+    """PREFIX-cc7/repro/names.txt (spec 3.4): the functions, types, fields,
+    macros and enumerators Universal Ctags lists in the scope, and the base
+    names of its files, as functions.txt is made."""
+    c, src, scope, name = tree_of(api, prefix)
+    v = subprocess.run(["ctags", "--version"], capture_output=True, text=True) if shutil.which("ctags") else None
+    if v is None or "Universal Ctags" not in v.stdout:
+        die("names: Universal Ctags is not installed (ctags --version names it); the filter needs the list", 1)
+    root = os.path.join(src, scope)
+    # --options=NONE: no .ctags.d of the project or of the user shapes the list.
+    r = subprocess.run(["ctags", "--options=NONE", "-x", "--languages=C", "--map-C=+.h",
+                        "--kinds-C=+defgmpstuvx", "-R", root], capture_output=True, text=True)
+    if r.returncode != 0:
+        die(f"names: ctags exited {r.returncode}: {r.stderr.strip()[:200]}", 1)
+    tags = {l.split()[0] for l in r.stdout.split("\n") if l.split()}
+    out = set(tags)
+    c_files = 0
+    for dirpath, _, files in os.walk(root):
+        for f in files:
+            out.add(f)
+            out.add(os.path.splitext(f)[0])
+            c_files += f.endswith((".c", ".h"))
+    if c_files and not tags:
+        die(f"names: {c_files} C files under {root} and no tag from ctags: the list would hold file names only", 1)
+    if not out:
+        die(f"names: no name found under {root}", 1)
+    names_path(prefix).parent.mkdir(parents=True, exist_ok=True)
+    names_path(prefix).write_text("".join(f"{x}\n" for x in sorted(out)), encoding="utf-8")
+    print(f"names: {len(out)} names of {root} (scope only)")
+    return 0
+
+
+def fold(text, tags=True):
+    """The copy of a text the names are matched on: the ways Markdown, roff and
+    HTML write an identifier, undone. The text and its digests stay as they
+    are. With tags=True inline tags are removed too (`aa_<b>change</b>_hat`);
+    name_in() searches both copies, because a name can also stand between
+    `<` and `>` (`tool <aa_profile>`, an autolink). Look-alikes of another
+    script (a Cyrillic `а`) are not folded: they are for the screener."""
+    t = html.unescape(text)
+    t = urllib.parse.unquote(t)
+    t = unicodedata.normalize("NFKC", t)
+    t = "".join(ch for ch in t if unicodedata.category(ch) not in ("Cf", "Mn", "Me") and ord(ch) not in IGNORABLE)
+    t = ROFF_FONT.sub("", t)
+    # A Markdown link: its text and its URL side by side.
+    t = re.sub(r"\[([^\]\n]*)\]\(([^)\s]*)\)", r"\1 \2", t)
+    if tags:
+        t = re.sub(r"<[^>\n]+>", "", t)
+    t = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", t)
+    return t.replace("*", "").replace("`", "")
+
+
+def name_patterns(names):
+    """(a regex of the names with an underscore and a letter or a digit, as
+    words or as the start of a longer word, with any underscores before
+    them; a regex of any name followed by `(`, with Markdown's underscores
+    of emphasis around it allowed), or None for an empty list. A name of
+    underscores alone (the macro `_`) is only in the second: as a word it
+    would be every underscore of Markdown's emphasis."""
+    under = sorted((n for n in names if "_" in n and re.search(r"[A-Za-z0-9]", n)), key=len, reverse=True)
+    allnames = sorted(names, key=len, reverse=True)
+    u = re.compile(r"(?<![A-Za-z0-9])_*(" + "|".join(map(re.escape, under)) + r")", re.I) if under else None
+    call = re.compile(r"(?<![A-Za-z0-9])_*(" + "|".join(map(re.escape, allnames)) + r")_*\s*\(") if allnames \
+        else None
+    return u, call
+
+
+def name_hit(text, pats):
+    """"name", "call" or None, searched on both folds of text."""
+    u, call = pats
+    for t in (fold(text), fold(text, tags=False)):
+        if u and u.search(t):
+            return "name"
+        if call and call.search(t):
+            return "call"
+    return None
+
+
+def name_in(text, pats):
+    """Whether a listed name is in text, in any spelling the folds undo."""
+    return name_hit(text, pats) is not None
+
+
+def locator_words(locator):
+    """What of a locator names something: for an archived URL its path and
+    its query, for a wiki page its whole path in the repository, for a tree
+    document its path; each once percent-decoded (fold() does it)."""
+    m = LOCATOR.fullmatch(locator)
+    if m and m.group("ts"):
+        p = urllib.parse.urlsplit(m.group("aurl"))
+        return f"{p.path} {p.query}"
+    if m and m.group("commit"):
+        return m.group("path")
+    if m and (m.group("tree") or m.group("supplied")):
+        return m.group("tree") or m.group("supplied")
+    return locator
+
+
+def leaks(paragraph, pats):
+    """Why a paragraph is redacted (spec 3.4), or None."""
+    hit = name_hit(paragraph, pats)
+    if hit:
+        return hit
+    # The code shapes on the text as written (the fold removes `*`) and folded.
+    if CODE_SHAPE.search(paragraph) or CODE_SHAPE.search(fold(paragraph)):
+        return "shape"
+    words = len(paragraph.split())
+    marks = paragraph.count("{") + paragraph.count("}") + paragraph.count(";")
+    if words and marks * 100 > 15 * words:
+        return "shape"
+    return None
+
+
+def filter_text(text, pats):
+    """(staged text, words redacted, words) of a text in the normal form: each
+    paragraph that leaks is replaced by `[redacted: <n> words]`."""
+    out, red, total = [], 0, 0
+    for para in text.split("\n\n"):
+        w = len(para.split()) if not ANCHOR.fullmatch(para.strip()) else 0
+        total += w
+        if w and leaks(para, pats):
+            red += w
+            # A redacted paragraph keeps its anchor line, not its words.
+            anchors = [l for l in para.split("\n") if ANCHOR.fullmatch(l)]
+            out.append("\n".join(anchors + [f"[redacted: {w} words]"]))
+        else:
+            out.append(para)
+    staged = "\n\n".join(out)
+    if text.endswith("\n") and not staged.endswith("\n"):
+        staged += "\n"
+    return staged, red, total
+
+
+def filtered(api, prefix):
+    """`bin/cc-corpus.sh filter PREFIX`: the leak filter on every fetched text.
+    A document with more than 20% of its words redacted is quarantined; the
+    others wait for the screener (`quarantined unscreened`): nothing is staged
+    before the screener exists."""
+    names = read_names(prefix)
+    if not names:
+        die(f"filter: no {names_path(prefix)} (bin/cc-corpus.sh names {prefix}); the filter is not run without it", 1)
+    pats = name_patterns(names)
+    header, rows = read_corpus(prefix)
+    if header is None:
+        die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
+    store = paths(prefix)["store"]
+    counts = {}
+    for r in rows:
+        if not (r["status"].startswith("quarantined") or r["status"] == "deferred") or r["text-sha256"] == "-":
+            continue
+        t = store / f"{r['id']}.txt"
+        if not t.is_file():
+            continue
+        staged, red, total = filter_text(t.read_text(encoding="utf-8"), pats)
+        (store / f"{r['id']}.staged.txt").write_text(staged, encoding="utf-8")
+        r["staged-sha256"] = sha(staged.encode())
+        r["redacted"] = str(red)
+        if name_in(r["title"], pats):
+            r["title"] = "[redacted]"
+        if not r["locator"].startswith("tree:") and name_in(locator_words(r["locator"]), pats):
+            # A name of the scope in the file name of a wiki page: the locator
+            # is immutable, so the document is never staged.
+            r["status"] = "quarantined name-in-locator"
+        else:
+            r["status"] = "quarantined redacted" if total and red * 100 > 20 * total else "quarantined unscreened"
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    write_corpus(prefix, rows)
+    write_gitignore(prefix, rows)
+    print(f"filter: {', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'no text'}; names: scope only "
+          f"({len(names)} names; look-alikes of another script are for the screener)")
+    return 0
+
+
+def limits(api):
+    """The budget of the staged text and the relevance floor: the pinned
+    manifest's values, else the provisional defaults. CC_CORPUS_MIN may raise
+    the floor and never lower it; the caps are not set from the environment."""
+    m = pinned_manifest(api)
+    out = {}
+    for k, d in DEFAULTS.items():
+        v = m.get(k, d)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            die(f"{k} of the pinned manifest is {v!r}, not a positive integer")
+        out[k] = v
+    env = os.environ.get("CC_CORPUS_MIN")
+    if env is not None:
+        if not re.fullmatch(r"[0-9]{1,6}", env) or int(env) < out["corpus_min"]:
+            die(f"CC_CORPUS_MIN={env!r}: a number of at least {out['corpus_min']} (it may only raise the floor)")
+        out["corpus_min"] = int(env)
+    return out
+
+
+def sentences(staged):
+    """[(§, sentence)] of a staged text: anchors give the section, headings
+    and redaction lines are no sentence."""
+    out, sec = [], 0
+    for para in staged.split("\n\n"):
+        lines = []
+        for l in para.split("\n"):
+            if ANCHOR.fullmatch(l):
+                sec = int(l[1:])
+            elif not l.startswith("#") and not l.startswith("[redacted:"):
+                lines.append(l)
+        text = re.sub(r"\s+", " ", " ".join(lines)).strip()
+        for snt in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", text):
+            if snt.strip():
+                out.append((sec, snt.strip()))
+    return out
+
+
+def candidates(api, prefix):
+    """`bin/cc-corpus.sh candidates PREFIX` (spec 4.2, step A): the sentences
+    of the filtered texts that hold a word of the pinned list, in
+    PREFIX-intent/candidates.tsv; then the budget (spec 3.2): documents ranked
+    by candidates per word, the ones past the caps deferred."""
+    header, rows = read_corpus(prefix)
+    if header is None:
+        die(f"{paths(prefix)['corpus']}: no corpus (bin/cc-corpus.sh fetch {prefix})", 1)
+    lim = limits(api)
+    store = paths(prefix)["store"]
+    per = {}
+    for r in rows:
+        if r["status"] not in ("quarantined unscreened", "deferred"):
+            continue
+        f = store / f"{r['id']}.staged.txt"
+        if not f.is_file():
+            continue
+        staged = f.read_text(encoding="utf-8")
+        kept = [(sec, snt) for sec, snt in sentences(staged) if CANDIDATE.search(snt)]
+        per[r["id"]] = (kept, max(1, len(staged.split())))
+    order = sorted(per, key=lambda i: (-len(per[i][0]) / per[i][1], int(i[1:])))
+    words = cands = 0
+    keep = set()
+    for i in order:
+        k, w = per[i]
+        if words + w <= lim["corpus_words"] and cands + len(k) <= lim["corpus_candidates"]:
+            keep.add(i)
+            words, cands = words + w, cands + len(k)
+    for r in rows:
+        if r["id"] in per:
+            r["status"] = "quarantined unscreened" if r["id"] in keep else "deferred"
+    write_corpus(prefix, rows)
+    lines, n = [], 0
+    for i in sorted(keep, key=lambda x: int(x[1:])):
+        for sec, snt in per[i][0]:
+            n += 1
+            lines.append(f"C{n}\t{i}\t§{sec}\t{snt.replace(chr(9), ' ')}\n")
+    f = paths(prefix)["dir"] / "candidates.tsv"
+    f.write_text("id\tcorpus-id\t§\tsentence\n" + "".join(lines), encoding="utf-8")
+    print(f"candidates: {n} sentences of {len(keep)} documents ({len(per) - len(keep)} deferred; "
+          f"{words} words)")
+    return 0
+
+
+def lint_filtered(api, prefix, rows):
+    """C-S3, C-S4 and C-S7 (spec 3.5)."""
+    out = []
+    names = read_names(prefix)
+    store = paths(prefix)["store"]
+    if names is None or not names:
+        out.append(f"FAIL C-S3 corpus: no names list ({names_path(prefix)}; bin/cc-corpus.sh names {prefix})")
+    pats = name_patterns(names or [])
+    for r in rows:
+        if not held(r) or r["text-sha256"] == "-":
+            continue
+        f = store / f"{r['id']}.staged.txt"
+        if r["status"] == "quarantined unfiltered" or not f.is_file():
+            out.append(f"FAIL C-S3 {r['id']}: not filtered (bin/cc-corpus.sh filter {prefix})")
+            continue
+        text = f.read_text(encoding="utf-8")
+        if sha(text.encode()) != r["staged-sha256"]:
+            out.append(f"FAIL C-S3 {r['id']}: the staged text is not the one recorded")
+        elif name_in(text, pats):
+            out.append(f"FAIL C-S3 {r['id']}: name in staged text")
+        if r["status"] != "quarantined name-in-locator" and (
+                name_in(r["title"], pats) or (not r["locator"].startswith("tree:")
+                                              and name_in(locator_words(r["locator"]), pats))):
+            out.append(f"FAIL C-S3 {r['id']}: name in the title or the locator")
+    # C-S4: the seeds are those the pin and the tree give, and every held row has one.
+    sf = paths(prefix)["seeds"]
+    have = [l.split("\t") for l in (sf.read_text().split("\n")[1:] if sf.is_file() else []) if l]
+    try:
+        want = set(seeds(api, prefix))
+    except SystemExit:
+        want = set()
+    for i, cells in enumerate(have, 1):
+        if len(cells) != 3:
+            continue
+        if cells[2] == "scout":
+            out.append(f"FAIL C-S4 seed {i}: seed scout (no SCOUT-HELD log: the scout is not built)")
+        elif tuple(cells) not in want:
+            out.append(f"FAIL C-S4 seed {i}: seed {cells[2]} ({cells[1]}) is not one the pin and the tree give")
+    for r in rows:
+        if held(r) and not (r["class"] == "K7" and r["seed"] == "tree"):
+            m = re.fullmatch(r"(declared|tree):([1-9][0-9]*)", r["seed"])
+            if not m or int(m.group(2)) > len(have) or have[int(m.group(2)) - 1][2:3] != [m.group(1)]:
+                out.append(f"FAIL C-S4 {r['id']}: seed {r['seed']} (no seed row)")
+    # C-S7: relevance. An invalid or lower CC_CORPUS_MIN ends the lint (exit 2):
+    # it never falls back to a lower floor.
+    lim = limits(api)
+    c, src, scope, name = tree_of(api, prefix)
+    words = {w for w in (name, os.path.basename(scope.strip("/"))) if w and w != "."}
+    cf = paths(prefix)["dir"] / "candidates.tsv"
+    if not cf.is_file():
+        out.append(f"FAIL C-S7 corpus: no candidates (bin/cc-corpus.sh candidates {prefix}); hold corpus-thin")
+    else:
+        live = {r["id"] for r in rows if r["status"] == "quarantined unscreened"}
+        n = 0
+        for l in cf.read_text(encoding="utf-8").split("\n")[1:]:
+            cells = l.split("\t")
+            if len(cells) == 4 and cells[1] in live and any(
+                    re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", cells[3], re.I) for w in words):
+                n += 1
+        if n < lim["corpus_min"]:
+            out.append(f"FAIL C-S7 corpus: {n} candidate sentences (under {lim['corpus_min']}); hold corpus-thin")
     return out
 
 
@@ -977,8 +1477,8 @@ def main(api, argv):
         fails = lint(api, argv[1])
         for l in fails:
             print(l)
-        print(f"corpus: {'FAIL' if fails else 'PASS'} (C-S0 to C-S2, the campaign's own statement; revision 2 "
-              "stages nothing)")
+        print(f"corpus: {'FAIL' if fails else 'PASS'} (C-S0 to C-S4, C-S7, the campaign's own statement; "
+              "nothing is staged before the screener; names: scope only)")
         sys.exit(1 if fails else 0)
     if argv[:1] == ["--f3-corpus"]:
         cmd, rest = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
@@ -991,6 +1491,12 @@ def main(api, argv):
             sys.exit(0)
         if cmd == "fetch" and len(rest) == 1:
             sys.exit(fetch(api, rest[0]))
+        if cmd == "names" and len(rest) == 1:
+            sys.exit(make_names(api, rest[0]))
+        if cmd == "filter" and len(rest) == 1:
+            sys.exit(filtered(api, rest[0]))
+        if cmd == "candidates" and len(rest) == 1:
+            sys.exit(candidates(api, rest[0]))
         if cmd == "verify" and len(rest) in (1, 2) and (len(rest) == 1 or rest[1] == "--refetch"):
             sys.exit(verify(api, rest[0], len(rest) == 2))
-        die("usage: bin/cc-corpus.sh seeds|fetch PREFIX | verify PREFIX [--refetch]")
+        die("usage: bin/cc-corpus.sh seeds|fetch|names|filter|candidates PREFIX | verify PREFIX [--refetch]")

@@ -12,6 +12,43 @@ under that version.
 
 ### Added
 
+- `cc` driver, depth format 3, revision 3: the corpus of the intent
+  author is filtered for the names of the code under study, and its
+  candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes
+  `PREFIX-cc7/repro/names.txt` from Universal Ctags (`--options=NONE`; its
+  exit code checked; C files with no tag refused). `filter PREFIX` replaces
+  by `[redacted: <n> words]` each paragraph of a fetched text that holds a
+  listed name with an underscore (also as the start of a longer word), a
+  listed name followed by `(`, or a code shape (`#include`, a diff marker,
+  `->`, `struct x *`, dense braces and semicolons). Names are matched on
+  two folded copies of the paragraph, with and without its inline tags,
+  which undo HTML entities, percent-encoding, compatibility and invisible
+  characters, roff font escapes, Markdown links, escapes and marks. A
+  title that holds a name is redacted; a document whose locator holds one
+  is `quarantined name-in-locator`; one more than 20% redacted is
+  `quarantined redacted`; the others wait for the screener as `quarantined
+  unscreened`: nothing is staged yet. `candidates PREFIX` lists in
+  `PREFIX-intent/candidates.tsv` the sentences that hold a word of a pinned
+  list, and defers the documents past the budget (ranked by candidates per
+  word). `bin/cc-lint.sh --corpus` gains C-S3 (no listed name in a filtered
+  text, its title or its locator), C-S4 (the seeds are those of the
+  generation commit and the tree; every kept row has one) and C-S7 (at
+  least `corpus_min`, 100, candidate sentences that name the target, else
+  the hold `corpus-thin`). The floor and the caps come from the manifest at
+  the skill pin; an invalid or lower `CC_CORPUS_MIN` ends the lint with
+  exit 2. `auto-wp.py --corpus-age DAYS` (at least 14). The wiki download
+  is bounded: the top level listed without sizes and without a lazy fetch,
+  at most 200 pages, each page read from git's pipe in chunks that stop at
+  the size bound (a page of any size costs at most the bound in memory;
+  the fetch of revision 2 read a page whole), every git call in its own
+  process group with a deadline and a limit on the files it writes, the
+  growth of the clone
+  counted in the fetch budget, a server that ignores the no-blobs filter
+  refused, git in C messages and with `GIT_CEILING_DIRECTORIES`. Hosts are
+  compared after NFKC and IDNA, `cs.github.com` is denied, a directory
+  seed is crawled under itself, and the filtered text of a document of
+  unknown licence is not committed. The re-fetch record is keyed on the
+  rows' ids, locators and digests.
 - `cc` driver, depth format 3, revision 2: the corpus fetch (F2a of the
   format-3 plan). New in the overlay: `bin/cc-corpus.sh seeds|fetch PREFIX`
   and `verify PREFIX [--refetch]`, whose code (`bin/cc_f3_corpus.py`) runs

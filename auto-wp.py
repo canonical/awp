@@ -3,7 +3,7 @@
 
 Usage: ./auto-wp.py [-h] [--c|--rust] [--driver rmf|fips|cc] [--level 1|2|3|4]
                    [--model-language lean|rocq] [--depth-format 2|3]
-                   [--corpus-seed CLASS=URL ...] [--target-public]
+                   [--corpus-seed CLASS=URL ...] [--target-public] [--corpus-age DAYS]
                    [--harness claude|opencode|copilot|agy|none]
                    [--provers all|no-alt-ergo]
                    [--local-inference|--no-local-inference] [--no-byobu]
@@ -388,6 +388,10 @@ def parse_args(argv):
     parser.add_argument("--target-public", dest="target_public", action="store_true",
                         help="with --depth-format 3: the target is public, so bin/cc-corpus.sh may fetch "
                         "its documentation; recorded as target_public in config/auto-wp.json")
+    parser.add_argument("--corpus-age", dest="corpus_age", type=int, default=None, metavar="DAYS",
+                        help="with --depth-format 3: how many days before the project's first commit every "
+                        "document of the corpus must date from (at least 14, the default); recorded as "
+                        "corpus_age in config/auto-wp.json")
     parser.add_argument("--harness", choices=HARNESSES,
                         help="agent harness; asked interactively when omitted "
                         "and stdin is a terminal; none leaves "
@@ -433,8 +437,10 @@ def parse_args(argv):
         parser.error("--depth-format is only valid with --driver cc")
     if args.driver == "cc" and args.depth_format is None:
         args.depth_format = DEFAULT_DEPTH_FORMAT
-    if (args.corpus_seeds or args.target_public) and args.depth_format != 3:
-        parser.error("--corpus-seed and --target-public are only valid with --depth-format 3")
+    if (args.corpus_seeds or args.target_public or args.corpus_age is not None) and args.depth_format != 3:
+        parser.error("--corpus-seed, --target-public and --corpus-age are only valid with --depth-format 3")
+    if args.corpus_age is not None and not 14 <= args.corpus_age <= 3650:
+        parser.error("--corpus-age: a number of days from 14 (the default) to 3650")
     seeds = []
     for s in args.corpus_seeds:
         cls, eq, url = s.partition("=")
@@ -516,7 +522,7 @@ class Run:
 
     def __init__(self, directory, language, harness, driver="rmf", level=None,
                  byobu=True, local_inference=False, prover_set="all", model_language=None,
-                 depth_format=None, corpus_seeds=(), target_public=False):
+                 depth_format=None, corpus_seeds=(), target_public=False, corpus_age=None):
         self.arg = directory
         self.target = Path(directory)
         self.language = language
@@ -536,6 +542,7 @@ class Run:
         # fetched. Written only into a format-3 manifest.
         self.corpus_seeds = list(corpus_seeds) if self.depth_format == 3 else []
         self.target_public = bool(target_public) and self.depth_format == 3
+        self.corpus_age = corpus_age if self.depth_format == 3 else None
         # Only meaningful for the one harness it configures; a true value with
         # any other harness is a usage error caught in parse_args.
         self.local_inference = local_inference and harness == LOCAL_INFERENCE_HARNESS
@@ -614,6 +621,8 @@ class Run:
         if self.depth_format == 3:
             manifest["corpus_seeds"] = self.corpus_seeds
             manifest["target_public"] = self.target_public
+            if self.corpus_age is not None:
+                manifest["corpus_age"] = self.corpus_age
         (config / "auto-wp.json").write_text(json.dumps(manifest, indent=2) + "\n")
         if self.driver == "fips":
             driver_line = f"  driver:   {self.driver} (FIPS 140-3 level {self.level})"
@@ -1278,7 +1287,7 @@ def main(argv=None):
                   byobu=args.byobu, local_inference=args.local_inference,
                   prover_set=args.prover_set, model_language=args.model_language,
                   depth_format=args.depth_format, corpus_seeds=args.corpus_seeds,
-                  target_public=args.target_public)
+                  target_public=args.target_public, corpus_age=args.corpus_age)
         run.execute()
         print("\n".join(run.out))
         for w in run.warnings:

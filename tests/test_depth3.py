@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -782,9 +783,9 @@ class TestCorpusUnits(unittest.TestCase):
             self.assertNotIn(b"a.b=c", r.stdout)
 
 
-class TestCorpus(Base):
-    """bin/cc-corpus.sh and bin/cc-lint.sh --corpus on a format-3 project with
-    the depth3 fixture as its tree, a local archive and a local wiki."""
+class CorpusBase(Base):
+    """A format-3 project with the depth3 fixture as its tree, a local
+    archive and a local wiki."""
 
     def project(self, *extra):
         d, _ = self.gen("zqx-c", "--depth-format", "3", *extra)
@@ -846,6 +847,34 @@ class TestCorpus(Base):
     def lint(self, d, **env):
         return self.run_in(d, "bin/cc-lint.sh", "--corpus", "p", **env)
 
+    NAMES = "lsm\nprofile_allows\ntoyguard_file_open\ntoyguard_main\n"
+
+    def filter(self, d, names=None):
+        (d / "p-cc7/repro").mkdir(parents=True, exist_ok=True)
+        (d / "p-cc7/repro/names.txt").write_text(names or self.NAMES)
+        for cmd in ("filter", "candidates"):
+            r = self.run_in(d, "bin/cc-corpus.sh", cmd, "p")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def fails(self, r):
+        return sorted(l for l in r.stdout.split("\n") if l.startswith("FAIL"))
+
+    def add_tree_file(self, d, rel, text):
+        """A file of the pristine tree, with its line in the baseline."""
+        p = d / "src" / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        base = d / "p-cc7/baseline.sha256"
+        lines = [l for l in base.read_text().splitlines(True) if not l.endswith(f"  {rel}\n")]
+        base.write_text("".join(lines) + f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {rel}\n")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", f"the tree: {rel}")
+
+
+class TestCorpus(CorpusBase):
+    """bin/cc-corpus.sh and bin/cc-lint.sh --corpus (revision 2)."""
+
     def test_tree_only(self):
         """Without target_public no request leaves the machine: the in-tree
         documents (K7, one level of links) and the seeds, blocked."""
@@ -868,12 +897,14 @@ class TestCorpus(Base):
         r = self.lint(d)
         self.assertEqual(r.returncode, 1)
         self.assertIn("FAIL C-S1 corpus: not re-fetched", r.stdout)
+        self.assertIn("FAIL C-S3 D1: not filtered", r.stdout)
+        self.filter(d)
         self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
         r = self.lint(d)
-        self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("corpus: PASS", r.stdout)
+        self.assertEqual(self.fails(r), ["FAIL C-S7 corpus: 3 candidate sentences (under 100); hold corpus-thin"],
+                         "the fixture's corpus is thin: every other rule holds")
         # A changed copy is found.
-        txt = next((d / "p-intent/corpus").glob("D*.txt"))
+        txt = next(p for p in (d / "p-intent/corpus").iterdir() if re.fullmatch(r"D\d+\.txt", p.name))
         txt.write_text(txt.read_text() + "edited\n")
         self.assertIn("sha256 mismatch (text)", self.lint(d).stdout)
 
@@ -930,9 +961,10 @@ class TestCorpus(Base):
         self.assertTrue(any("§1\n# toyguard" in t for t in texts), "the anchors of the normal form")
         self.assertIn("/D", (d / "p-intent/corpus/.gitignore").read_text(), "unknown licences stay local")
         self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch", **env).returncode, 0)
+        self.filter(d)
         r = self.lint(d)
         self.assertEqual(r.returncode, 1)
-        self.assertEqual(sorted(l for l in r.stdout.split("\n") if l.startswith("FAIL")), sorted([
+        self.assertEqual([l for l in self.fails(r) if not l.startswith("FAIL C-S7")], sorted([
             "FAIL C-S1 corpus: re-fetched through a seam of the tests (archive,forge)",
             f"FAIL C-S2 corpus: fetched from {a.url}, not the public archive https://web.archive.org",
             f"FAIL C-S2 corpus: cloned from {g['CC_CORPUS_FORGE']}, a stand-in for the forges"]),
@@ -1019,13 +1051,589 @@ class TestCorpus(Base):
         # toe.json depth_format_revision (C-C0): compared with the pin in a profile of format 3.
         toe = json.loads((d / "p-cc7/toe.json").read_text())
         toe["depth_format"] = 3
-        toe["depth_format_revision"] = 1
+        toe["depth_format_revision"] = REVNUM - 1
         (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
         out = self.run_in(d, "bin/cc-lint.sh", "--state", "p").stdout
-        self.assertIn("toe.json: depth_format_revision is 1 while the skill pin gives 2", out)
-        toe["depth_format_revision"] = 2
+        self.assertIn(f"toe.json: depth_format_revision is {REVNUM - 1} while the skill pin gives {REVNUM}", out)
+        toe["depth_format_revision"] = REVNUM
         (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
         self.assertNotIn("depth_format_revision", self.run_in(d, "bin/cc-lint.sh", "--state", "p").stdout)
+
+
+class TestCorpusFilter(CorpusBase):
+    """Revision 3: the leak filter, the candidates, the budget, and rules
+    C-S3, C-S4, C-S7 (spec 3.4, 3.5, 4.2 step A)."""
+
+    M = corpus_module()
+
+    def test_leaks(self):
+        pats = self.M["name_patterns"](["toyguard_file_open", "profile_allows", "aa_change_hat", "lsm"])
+        leaks = self.M["leaks"]
+        for para, why in (("Calls toyguard_file_open on every open.", "name"),
+                          ("It asks profile_allows (the path).", "name"), ("It asks lsm (the path).", "call"),
+                          ("See aa_change_hat(2).", "name"), ("lsm(x) decides.", "call"),
+                          ("#include <linux/lsm.h>", "shape"), ("the pointer f->op is read", "shape"),
+                          ("a struct file *f is passed", "shape"), ("{ a; b; } { c; d; } { e; }", "shape"),
+                          ("--- a/x.c\n+++ b/x.c", "shape")):
+            with self.subTest(para=para):
+                self.assertEqual(leaks(para, pats), why)
+        for clean in ("A confined process may open a path only when its profile allows it.",
+                      "The lsm framework calls each module.", "profile allows nothing by default"):
+            with self.subTest(clean=clean):
+                self.assertIsNone(leaks(clean, pats))
+        text = "§1\n# Title\n\nclean words here\n\nCalls toyguard_file_open now.\n"
+        staged, red, total = self.M["filter_text"](text, pats)
+        self.assertEqual(staged, "§1\n# Title\n\nclean words here\n\n[redacted: 3 words]\n")
+        self.assertEqual((red, total), (3, 9))
+
+    def test_candidates_units(self):
+        snts = self.M["sentences"]("§1\n# Head\n\nA process must not open it. Nothing here.\n\n§2\n## B\n\n"
+                                   "[redacted: 4 words]\n\nThe module denies the rest! It is fine.\n")
+        self.assertEqual(snts, [(1, "A process must not open it."), (1, "Nothing here."),
+                                (2, "The module denies the rest!"), (2, "It is fine.")])
+        kept = [s for _, s in snts if self.M["CANDIDATE"].search(s)]
+        self.assertEqual(kept, ["A process must not open it.", "The module denies the rest!"])
+
+    def test_filter_and_candidates(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        r = self.run_in(d, "bin/cc-corpus.sh", "filter", "p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no p-cc7/repro/names.txt", r.stderr)
+        self.filter(d)
+        rows = {r["locator"]: r for r in self.corpus(d)}
+        readme = rows["tree:src/toyguard/README.md"]
+        self.assertEqual(readme["status"], "quarantined unscreened")
+        staged = (d / f"p-intent/corpus/{readme['id']}.staged.txt").read_text()
+        self.assertEqual(hashlib.sha256(staged.encode()).hexdigest(), readme["staged-sha256"])
+        cands = (d / "p-intent/candidates.tsv").read_text().split("\n")
+        self.assertEqual(cands[0], "id\tcorpus-id\t§\tsentence")
+        self.assertTrue(any("toyguard denies the request" in l for l in cands), cands)
+        self.assertTrue(all(l.split("\t")[2].startswith("§") for l in cands[1:] if l))
+        # A document more than 20% of which leaks is quarantined.
+        self.add_tree_file(d, "toyguard/HACKING.md", "# Hacking toyguard\n\n" + "\n\n".join(
+            ["The hook toyguard_file_open is called first; it reads f->mode."] * 30 +
+            ["toyguard describes its profiles in plain words here, for readers of all kinds."] * 10) + "\n")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        hack = next(x for x in self.corpus(d) if x["locator"] == "tree:src/toyguard/HACKING.md")
+        self.assertEqual(hack["status"], "quarantined redacted")
+
+    def test_rules(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        rows = self.corpus(d)
+        rid = next(r["id"] for r in rows if r["status"] == "quarantined unscreened")
+        f = d / f"p-intent/corpus/{rid}.staged.txt"
+        f.write_text(f.read_text() + "\nIt calls toyguard_file_open.\n")
+        self.assertIn(f"FAIL C-S3 {rid}: the staged text is not the one recorded", self.lint(d).stdout)
+        text = (d / "p-intent/CORPUS.tsv").read_text().replace(
+            next(r["staged-sha256"] for r in rows if r["id"] == rid), hashlib.sha256(f.read_bytes()).hexdigest())
+        (d / "p-intent/CORPUS.tsv").write_text(text)
+        self.assertIn(f"FAIL C-S3 {rid}: name in staged text", self.lint(d).stdout)
+        # C-S4: a seed the tree does not give, a scout seed.
+        sf = d / "p-intent/corpus-seeds.tsv"
+        sf.write_text(sf.read_text() + "K1\thttps://chosen.example.net\ttree\nK4\thttps://x.org/p\tscout\n")
+        out = self.lint(d).stdout
+        self.assertRegex(out, r"FAIL C-S4 seed \d+: seed tree \(https://chosen.example.net\) is not one")
+        self.assertRegex(out, r"FAIL C-S4 seed \d+: seed scout")
+        (d / "p-cc7/repro/names.txt").unlink()
+        self.assertIn("FAIL C-S3 corpus: no names list", self.lint(d).stdout)
+
+    def test_relevance_passes(self):
+        """C-S7 at its bound: 100 candidate sentences that name the target pass."""
+        d = self.project()
+        readme = d / "src/toyguard/README.md"
+        readme.write_text(readme.read_text() + "\n\n" + " ".join(
+            f"Rule {i}: toyguard must deny request {i} of an unconfined caller." for i in range(1, 98)) + "\n")
+        base = d / "p-cc7/baseline.sha256"
+        base.write_text("".join(l if not l.endswith(" toyguard/README.md\n") else
+                                f"{hashlib.sha256(readme.read_bytes()).hexdigest()}  toyguard/README.md\n"
+                                for l in base.read_text().splitlines(True)))
+        self.git(d, "commit", "-qam", "more documentation")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        r = self.lint(d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        n = sum(1 for l in (d / "p-intent/candidates.tsv").read_text().split("\n")[1:]
+                if re.search(r"(?<![\w-])toyguard(?![\w-])", l, re.I))
+        self.assertEqual(n, 100)
+        self.assertIn("corpus: PASS", r.stdout)
+        self.assertEqual(self.run_in(d, "bin/cc-lint.sh", "--corpus", "p", CC_CORPUS_MIN="101").returncode, 1)
+        r = self.run_in(d, "bin/cc-lint.sh", "--corpus", "p", CC_CORPUS_MIN="50")
+        self.assertIn("may only raise the floor", r.stderr + r.stdout)
+
+    def test_budget(self):
+        """Documents are ranked by candidates per word; those past the caps of
+        the pinned manifest are deferred, with their candidates."""
+        d = self.project()
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        m["corpus_words"] = 250
+        (d / "config/auto-wp.json").write_text(json.dumps(m))
+        e = self.tmp / "zqx-budget"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated, with a smaller budget")
+        self.assertEqual(self.run_in(e, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(e)
+        status = sorted(r["status"] for r in self.corpus(e) if r["class"] == "K7")
+        self.assertEqual(status, ["deferred", "quarantined unscreened"])
+        live = {r["id"] for r in self.corpus(e) if r["status"] == "quarantined unscreened"}
+        ids = {l.split("\t")[1] for l in (e / "p-intent/candidates.tsv").read_text().split("\n")[1:] if l}
+        self.assertTrue(ids <= live)
+
+    @unittest.skipUnless(shutil.which("ctags") and "Universal Ctags" in subprocess.run(
+        ["ctags", "--version"], capture_output=True, text=True).stdout, "needs Universal Ctags")
+    def test_names(self):
+        d = self.project()
+        (d / "src/toyguard/main.c").write_text("struct tg_rule { int tg_mode; };\n#define TG_MAX 4\n"
+                                              "static int tg_check(struct tg_rule *r) { return r->tg_mode; }\n")
+        r = self.run_in(d, "bin/cc-corpus.sh", "names", "p")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        names = (d / "p-cc7/repro/names.txt").read_text().split()
+        for n in ("tg_rule", "tg_mode", "TG_MAX", "tg_check", "main.c", "main"):
+            self.assertIn(n, names)
+
+
+class TestCorpusCarried(CorpusBase):
+    """The items of review 2 of #159 carried into F2b."""
+
+    M = corpus_module()
+
+    def test_hosts_after_unicode(self):
+        r = lambda u: self.M["seed_refusal"](self.M["normal_url"](u))
+        self.assertEqual(r("https://\uff47ithub.com/a/b"), "seed-is-repository")
+        self.assertEqual(r("https://cs.github.com/?q=x"), "denied host")
+        self.assertEqual(self.M["crawl_links"]("https://x.org/docs/", ["/docs/%2e%2e/secret/g.html",
+                                                                      "/docs/ok.html"]),
+                         ["https://x.org/docs/ok.html"])
+
+    def test_ceiling(self):
+        """git never reads the configuration of an enclosing repository."""
+        d = self.tmp / "outer"
+        d.mkdir()
+        self.git(d, "init", "-q")
+        self.git(d, "config", "url.https://127.0.0.1:9/.insteadOf", "https://gitlab.com/")
+        inner = d / "tmp" / "work"
+        inner.mkdir(parents=True)
+        r = self.M["git_neutral"]("config", "--list", cwd=str(inner))
+        self.assertNotIn(b"insteadof", r.stdout.lower())
+
+    def test_protocols(self):
+        """protocol.allow=never: without the tests' forge, a file: or ext:
+        repository is refused."""
+        with tempfile.TemporaryDirectory() as t:
+            saved = os.environ.pop("CC_CORPUS_FORGE", None)
+            try:
+                for url in (f"file://{t}/x.git", "ext::sh -c touch% /tmp/zz"):
+                    r = self.M["git_neutral"]("ls-remote", url, cwd=t)
+                    with self.subTest(url=url):
+                        self.assertNotEqual(r.returncode, 0)
+                        self.assertIn(b"not allowed", r.stderr)
+            finally:
+                if saved is not None:
+                    os.environ["CC_CORPUS_FORGE"] = saved
+
+    def test_budget_and_deadline(self):
+        budget = self.M["Budget"]()
+        budget.requests = self.M["BUDGET"]["requests"]
+        with self.assertRaises(self.M["Blocked"]) as cm:
+            self.M["http_get"]("http://127.0.0.1:9/", budget)
+        self.assertEqual(str(cm.exception), "budget")
+        with tempfile.TemporaryDirectory() as t:
+            rec = self.M["Record"](str(Path(t) / "p"))
+            row = self.M["fetch_archived"](rec, budget, "K1", "https://x.org", None, "declared:1")
+            self.assertIsNone(row)
+            self.assertEqual(rec.rows[-1]["status"], "blocked budget")
+        # The deadline per document: a server that trickles.
+        import http.server
+        import threading
+
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                for _ in range(40):
+                    try:
+                        self.wfile.write(b"x" * 10)
+                        self.wfile.flush()
+                    except OSError:
+                        return
+                    time.sleep(0.1)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        saved = self.M["DOC_SECONDS"]
+        try:
+            self.M["DOC_SECONDS"] = 1
+            with self.assertRaises(self.M["Blocked"]) as cm:
+                self.M["http_get"](f"http://127.0.0.1:{srv.server_address[1]}/")
+            self.assertEqual(str(cm.exception), "timeout")
+        finally:
+            self.M["DOC_SECONDS"] = saved
+
+    def test_archive_answers(self):
+        """A redirect to another URL's capture is refused; a page that declares
+        GitLab at a root is a forge; a blocked body is kept in 4 kB."""
+        site = "https://toyguard.example.org"
+        gl = b"<!doctype html><html><head><meta content=\"GitLab\" property=\"og:site_name\"></head><body>" + \
+             b"<p>" + b"word " * 600 + b"</p></body></html>"
+        caps = {f"{site}/docs/other.html": {SNAPSHOT: ("redirect", f"ARCHIVE/web/{SNAPSHOT}id_/{site}/docs/else.html")},
+                f"{site}/docs/else.html": {SNAPSHOT: (DEPTH3_FIX / "corpus/policy.html").read_bytes()},
+                "https://forge.example.org/group/project": {SNAPSHOT: gl},
+                f"{site}/docs/huge.txt": {SNAPSHOT: b"\xff" * 50000}}
+        a = Archive(caps)
+        self.addCleanup(a.close)
+        d = self.project("--target-public", "--corpus-seed", f"K3={site}/docs/other.html",
+                         "--corpus-seed", "K1=https://forge.example.org/group/project",
+                         "--corpus-seed", f"K3={site}/docs/huge.txt")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url).returncode, 0)
+        by = {r["locator"]: r for r in self.corpus(d)}
+        self.assertEqual(by[f"seed:{site}/docs/other.html"]["status"], "blocked redirect")
+        gl_row = by[f"archive:{SNAPSHOT}:https://forge.example.org/group/project"]
+        self.assertEqual(gl_row["status"], "blocked seed-is-repository")
+        big = by[f"archive:{SNAPSHOT}:{site}/docs/huge.txt"]
+        self.assertEqual((big["status"], big["bytes"]), ("blocked type", "50000"))
+        self.assertEqual((d / f"p-intent/corpus/{big['id']}.bytes").stat().st_size, 4096)
+
+    def test_wiki_bounds(self):
+        """The review's wiki: a 30 MB binary, a 34 MB page and 300 pages. The
+        binary is never fetched, the page stops at the bound, the pages are
+        capped; a server that ignores the filter is refused."""
+        work = self.tmp / "big-wiki"
+        work.mkdir()
+        (work / "big.bin").write_bytes(os.urandom(30 * 1024 * 1024))
+        (work / "Huge.md").write_bytes(b"word " * (7 * 1024 * 1024))
+        for i in range(300):
+            (work / f"P{i:03}.md").write_text(f"# Page {i}\n" + "word " * 200)
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True,
+                       env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/g/p.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        saved = dict(os.environ)
+        try:
+            os.environ["CC_CORPUS_FORGE"] = f"file://{forge}"
+            import datetime as dt
+            before = dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc)
+            self.assertEqual(self.M["wiki_documents"]("https://gitlab.com/g/p.wiki.git", before), "no-resolution",
+                             "a server that does not allow the filter")
+            self.git(repo, "config", "uploadpack.allowFilter", "true")
+            budget = self.M["Budget"]()
+            docs = self.M["wiki_documents"]("https://gitlab.com/g/p.wiki.git", before, budget)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        names = [n for _, n, _ in docs]
+        self.assertEqual(len(docs), self.M["MAX_WIKI_PAGES"])
+        self.assertNotIn("big.bin", names)
+        self.assertEqual(names[0], "Huge.md")
+        self.assertEqual(len(docs[0][2]), self.M["MAX_BYTES"] + 1, "at most the bound and one byte are kept")
+        self.assertLess(budget.bytes, 30 * 1024 * 1024, "the binary never came")
+        self.assertGreater(budget.bytes, 200 * 1000, "the download of the pages counts in the budget")
+
+    def test_corpus_age_flag(self):
+        r = self.autowp("--c", "--driver", "cc", "--harness", "none", "--depth-format", "3", "--corpus-age", "7", "no")
+        self.assertEqual(r.returncode, 2)
+        d, _ = self.gen("zqx-age", "--depth-format", "3", "--corpus-age", "30")
+        self.assertEqual(json.loads((d / "config/auto-wp.json").read_text())["corpus_age"], 30)
+
+
+class TestCorpusReview163(CorpusBase):
+    """Review 1 of #163: the spellings of a name, the floor, the wiki's
+    download, the crawl of a directory seed, ctags, the licence of a staged
+    text."""
+
+    M = corpus_module()
+    NAMES3 = ["aa_change_hat", "aa_profile", "kmalloc"]
+    SPELLINGS = ("the task calls aa\\_change\\_hat with the token",
+                 "see \\fBaa_change_hat\\fP(2) for the call", "see \\fIaa_change_hat\\fR for it",
+                 "the words here name aa&#95;change&#95;hat in a paragraph of twenty words or so, as text does",
+                 "inline aa_<b>change</b>_hat here", "zero aa_change\u200b_hat width",
+                 "joiner aa_change\u2060_hat", "soft aa_\u00adchange_hat hyphen", "wide aa\uff3fchange\uff3fhat",
+                 "wide \uff41\uff41_change_hat", "a call `kmalloc`(size) here", "a call **kmalloc**(size) here",
+                 "the aa_profiles of a task", "the __aa_change_hat helper", "AA_CHANGE_HAT in capitals")
+
+    def test_spellings_through_leaks(self):
+        pats = self.M["name_patterns"](self.NAMES3)
+        for para in self.SPELLINGS:
+            with self.subTest(para=para):
+                self.assertIsNotNone(self.M["leaks"](para, pats))
+        for diff in (" --- a/f.c +++ b/f.c @@ -1 +1 @@ -int x +int y", "    --- a/f.c\n    +++ b/f.c"):
+            with self.subTest(diff=diff):
+                self.assertEqual(self.M["leaks"](diff, pats), "shape")
+        self.assertIsNone(self.M["leaks"]("a profile may change its hat", pats))
+
+    ANGLES = ("When the count is < 16 the module calls aa_change_hat with the token, and a count > 64 is "
+              "refused by the policy.",
+              "Usage: tool <aa_profile> [options]",
+              "The hook (see <https://x.org/doc/aa_change_hat>) must check the token.",
+              "A list<aa_profile> is kept per task and must never be empty.")
+    MORE = ("aa_change\u034f_hat", "aa_change\ufe0f_hat", "aa_change\u180b_hat", "aa_change\u3164_hat",
+            "aa_change\u2800_hat", "see _kmalloc_(9)", "see __kmalloc__(9)", "in C:\\dir\\aa_profile here",
+            "roff \\fBaa_profile\\fR and \\f(CWaa_change_hat\\fP",
+            "[the hat](https://x.org/aa_change_hat) says", "a page aa%5Fchange%5Fhat.html")
+
+    def test_names_between_angles_and_more(self):
+        pats = self.M["name_patterns"](self.NAMES3)
+        for para in self.ANGLES + self.MORE:
+            with self.subTest(para=para):
+                self.assertIsNotNone(self.M["leaks"](para, pats))
+        for title in ("<aa_change_hat>", "Manual: a < b, aa_change_hat, c > d"):
+            with self.subTest(title=title):
+                self.assertTrue(self.M["name_in"](title, pats))
+        # Through the HTML extractor: the entities decoded, the names between < and >.
+        page = ("<!doctype html><html><body><p>When the count is &lt; 16 the module calls <code>aa_change_hat</code>"
+                " with the token, and a count &gt; 64 is refused.</p><pre>tool &lt;aa_profile&gt; [options]</pre>"
+                "</body></html>")
+        text = self.M["normal_form"](self.M["extract"](page.encode(), "html")[0])
+        staged, red, _ = self.M["filter_text"](text, pats)
+        self.assertGreater(red, 0)
+        self.assertFalse(self.M["name_in"](staged, pats))
+
+    def test_the_macro_underscore(self):
+        """A name of underscores alone (the macro `_`) is matched only as a
+        call: Markdown's emphasis is not a name."""
+        pats = self.M["name_patterns"](["_", "aa_profile"])
+        self.assertIsNone(self.M["leaks"]("Every rule _must_ be read as _emphasis_ here.", pats))
+        self.assertEqual(self.M["leaks"]("It prints _(\"text\") to the log.", pats), "call")
+
+    def test_locator_path_and_query(self):
+        lw = self.M["locator_words"]
+        pats = self.M["name_patterns"](self.NAMES3)
+        for loc in ("archive:20260101000000:https://x.org/man/aa_change_hat/index.html",
+                    "archive:20260101000000:https://x.org/doc?fn=aa_change_hat&v=2",
+                    "archive:20260101000000:https://x.org/aa%5Fchange%5Fhat.html",
+                    "git:https://gitlab.com/g/p.wiki.git@" + "a" * 40 + ":dir/aa_profile/x.md"):
+            with self.subTest(loc=loc):
+                self.assertTrue(self.M["name_in"](lw(loc), pats))
+        self.assertFalse(self.M["name_in"](lw("archive:20260101000000:https://x.org/docs/policy.html"), pats))
+
+    def test_angles_through_cs3(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        f = d / f"p-intent/corpus/{row['id']}.staged.txt"
+        clean = f.read_text()
+        for para in self.ANGLES:
+            with self.subTest(para=para):
+                f.write_text(clean + "\n" + para + "\n")
+                text = (d / "p-intent/CORPUS.tsv").read_text()
+                cur = next(r["staged-sha256"] for r in self.corpus(d) if r["id"] == row["id"])
+                (d / "p-intent/CORPUS.tsv").write_text(text.replace(cur, hashlib.sha256(f.read_bytes()).hexdigest()))
+                self.assertIn(f"FAIL C-S3 {row['id']}: name in staged text", self.lint(d).stdout)
+
+    def test_spellings_through_cs3(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        rows = self.corpus(d)
+        row = next(r for r in rows if r["status"] == "quarantined unscreened")
+        f = d / f"p-intent/corpus/{row['id']}.staged.txt"
+        clean = f.read_text()
+        for para in self.SPELLINGS:
+            with self.subTest(para=para):
+                f.write_text(clean + "\n" + para + "\n")
+                text = (d / "p-intent/CORPUS.tsv").read_text()
+                cur = next(r["staged-sha256"] for r in self.corpus(d) if r["id"] == row["id"])
+                (d / "p-intent/CORPUS.tsv").write_text(text.replace(cur, hashlib.sha256(f.read_bytes()).hexdigest()))
+                self.assertIn(f"FAIL C-S3 {row['id']}: name in staged text", self.lint(d).stdout)
+
+    def test_title_and_locator(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        lines = (d / "p-intent/CORPUS.tsv").read_text().split("\n")
+        head = lines[0].split("\t")
+        cells = [dict(zip(head, l.split("\t"))) for l in lines[1:] if l]
+        cells[0]["title"] = "aa_change_hat(2)"
+        cells[1]["locator"] = "git:https://gitlab.com/toyguard/toyguard.wiki.git@" + "c" * 40 + ":aa_profile.md"
+        (d / "p-intent/CORPUS.tsv").write_text("\n".join(["\t".join(head)] + ["\t".join(c[k] for k in head)
+                                                                          for c in cells]) + "\n")
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        by = {r["id"]: r for r in self.corpus(d)}
+        self.assertEqual(by[cells[0]["id"]]["title"], "[redacted]")
+        self.assertEqual(by[cells[1]["id"]]["status"], "quarantined name-in-locator")
+        text = (d / "p-intent/CORPUS.tsv").read_text().replace("[redacted]", "aa_change_hat(2)")
+        (d / "p-intent/CORPUS.tsv").write_text(text)
+        self.assertIn(f"FAIL C-S3 {cells[0]['id']}: name in the title or the locator", self.lint(d).stdout)
+
+    def test_floor_never_lowered(self):
+        """A pinned floor of 300: an invalid or lower CC_CORPUS_MIN ends the lint
+        with exit 2, never a PASS on the default floor (finding 2)."""
+        d = self.project()
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        m["corpus_min"] = 300
+        (d / "config/auto-wp.json").write_text(json.dumps(m))
+        e = self.tmp / "zqx-floor"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated, with a floor of 300")
+        readme = e / "src/toyguard/README.md"
+        self.add_tree_file(e, "toyguard/README.md", readme.read_text() + "\n\n" + " ".join(
+            f"Rule {i}: toyguard must deny request {i}." for i in range(1, 120)) + "\n")
+        self.assertEqual(self.run_in(e, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(e)
+        self.assertEqual(self.run_in(e, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        r = self.lint(e)
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stdout, r"FAIL C-S7 corpus: \d+ candidate sentences \(under 300\)")
+        for bad in ("5", "abc", "", "299"):
+            with self.subTest(bad=bad):
+                r = self.lint(e, CC_CORPUS_MIN=bad)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertNotIn("corpus: PASS", r.stdout)
+        self.assertEqual(self.lint(e, CC_CORPUS_MIN="300").returncode, 1)
+
+    def test_wiki_page_over_the_bound_is_not_downloaded(self):
+        """A page whose packfile is larger than the size limit: the fetch of
+        its blob is stopped by the limit, and the page gives no bytes; what
+        came counts in the budget (finding 3)."""
+        import base64
+        work = self.tmp / "wiki-rand"
+        work.mkdir()
+        (work / "Random.md").write_bytes(base64.b64encode(os.urandom(24 * 1024 * 1024)))
+        (work / "Small.md").write_text("# Small\n" + "word " * 300)
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True, env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/g/r.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        self.git(repo, "config", "uploadpack.allowFilter", "true")
+        import datetime as dt
+        saved = dict(os.environ)
+        try:
+            os.environ["CC_CORPUS_FORGE"] = f"file://{forge}"
+            budget = self.M["Budget"]()
+            docs = self.M["wiki_documents"]("https://gitlab.com/g/r.wiki.git",
+                                            dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc), budget)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        by = {n: b for _, n, b in docs}
+        self.assertEqual(by["Random.md"], b"", "the limit stopped the download")
+        self.assertIn(b"word", by["Small.md"])
+        self.assertGreater(budget.bytes, 0)
+        self.assertLess(budget.bytes, self.M["MAX_BYTES"] + 2 * self.M["FSIZE_SLACK"])
+
+    def test_a_large_page_is_read_to_the_bound_only(self):
+        """A page of 256 MB of zero bytes compresses to almost nothing, so the
+        size limit on the files git writes does not stop it: the read from
+        git's pipe must stop at the bound, and the memory of the process must
+        stay far under the page."""
+        work = self.tmp / "wiki-zero"
+        work.mkdir()
+        with open(work / "Zero.md", "wb") as f:
+            f.truncate(256 * 1024 * 1024)
+        (work / "Small.md").write_text("# Small\n" + "word " * 300)
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True, env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        (work / "Zero.md").unlink()
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/g/z.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        self.git(repo, "config", "uploadpack.allowFilter", "true")
+        # A fresh process, so that its peak memory is the read's.
+        prog = f"""
+import datetime, json, resource, sys
+ns = {{"__name__": "cc_f3_corpus"}}
+exec(compile(open({str(CORPUS_MOD)!r}).read(), "m", "exec"), ns)
+b = ns["Budget"]()
+docs = ns["wiki_documents"]("https://gitlab.com/g/z.wiki.git",
+                            datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc), b)
+rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+rss = rss if sys.platform == "darwin" else rss * 1024
+print(json.dumps({{"sizes": {{n: len(x) for _, n, x in docs}}, "read": ns["READ"]["last"], "rss": rss}}))
+"""
+        r = subprocess.run([sys.executable, "-c", prog], capture_output=True, text=True,
+                           env=dict(self.env(), CC_CORPUS_FORGE=f"file://{forge}"), timeout=600)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout.strip().split("\n")[-1])
+        bound = self.M["MAX_BYTES"] + 1
+        self.assertEqual(out["sizes"]["Zero.md"], bound, "the page is kept to the bound")
+        self.assertIn("Small.md", out["sizes"])
+        # What was read from the pipe for the large page: the bound and one byte at most.
+        self.assertLessEqual(max(out["read"], 0), bound)
+        self.assertLess(out["rss"], 150 * 1024 * 1024, f"peak memory {out['rss']} for a page of 256 MB")
+
+    def test_crawl_of_a_directory_seed(self):
+        self.assertEqual(self.M["crawl_links"]("https://x.org/docs", ["/docs/ok.html", "/docs/%2e%2e/secret/g.html",
+                                                                     "/secret/h.html", "/o.html"]),
+                         ["https://x.org/docs/ok.html"])
+        site = "https://toyguard.example.org"
+        page = b"<!doctype html><html><body><p>" + b"word " * 500 + b"</p><a href=\"/docs/ok.html\">a</a>" + \
+               b"<a href=\"/secret/h.html\">b</a></body></html>"
+        caps = {f"{site}/docs": {SNAPSHOT: page}, f"{site}/docs/ok.html": {SNAPSHOT: page},
+                f"{site}/secret/h.html": {SNAPSHOT: page}}
+        a = Archive(caps)
+        self.addCleanup(a.close)
+        d = self.project("--target-public", "--corpus-seed", f"K1={site}/docs/")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url).returncode, 0)
+        self.assertTrue([h for h in a.hits if "docs/ok.html" in h])
+        self.assertFalse([h for h in a.hits if "secret/h.html" in h], "outside the seed's directory")
+
+    def stub_ctags(self, behaviour):
+        fbin = self.tmp / f"ctags-{behaviour}"
+        fbin.mkdir()
+        (fbin / "ctags").write_text(f"""#!/bin/sh
+[ "$1" = --version ] && {{ echo "Universal Ctags 6.0.0"; exit 0; }}
+printf '%s\\n' "$@" > '{fbin}/argv'
+case {behaviour} in
+  ok) echo "tg_check function 3 toyguard/main.c static int tg_check(void)"; echo "TG_MAX macro 1 toyguard/main.c #define TG_MAX 4" ;;
+  fail) echo "tg_check function 3 toyguard/main.c static int tg_check(void)"; echo "ctags: broken" >&2; exit 1 ;;
+  empty) ;;
+esac
+""")
+        (fbin / "ctags").chmod(0o755)
+        return fbin
+
+    def test_names_with_a_stub_ctags(self):
+        """Runs everywhere (finding 6): the arguments, the exit code, and C files
+        with no tag."""
+        d = self.project()
+        self.add_tree_file(d, "toyguard/main.c", "static int tg_check(void) { return 0; }\n")
+        for behaviour, rc in (("ok", 0), ("fail", 1), ("empty", 1)):
+            fbin = self.stub_ctags(behaviour)
+            with self.subTest(behaviour=behaviour):
+                r = self.run_in(d, "bin/cc-corpus.sh", "names", "p", PATH=f"{fbin}:{os.environ['PATH']}")
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                self.assertIn("--options=NONE", (fbin / "argv").read_text())
+                if rc == 0:
+                    names = (d / "p-cc7/repro/names.txt").read_text().split()
+                    for n in ("tg_check", "TG_MAX", "main.c", "main"):
+                        self.assertIn(n, names)
+
+    def test_staged_text_of_unknown_licence_is_ignored(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        ign = (d / "p-intent/corpus/.gitignore").read_text()
+        for r in self.corpus(d):
+            if r["license"] not in ("open", "public-domain") and r["staged-sha256"] != "-":
+                self.assertIn(f"/{r['id']}.staged.txt\n", ign)
+        r = subprocess.run(["git", "status", "--porcelain", "--", "p-intent/corpus"], cwd=str(d), capture_output=True,
+                           text=True)
+        self.assertNotIn(".staged.txt", r.stdout)
 
 
 class TestFormat3Scope(Base):

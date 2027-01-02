@@ -15,7 +15,8 @@ code-blind role is ready, and the project is not complete, so:
   promoted;
 - `bin/cc-actor.sh start` refuses every role with `format-incomplete`.
 
-Revision 2 adds the corpus (bin/cc_f3_corpus.py): `bin/cc-corpus.sh`, whose
+Revision 3 adds the leak filter, the candidates and rules C-S3, C-S4 and
+C-S7 to the corpus. Revision 2 adds the corpus (bin/cc_f3_corpus.py): `bin/cc-corpus.sh`, whose
 commands run through `bin/cc-lint.sh --f3-corpus`, and `bin/cc-lint.sh
 --corpus PREFIX` (rules C-S0 to C-S2); and the profile key
 `depth_format_revision` of toe.json, compared with the pin (C-C0).
