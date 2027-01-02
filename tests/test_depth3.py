@@ -2184,6 +2184,95 @@ class TestCorpusRecordIntegrity(CorpusBase):
         self.assertEqual(snts, ["It holds e.g. this.", "then v1. 2 is out, etc.", "Fine here."])
 
 
+class TestCorpusFromTheBytes(CorpusBase):
+    """The recorded text is made again from the recorded bytes; a tree row
+    is a document of the baseline; the refs of a wiki are read bounded."""
+
+    M = corpus_module()
+
+    def ready(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        return d
+
+    def test_invented_text_fails(self):
+        """D1.txt replaced by invented sentences, its digest updated, filter,
+        candidates and the re-fetch run again: the text is not the one its
+        bytes give."""
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        t = d / f"p-intent/corpus/{row['id']}.txt"
+        t.write_text(" ".join(f"Rule {i}: toyguard must deny request {i}." for i in range(139)) + "\n")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "text-sha256", hashlib.sha256(t.read_bytes()).hexdigest())
+        self.filter(d)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        r = self.lint(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"FAIL C-S1 {row['id']}: the recorded text is not the one its bytes give", r.stdout)
+
+    def test_the_fixture_texts_are_the_bytes(self):
+        d = self.ready()
+        self.assertNotIn("FAIL C-S1", self.lint(d).stdout)
+
+    def test_a_pdf_needs_its_extractor(self):
+        why = self.M["reextract_problem"]({"extractor": "gs-0.0-txtwrite"}, b"%PDF-1.7 x", "text")
+        self.assertIn("cannot be made again", why)
+
+    def test_tree_row_outside_the_baseline(self):
+        """A tree row naming a file written after the pin, with a tree seed:
+        C-S2 fails and the re-fetch refuses it."""
+        d = self.ready()
+        (d / "src/toyguard/invented.md").write_text("# invented\n\n" + " ".join(
+            f"Rule {i}: toyguard must deny {i}." for i in range(153)) + "\n")
+        lines = (d / "p-intent/CORPUS.tsv").read_text().split("\n")
+        head = lines[0].split("\t")
+        first = dict(zip(head, lines[1].split("\t")))
+        data = (d / "src/toyguard/invented.md").read_bytes()
+        text = self.M["normal_form"](data.decode())
+        (d / "p-intent/corpus/D99.txt").write_text(text)
+        first.update({"id": "D99", "locator": "tree:src/toyguard/invented.md", "sha256": hashlib.sha256(data).hexdigest(),
+                      "text-sha256": hashlib.sha256(text.encode()).hexdigest(), "status": "quarantined unfiltered",
+                      "seed": "tree"})
+        (d / "p-intent/CORPUS.tsv").write_text("\n".join(lines[:-1] + ["\t".join(first[k] for k in head)]) + "\n")
+        self.filter(d)
+        r = self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("D99", r.stdout)
+        self.assertIn("FAIL C-S2 D99: tree document src/toyguard/invented.md is not one of the baseline", self.lint(d).stdout)
+
+    def test_refs_are_read_bounded(self):
+        """A wiki with 100,000 refs: ls-remote is read to its bound only, and
+        the wiki is refused as size."""
+        g = self.wiki()
+        repo = self.tmp / "forge/gitlab.com/toyguard/toyguard.wiki.git"
+        head = self.git(repo, "rev-parse", "HEAD").strip()
+        with open(repo / "packed-refs", "w") as f:
+            f.write("# pack-refs with: peeled fully-peeled sorted\n")
+            for i in range(100000):
+                f.write(f"{head} refs/heads/b{i:06}\n")
+        import datetime as dt
+        reads, orig = [], self.M["git_stream"]
+
+        def wrap(args, cwd, limit, seconds, lazy=True):
+            r = orig(args, cwd, limit, seconds, lazy=lazy)
+            reads.append((args[0], r[2]))
+            return r
+        self.M["git_stream"] = wrap
+        saved = dict(os.environ)
+        try:
+            os.environ.update(g)
+            out = self.M["wiki_documents"]("https://gitlab.com/toyguard/toyguard.wiki.git",
+                                           dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc))
+        finally:
+            self.M["git_stream"] = orig
+            os.environ.clear()
+            os.environ.update(saved)
+        self.assertEqual(out, "size")
+        self.assertEqual([n for cmd, n in reads if cmd == "ls-remote"], [self.M["LISTING_BYTES"] + 1])
+
+
 class TestCorpusCanaries(CorpusBase):
     """The rows of the fork of CANARIES.md: each edit adds its rule as a FAIL."""
 
@@ -2214,9 +2303,17 @@ class TestCorpusCanaries(CorpusBase):
                 TestCorpusSafeToStage.set_cell(self, x, row["id"], "text-sha256", "-")
             elif rule == "C-S0":
                 TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator", "https://toyguard.example.org")
+            elif rule == "C-S1" and "invented" in what:
+                t = store / f"{row['id']}.txt"
+                t.write_text(" ".join(f"Rule {i}: toyguard must deny {i}." for i in range(150)) + "\n")
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "text-sha256",
+                                               hashlib.sha256(t.read_bytes()).hexdigest())
             elif rule == "C-S1":
                 t = store / f"{row['id']}.txt"
                 t.write_text(t.read_text() + "x")
+            elif rule == "C-S2" and "tree:" in what:
+                (x / "src/toyguard/later.md").write_text("# later\n")
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator", "tree:src/toyguard/later.md")
             elif rule == "C-S2":
                 TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator",
                                                "archive:29990101000000:https://toyguard.example.org")
@@ -2231,7 +2328,7 @@ class TestCorpusCanaries(CorpusBase):
             elif rule == "C-S7":
                 cf = x / "p-intent/candidates.tsv"
                 cf.write_text(cf.read_text() + "C99\tD1\t§1\ttoyguard must deny.\n")
-        self.assertEqual(rules, ["C-S0", "C-S1", "C-S2", "C-S3", "C-S3", "C-S3", "C-S4", "C-S7"])
+        self.assertEqual(rules, ["C-S0", "C-S1", "C-S1", "C-S2", "C-S2", "C-S3", "C-S3", "C-S3", "C-S4", "C-S7"])
         for i, (rule, what) in enumerate(rows):
             x = self.tmp / f"canary-{i}-{rule}"
             shutil.copytree(base, x, symlinks=True)
