@@ -2106,6 +2106,7 @@ def decision_state(c, cc7=None, arch_human=None):
             caps["H8"] = H8_COMPONENTS
             if rd["h8"] == "stale":
                 stale.append("H8")
+    caps = F3.caps(F3_API, c, caps) if F3 is not None else caps
     return caps, stale, rows
 
 def differs_rows(c, model=None):
@@ -16965,7 +16966,7 @@ F3_KNOWN = 3
 F3_API_NAMES = ("depth_format", "die")
 # Names only bin/cc-lint.sh defines: in the other scripts each is a stand-in
 # that refuses with api-missing when a module calls it.
-F3_API_LINT = ("Baseline", "Campaign", "compute_sources")
+F3_API_LINT = ("Baseline", "Campaign", "compute_sources", "Intent")
 
 def f3_load():
     """(module or None, (word, detail) or None)."""
@@ -17092,6 +17093,7 @@ if F3_REFUSAL is not None:
     sys.stderr.write(f"format-3: {F3_REFUSAL[0]} ({F3_REFUSAL[1]})\n")
     sys.exit(1)
 # --- end of f3_loader
+CAP_RESIDUAL = F3.cap_residual(F3_API, CAP_RESIDUAL) if F3 is not None else CAP_RESIDUAL
 try:
     main(sys.argv[1:])
 except Usage as e:

@@ -57,10 +57,17 @@
 set -uo pipefail
 # --- f3_loader (bash): the Python block below is the same text as in
 # bin/cc-lint.sh; it refuses, before any gate is resolved, a project whose
-# format-3 code cannot be verified (see the block's own comment).
-"${ROCQ_PYTHON_BIN:-python3}" - <<'PYF3' || exit 1
+# format-3 code cannot be verified (see the block's own comment). It runs
+# with `python3 -I` and the script's arguments, and keeps the script's
+# standard input as descriptor 3 (/dev/null when it is closed), since its
+# own is the program: the hook after the block runs the verbs the format-3
+# module owns (cc_f3.approve), which end the script with 10 + their exit
+# code; every other verb goes on to the text below. Any other failure of
+# the block ends the script with 1, as it always has.
+{ exec 3<&0; } 2>/dev/null || exec 3</dev/null
+"${ROCQ_PYTHON_BIN:-python3}" -I - "$@" <<'PYF3'
 import sys
-# No hook runs here: the interface object needs none of the base names.
+# The hook below uses none of the base names of the interface object.
 F3_HOOKLESS = True
 # --- f3_loader: the same text in bin/cc-lint.sh, bin/cc-actor.sh,
 # bin/cc-model-check.sh and, inside a heredoc, the human approval scribe
@@ -96,7 +103,7 @@ F3_KNOWN = 3
 F3_API_NAMES = ("depth_format", "die")
 # Names only bin/cc-lint.sh defines: in the other scripts each is a stand-in
 # that refuses with api-missing when a module calls it.
-F3_API_LINT = ("Baseline", "Campaign", "compute_sources")
+F3_API_LINT = ("Baseline", "Campaign", "compute_sources", "Intent")
 
 def f3_load():
     """(module or None, (word, detail) or None)."""
@@ -223,7 +230,15 @@ if F3_REFUSAL is not None:
     sys.stderr.write(f"format-3: {F3_REFUSAL[0]} ({F3_REFUSAL[1]})\n")
     sys.exit(1)
 # --- end of f3_loader
+if F3 is not None: F3.approve(F3_API, sys.argv[1:])
 PYF3
+f3_rc=$?
+exec 3<&-
+case "$f3_rc" in
+    0) ;;
+    1[0-9]) exit $(( f3_rc - 10 )) ;;
+    *) exit 1 ;;
+esac
 # --- end of f3_loader (bash)
 
 # The name of the simulated AO: in the human: row, and as By of the decision.

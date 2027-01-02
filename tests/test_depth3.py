@@ -903,8 +903,10 @@ class TestCorpus(CorpusBase):
         self.filter(d)
         self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
         r = self.lint(d)
-        self.assertEqual(self.fails(r), ["FAIL C-S7 corpus: 3 candidate sentences (under 100); hold corpus-thin"],
-                         "the fixture's corpus is thin: every other rule holds")
+        self.assertEqual([l for l in self.fails(r) if "not approved" not in l],
+                         ["FAIL C-S7 corpus: 3 candidate sentences (under 100); hold corpus-thin"],
+                         "the fixture's corpus is thin: every other rule holds, but for its approval")
+        self.assertIn("FAIL C-S1 corpus: not approved", r.stdout)
         # A changed copy is found.
         txt = next(p for p in (d / "p-intent/corpus").iterdir() if re.fullmatch(r"D\d+\.txt", p.name))
         txt.write_text(txt.read_text() + "edited\n")
@@ -966,7 +968,8 @@ class TestCorpus(CorpusBase):
         self.filter(d)
         r = self.lint(d)
         self.assertEqual(r.returncode, 1)
-        self.assertEqual([l for l in self.fails(r) if not l.startswith("FAIL C-S7")], sorted([
+        self.assertEqual([l for l in self.fails(r) if not l.startswith(("FAIL C-S7", "FAIL C-S1 corpus: not approved"))],
+                         sorted([
             "FAIL C-S1 corpus: re-fetched through a seam of the tests (archive,forge)",
             f"FAIL C-S2 corpus: fetched from {a.url}, not the public archive https://web.archive.org",
             f"FAIL C-S2 corpus: cloned from {g['CC_CORPUS_FORGE']}, a stand-in for the forges"]),
@@ -1159,11 +1162,11 @@ class TestCorpusFilter(CorpusBase):
         self.filter(d)
         self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
         r = self.lint(d)
-        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual([l.split()[1] for l in self.fails(r)], ["C-S1"], r.stdout)
+        self.assertIn("FAIL C-S1 corpus: not approved", r.stdout, "only the approval, outside the campaign")
         n = sum(1 for l in (d / "p-intent/candidates.tsv").read_text().split("\n")[1:]
                 if re.search(r"(?<![\w-])toyguard(?![\w-])", l, re.I))
         self.assertEqual(n, 100)
-        self.assertIn("corpus: PASS", r.stdout)
         self.assertEqual(self.run_in(d, "bin/cc-lint.sh", "--corpus", "p", CC_CORPUS_MIN="101").returncode, 1)
         r = self.run_in(d, "bin/cc-lint.sh", "--corpus", "p", CC_CORPUS_MIN="50")
         self.assertIn("may only raise the floor", r.stderr + r.stdout)
@@ -2217,7 +2220,7 @@ class TestCorpusFromTheBytes(CorpusBase):
 
     def test_the_fixture_texts_are_the_bytes(self):
         d = self.ready()
-        self.assertNotIn("FAIL C-S1", self.lint(d).stdout)
+        self.assertNotRegex(self.lint(d).stdout, r"FAIL C-S1 D")
 
     def test_a_pdf_needs_its_extractor(self):
         why = self.M["reextract_problem"]({"extractor": "gs-0.0-txtwrite", "license": "unknown"}, b"%PDF-1.7 x", "text")
@@ -2288,10 +2291,13 @@ class TestCorpusFromTheBytes(CorpusBase):
             why = self.M["reextract_problem"]({"extractor": e, "license": "unknown"}, md, text)
             self.assertIn("do not give a text with the extractor", why, e)
         self.assertIsNone(self.M["reextract_problem"]({"extractor": "markdown-as-is", "license": "unknown"}, md, text))
-        page = b"<html><body><p>" + b"word " * 200 + b"</p></body></html>"
+        page = b"<html><body><p>" + b"word " * 500 + b"</p></body></html>"
         got, ext, _, _ = self.M["extract"](page, "html")
         self.assertEqual(ext, f"strip-html-1-py{sys.version_info[0]}.{sys.version_info[1]}")
         why = self.M["reextract_problem"]({"extractor": "strip-html-1-py3.0", "license": "unknown"}, page,
+                                          self.M["normal_form"](got))
+        self.assertIn("the text cannot be made again (extractor strip-html-1-py3.0, Python here", why)
+        why = self.M["reextract_problem"]({"extractor": "markdown-as-is", "license": "unknown"}, page,
                                           self.M["normal_form"](got))
         self.assertIn("do not give a text with the extractor", why)
 
@@ -2394,17 +2400,601 @@ class TestCorpusFromTheBytes(CorpusBase):
         self.assertEqual([n for cmd, n in reads if cmd == "ls-remote"], [self.M["LISTING_BYTES"] + 1])
 
 
-class TestCorpusCanaries(CorpusBase):
+APPROVE_MOD = DEPTH3 / "common/tools/bin/cc_f3_approve.py"
+APPROVAL_PATH = re.search(r'APPROVAL_PATH = "([^"]+)"', APPROVE_MOD.read_text()).group(1)
+
+
+def approval_ctags():
+    """Whether the approval's fixed PATH gives Universal Ctags (the names list
+    is made again there)."""
+    for d in APPROVAL_PATH.split(":"):
+        c = Path(d) / "ctags"
+        if c.is_file() and os.access(c, os.X_OK):
+            r = subprocess.run([str(c), "--version"], capture_output=True, text=True)
+            return "Universal Ctags" in r.stdout
+    return False
+
+
+class ApprovalBase(CorpusBase):
+    """A corpus fetched, named, filtered and re-fetched, and the helpers of
+    its approval."""
+
+    M = corpus_module()
+    BARRIER = "file\tsha256\torigin\tsources\tactor\tapproved_by\tdate\n"
+
+    def stub(self):
+        fbin = self.tmp / "ctags-stub"
+        if not fbin.is_dir():
+            fbin.mkdir()
+            (fbin / "ctags").write_text('#!/bin/sh\n[ "$1" = --version ] && { echo "Universal Ctags 6.0.0"; exit 0; }\n'
+                                        + "".join(f'echo "{n} function 3 toyguard/main.c {n}"\n'
+                                                  for n in self.NAMES.split()))
+            (fbin / "ctags").chmod(0o755)
+        return fbin
+
+    def names_path(self, real):
+        return APPROVAL_PATH if real else f"{self.stub()}:{os.environ['PATH']}"
+
+    def ready(self, d=None, real=False):
+        """fetch, names (the stand-in ctags, or the approval's real one), filter,
+        candidates, verify --refetch, and an empty barrier file."""
+        d = d or self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        r = self.run_in(d, "bin/cc-corpus.sh", "names", "p", PATH=self.names_path(real), ROCQ_PYTHON_BIN=sys.executable)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for cmd in ("filter", "candidates"):
+            r = self.run_in(d, "bin/cc-corpus.sh", cmd, "p")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        if not (d / "p-barrier.tsv").is_file():
+            (d / "p-barrier.tsv").write_text(self.BARRIER)
+        return d
+
+    def floor_one(self):
+        """A project whose pinned corpus_min is 1, so that its corpus passes
+        C-S7: generated, edited, and committed again as its first commit."""
+        d = self.project()
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        m["corpus_min"] = 1
+        (d / "config/auto-wp.json").write_text(json.dumps(m))
+        e = self.tmp / f"zqx-one{getattr(self, '_projects', 0)}"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated, with a floor of 1")
+        return e
+
+    def check_env(self, **extra):
+        home = self.tmp / "check-home"
+        home.mkdir(exist_ok=True)
+        e = {"PATH": f"{self.stub()}:{os.environ['PATH']}", "HOME": str(home), "LANG": "C", "TMPDIR": str(self.tmp)}
+        e.update(extra)
+        return e
+
+    def check(self, d, **extra):
+        return subprocess.run(["bin/cc-lint.sh", "--f3-corpus", "approve-check", "p"], capture_output=True, text=True,
+                              cwd=str(d), env=self.check_env(**extra), stdin=subprocess.DEVNULL, timeout=600)
+
+    def bind_by_hand(self, d, who="human:t"):
+        """The record and the row an approval writes, from approve-check run
+        with the stand-in ctags: what the lint reads."""
+        r = self.check(d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec = "".join(l + "\n" for l in r.stdout.split("\n") if l.split("\t")[0] in self.M["BINDING_KEYS"])
+        dg = hashlib.sha256(rec.encode()).hexdigest()
+        (d / "p-intent/corpus-approval").mkdir(exist_ok=True)
+        (d / f"p-intent/corpus-approval/{dg}.tsv").write_text(rec)
+        corpus = hashlib.sha256((d / "p-intent/CORPUS.tsv").read_bytes()).hexdigest()
+        with open(d / "p-barrier.tsv", "a") as f:
+            f.write(f"corpus\t{corpus}\tdocumentation\t{dg}\t-\t{who}\t2027-01-02\n")
+        return dg
+
+    def approve(self, d, *flags, answers=""):
+        return subprocess.run(["bin/cc-approve.sh", "p", *flags], capture_output=True, text=True, cwd=str(d),
+                              env=self.env(), input=answers, timeout=900)
+
+
+class TestCorpusApprovalLint(ApprovalBase):
+    """C-S1 of the approval, C-S5, C-S6, R-WIKI-DATE, the cap and the check
+    the approval runs; none needs a Universal Ctags."""
+
+    def test_not_approved(self):
+        d = self.ready()
+        out = self.lint(d).stdout
+        self.assertRegex(out, r"FAIL C-S1 corpus: not approved \(no human: corpus row for [0-9a-f]{12}; "
+                              r"bin/cc-approve\.sh p corpus-unreviewed\); hold corpus-unreviewed")
+
+    def test_a_row_that_binds_the_files(self):
+        d = self.ready()
+        self.bind_by_hand(d)
+        r = self.lint(d)
+        self.assertNotIn("FAIL C-S1", r.stdout)
+        self.assertEqual([l.split()[1] for l in self.fails(r)], ["C-S7"], r.stdout)
+
+    def test_the_binding_is_made_again(self):
+        """Each file the record binds, changed after the approval, voids it."""
+        d = self.ready()
+        self.bind_by_hand(d)
+        base = self.tmp / "bound"
+        shutil.copytree(d, base, symlinks=True)
+        edits = {
+            "seeds": lambda x: (x / "p-intent/corpus-seeds.tsv").write_text(
+                (x / "p-intent/corpus-seeds.tsv").read_text() + "K1\thttps://more.example.net\tdeclared\n"),
+            "names": lambda x: (x / "p-cc7/repro/names.txt").write_text(
+                (x / "p-cc7/repro/names.txt").read_text() + "other_name\n"),
+            "baseline": lambda x: (x / "p-cc7/baseline.sha256").write_text(
+                (x / "p-cc7/baseline.sha256").read_text() + "0" * 64 + "  toyguard/x.md\n"),
+        }
+        for i, (key, edit) in enumerate(edits.items()):
+            x = self.tmp / f"bound-{i}"
+            shutil.copytree(base, x, symlinks=True)
+            edit(x)
+            with self.subTest(key=key):
+                self.assertRegex(self.lint(x).stdout, rf"FAIL C-S1 corpus: the approval of [0-9a-f]{{12}} does not "
+                                                      rf"bind this corpus: it binds another {key} ")
+        x = self.tmp / "bound-record"
+        shutil.copytree(base, x, symlinks=True)
+        rec = next((x / "p-intent/corpus-approval").iterdir())
+        rec.write_text(rec.read_text().replace("corpus-approval\t1", "corpus-approval\t2"))
+        self.assertIn("is missing or is not the one it names", self.lint(x).stdout)
+        x = self.tmp / "bound-row"
+        shutil.copytree(base, x, symlinks=True)
+        row = next(r for r in self.corpus(x) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, x, row["id"], "license", "open")
+        self.assertIn("FAIL C-S1 corpus: not approved", self.lint(x).stdout)
+
+    def test_the_cap_of_a_simulated_approval(self):
+        d = self.ready()
+        dg = self.bind_by_hand(d, "human:agent-simulated")
+        caps = next(l for l in self.run_in(d, "bin/cc-lint.sh", "--state", "p").stdout.split("\n")
+                    if l.startswith("caps:"))
+        self.assertIn("R-CORPUS-ORIGIN", caps.split())
+        corpus = hashlib.sha256((d / "p-intent/CORPUS.tsv").read_bytes()).hexdigest()
+        with open(d / "p-barrier.tsv", "a") as f:
+            f.write(f"corpus\t{corpus}\tdocumentation\t{dg}\t-\thuman:alice\t2027-01-02\n")
+        caps = next(l for l in self.run_in(d, "bin/cc-lint.sh", "--state", "p").stdout.split("\n")
+                    if l.startswith("caps:"))
+        self.assertNotIn("R-CORPUS-ORIGIN", caps.split())
+
+    def test_the_check_refuses_an_environment_it_did_not_build(self):
+        d = self.ready()
+        for k, v in (("CC_CORPUS_ARCHIVE", "http://127.0.0.1:9"), ("GIT_CONFIG_NOSYSTEM", "1"),
+                     ("PYTHONPATH", "/tmp"), ("https_proxy", "http://127.0.0.1:9"), ("SSL_CERT_FILE", "/tmp/x")):
+            with self.subTest(var=k):
+                r = self.check(d, **{k: v})
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(f"approve-check: {k} is set", r.stdout + r.stderr)
+
+    def test_the_check_reads_the_anchor(self):
+        """A sha256 anchor committed once is the committed one; appended to, it
+        differs; committed again, it was changed after it was added."""
+        d = self.ready()
+        r = self.check(d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("ANCHOR", r.stdout)
+        (d / "src/toyguard/x.md").write_text("# x\n")
+        with open(d / "p-cc7/baseline.sha256", "a") as f:
+            f.write(f"{hashlib.sha256(b'# x' + bytes([10])).hexdigest()}  toyguard/x.md\n")
+        self.assertIn("ANCHOR the anchor p-cc7/baseline.sha256 differs from its committed text", self.check(d).stdout)
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "a line in the baseline")
+        self.assertIn("ANCHOR the anchor p-cc7/baseline.sha256 was changed after the commit that added it (2 commits)",
+                      self.check(d).stdout)
+
+    def test_an_anchor_that_is_not_committed(self):
+        d = self.ready()
+        self.git(d, "rm", "-q", "--cached", "p-cc7/baseline.sha256")
+        self.git(d, "commit", "-qm", "the baseline leaves the history")
+        self.assertIn("ANCHOR the anchor p-cc7/baseline.sha256 is not committed", self.check(d).stdout)
+
+    def test_the_check_reads_toe_json(self):
+        """The anchor moved by toe.json to a second baseline that lists an
+        invented file, all committed: toe.json's baseline is not the one of
+        the commit that added it. So is a git anchor written in its place."""
+        d = self.ready()
+        (d / "src/toyguard/INVENTED.md").write_text("# invented\n\n" + "toyguard must deny. " * 60 + "\n")
+        inv = hashlib.sha256((d / "src/toyguard/INVENTED.md").read_bytes()).hexdigest()
+        (d / "p-cc7/baseline2.sha256").write_text((d / "p-cc7/baseline.sha256").read_text()
+                                                  + f"{inv}  toyguard/INVENTED.md\n")
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["baseline"]["anchor"] = "p-cc7/baseline2.sha256"
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "another baseline")
+        want = "ANCHOR p-cc7/toe.json: its baseline, source_dir or scope_dir is not the one of the commit that added it"
+        self.assertIn(want, self.check(d).stdout)
+        toe["baseline"] = {"kind": "git", "anchor": self.git(d, "rev-parse", "HEAD").strip()}
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.assertIn(want, self.check(d).stdout)
+
+    def test_a_toe_json_that_is_not_committed(self):
+        """A history that never held toe.json: the tree it names is no one's."""
+        d = self.ready()
+        e = self.tmp / "zqx-notoe"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "reset", "-q", "--", "p-cc7/toe.json")
+        self.git(e, "commit", "-qm", "generated, without toe.json")
+        self.assertIn("ANCHOR p-cc7/toe.json is not committed", self.check(e).stdout)
+
+    def test_the_names_come_from_the_baseline_scope(self):
+        """scope_dir moved to a directory the baseline does not list, and a
+        listed file of the scope removed: both are differences."""
+        d = self.ready()
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["scope_dir"] = "toyguard/toyguard"
+        (d / "src/toyguard/toyguard").mkdir()
+        (d / "src/toyguard/toyguard/empty.txt").write_text("")
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        r = self.check(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ANCHOR p-cc7/toe.json: its baseline, source_dir or scope_dir is not the one", r.stdout)
+        self.assertIn("DIFF scope: toyguard/toyguard/empty.txt is not the baseline's", r.stdout)
+        e = self.ready()
+        (e / "src/toyguard/README.md").unlink()
+        r = self.check(e)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DIFF scope: toyguard/README.md, listed by the baseline, is missing", r.stdout)
+
+    def test_the_record_binds_the_scope(self):
+        d = self.ready()
+        self.bind_by_hand(d)
+        rec = next((d / "p-intent/corpus-approval").iterdir()).read_text()
+        self.assertRegex(rec, r"\ntoe\tsrc\ttoyguard\t[0-9a-f]{64}\n")
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["scope_dir"] = "toyguard/"
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.assertIn("it binds another toe", self.lint(d).stdout)
+
+    def test_the_check_makes_the_names_again(self):
+        d = self.ready()
+        (d / "p-cc7/repro/names.txt").write_text("lsm\n")
+        r = self.check(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DIFF names: p-cc7/repro/names.txt is not the list ctags --options=NONE gives here", r.stdout)
+
+    def test_the_check_fetches_the_tree_again(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["locator"].startswith("tree:") and self.M["kept"](r))
+        p = d / row["locator"][5:]
+        p.write_text(p.read_text() + "more\n")
+        r = self.check(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"DIFF {row['id']}: tree document", r.stdout)
+
+    def test_fetch_again_tells_a_network_from_a_difference(self):
+        row = {"locator": "archive:20260101000000:https://toyguard.example.org/"}
+        orig = self.M["http_get"]
+
+        def down(url, budget=None):
+            raise OSError("no network")
+
+        def moved(url, budget=None):
+            raise self.M["Blocked"]("redirect https://web.archive.org/web/20250101000000id_/x")
+        try:
+            self.M["http_get"] = down
+            self.assertEqual(self.M["fetch_again"](row), (None, "unavailable"))
+            self.M["http_get"] = moved
+            data, why = self.M["fetch_again"](row)
+            self.assertIsNone(data)
+            self.assertTrue(why.startswith("the archive answers redirect"), why)
+        finally:
+            self.M["http_get"] = orig
+        self.assertEqual(self.M["fetch_again"]({"locator": "tree:" + str(self.tmp / "none.md")}),
+                         (None, "the file is missing"))
+        self.assertEqual(self.M["fetch_again"]({"locator": "https://x"}), (None, "no immutable locator"))
+
+    def test_no_document_is_staged(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "status", "staged")
+        self.assertIn(f"FAIL C-S5 {row['id']}: not screened (no corpus screener in this revision: nothing is staged)",
+                      self.lint(d).stdout)
+
+    def test_x_lines_without_reference(self):
+        d = self.ready()
+        (d / "p-architecture.md").write_text(
+            "# Architecture\n\n## 3. Structure\n\n- C1 — guard: the guard\n"
+            "- X1 — C1 — the policy language: read by the guard; reference: not supplied\n")
+        r = self.lint(d)
+        self.assertIn("WARN C-S6 X1 (the policy language): no reference (round none)", r.stdout)
+        self.assertNotIn("FAIL C-S6", r.stdout)
+
+    def test_a_wiki_row_carries_the_residual(self):
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        TestCorpusSafeToStage.set_cell(self, d, row["id"], "locator",
+                                       "git:https://gitlab.com/toyguard/toyguard.wiki.git@" + "a" * 40 + ":home.md")
+        self.assertIn(f"INFO R-WIKI-DATE {row['id']}: the cut-off of a wiki rests on commit dates", self.lint(d).stdout)
+
+
+class TestCorpusRefusalsMadeAgain(ApprovalBase):
+    """The fetch's refusals decided again for every kept row: a blocked row
+    whose bytes were kept is not made kept by rewriting its cells."""
+
+    def test_the_refusals(self):
+        page = b"<html><body><p>" + b"toyguard must deny the request. " * 80 + b"</p></body></html>"
+        text = self.M["normal_form"](self.M["extract"](page, "html")[0])
+        ok = {"locator": "archive:20260101000000:https://toyguard.example.org/docs/a.html",
+              "extractor": self.M["HTML_EXTRACTOR"], "license": "unknown"}
+        self.assertIsNone(self.M["reextract_problem"](ok, page, text))
+        cases = {
+            "challenge": (page.replace(b"<body>", b"<body>cf-chl"), "the fetch refuses these bytes (blocked challenge)"),
+            "size": (b"<html><body><p>" + b"toyguard must deny. " * 40 + b"</p>" + b" " * 2048 + b"</body></html>",
+                     "the fetch refuses this text (blocked size: "),
+            "root": (page.replace(b"<html>", b"<html><meta name=\"generator\" content=\"GitLab\">"),
+                     "the fetch refuses these bytes (blocked seed-is-repository)"),
+        }
+        for k, (data, why) in cases.items():
+            with self.subTest(case=k):
+                t = self.M["normal_form"](self.M["extract"](data, "html")[0])
+                row = dict(ok, locator="archive:20260101000000:https://gitlab.example.org/group/project") \
+                    if k == "root" else ok
+                self.assertIn(why, self.M["reextract_problem"](row, data, t) or "")
+
+    def test_another_python(self):
+        page = b"<html><body><p>" + b"toyguard must deny the request. " * 80 + b"</p></body></html>"
+        text = self.M["normal_form"](self.M["extract"](page, "html")[0])
+        row = {"locator": "archive:20260101000000:https://toyguard.example.org/", "extractor": "strip-html-1-py3.0",
+               "license": "unknown"}
+        v = sys.version_info
+        self.assertEqual(self.M["reextract_problem"](row, page, text),
+                         f"the text cannot be made again (extractor strip-html-1-py3.0, Python here {v[0]}.{v[1]})")
+
+    def test_a_blocked_row_made_kept_by_hand(self):
+        """A fetched page the fetch blocked as a challenge, its cells rewritten
+        as a kept row's with the real extractor: C-S1 fails it."""
+        d = self.ready()
+        row = next(r for r in self.corpus(d) if r["status"] == "quarantined unscreened")
+        page = b"<html><body><p>cf-chl " + b"toyguard must deny every request it is given. " * 40 + b"</p></body></html>"
+        store = d / "p-intent/corpus"
+        text = self.M["normal_form"](self.M["extract"](page, "html")[0])
+        (store / f"{row['id']}.bytes").write_bytes(page)
+        (store / f"{row['id']}.txt").write_text(text)
+        for k, v in (("locator", "archive:20260101000000:https://toyguard.example.org/docs/c.html"),
+                     ("sha256", hashlib.sha256(page).hexdigest()), ("bytes", str(len(page))),
+                     ("extractor", self.M["HTML_EXTRACTOR"]), ("text-sha256", hashlib.sha256(text.encode()).hexdigest()),
+                     ("license", self.M["license_of"](text))):
+            TestCorpusSafeToStage.set_cell(self, d, row["id"], k, v)
+        self.assertIn(f"FAIL C-S1 {row['id']}: the fetch refuses these bytes (blocked challenge)", self.lint(d).stdout)
+
+
+class TestCorpusApprove(ApprovalBase):
+    """bin/cc-approve.sh PREFIX corpus-unreviewed and the check of
+    intent-unreviewed: what runs without the check's ctags."""
+
+    def test_the_gate_first(self):
+        """The fixture is thin (C-S7): nothing is approved, by either path."""
+        d = self.ready()
+        for flags in (("corpus-unreviewed", "--as-agent-simulated"), ("corpus-unreviewed",)):
+            with self.subTest(flags=flags):
+                r = self.approve(d, *flags, answers="y\nalice\ny\n")
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("FAIL C-S7", r.stdout)
+                self.assertIn("the gate bin/cc-lint.sh --corpus p fails: nothing is approved", r.stderr)
+                self.assertEqual((d / "p-barrier.tsv").read_text(), self.BARRIER)
+
+    def test_usage(self):
+        d = self.ready()
+        r = self.approve(d, "corpus-unreviewed", "--now")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("usage: bin/cc-approve.sh PREFIX corpus-unreviewed [--as-agent-simulated]", r.stderr)
+
+    def test_no_corpus_verb_in_format_2(self):
+        d, _ = self.gen("zqx-f2")
+        (d / "p-barrier.tsv").write_text(self.BARRIER)
+        r = self.approve(d, "corpus-unreviewed")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("gate: intent-unreviewed | outline-rejected", r.stderr)
+
+    def test_a_stale_approval_is_noticed(self):
+        """A person's row whose record no longer binds (the baseline gained a
+        line): the person's intent approval asks for the corpus again."""
+        d = self.ready()
+        self.bind_by_hand(d, "human:alice")
+        self.assertIn("p-architecture.md: no such file", self.approve(d, "intent-unreviewed", answers="n\n").stderr)
+        with open(d / "p-cc7/baseline.sha256", "a") as f:
+            f.write("\n")
+        r = self.approve(d, "intent-unreviewed", answers="n\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("is not approved, or its approval no longer binds it", r.stdout)
+
+    def test_a_person_row_that_does_not_bind_is_no_person(self):
+        """The simulated AO's row binds, a person's row names a record that
+        does not exist: the person's intent approval still asks for the
+        corpus."""
+        d = self.ready()
+        self.bind_by_hand(d, "human:agent-simulated")
+        corpus = hashlib.sha256((d / "p-intent/CORPUS.tsv").read_bytes()).hexdigest()
+        with open(d / "p-barrier.tsv", "a") as f:
+            f.write(f"corpus\t{corpus}\tdocumentation\t{'0' * 64}\t-\thuman:alice\t2027-01-02\n")
+        r = self.approve(d, "intent-unreviewed", answers="n\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("is approved by the simulated AO only", r.stdout)
+
+    def test_an_unknown_argument_of_the_intent(self):
+        d = self.ready()
+        r = self.approve(d, "intent-unreviewed", "--now")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("usage: bin/cc-approve.sh PREFIX intent-unreviewed [--as-agent-simulated]", r.stderr)
+
+    def test_a_closed_standard_input(self):
+        d = self.ready()
+        r = subprocess.run(["bash", "-c", "bin/cc-approve.sh p corpus-unreviewed --as-agent-simulated <&-"],
+                           capture_output=True, text=True, cwd=str(d), env=self.env(), timeout=600)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("Bad file descriptor", r.stderr)
+        self.assertIn("the gate bin/cc-lint.sh --corpus p fails", r.stderr)
+
+    def test_the_exit_of_a_missing_python(self):
+        """The loader block ends the script with 1 on any failure of its own,
+        as before; only 10 to 19 are the owned verbs' codes."""
+        d, _ = self.gen("zqx-f2py")
+        (d / "p-barrier.tsv").write_text(self.BARRIER)
+        r = subprocess.run(["bin/cc-approve.sh", "p", "intent-unreviewed"], capture_output=True, text=True,
+                           cwd=str(d), env=self.env(ROCQ_PYTHON_BIN=str(self.tmp / "no-python")), timeout=600)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_the_intent_waits_for_the_corpus(self):
+        """A person's intent approval while the corpus has no person's row: it
+        is printed, and without the person's approval of it no intent row is
+        written; the simulated AO's intent approval goes on to the base text."""
+        d = self.ready()
+        r = self.approve(d, "intent-unreviewed", answers="n\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("is not approved, or its approval no longer binds it: a person approves it before the intent", r.stdout)
+        self.assertIn("the intent row is not written while the corpus is not approved by a person", r.stderr)
+        self.assertEqual((d / "p-barrier.tsv").read_text(), self.BARRIER)
+        r = self.approve(d, "intent-unreviewed", "--as-agent-simulated")
+        self.assertIn("p-architecture.md: no such file", r.stderr)
+        self.bind_by_hand(d, "human:agent-simulated")
+        r = self.approve(d, "intent-unreviewed", answers="n\n")
+        self.assertIn("is approved by the simulated AO only", r.stdout)
+        self.assertEqual(r.returncode, 1)
+        self.bind_by_hand(d, "human:alice")
+        r = self.approve(d, "intent-unreviewed", answers="n\n")
+        self.assertIn("p-architecture.md: no such file", r.stderr, "a person's corpus row: the base text runs")
+
+
+@unittest.skipUnless(approval_ctags(), "needs Universal Ctags on the approval's PATH")
+class TestCorpusApproveWhole(ApprovalBase):
+    """The whole approval, with the check it runs: a corpus that passes its
+    gate (a pinned floor of 1), named with the approval's own ctags."""
+
+    def whole(self):
+        return self.ready(self.floor_one(), real=True)
+
+    def rows(self, d):
+        return [l.split("\t") for l in (d / "p-barrier.tsv").read_text().split("\n")[1:] if l]
+
+    def caps(self, d):
+        return next(l for l in self.run_in(d, "bin/cc-lint.sh", "--state", "p").stdout.split("\n")
+                    if l.startswith("caps:")).split()
+
+    def test_a_person(self):
+        d = self.whole()
+        self.assertEqual(self.fails(self.lint(d)), [l for l in self.fails(self.lint(d)) if "not approved" in l])
+        r = self.approve(d, "corpus-unreviewed", answers="y\nalice\ny\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("tool python", r.stdout)
+        self.assertIn("The baseline (kind, anchor, digest): sha256 p-cc7/baseline.sha256", r.stdout)
+        (row,) = self.rows(d)
+        corpus = hashlib.sha256((d / "p-intent/CORPUS.tsv").read_bytes()).hexdigest()
+        self.assertEqual(row[:3] + row[4:6], ["corpus", corpus, "documentation", "-", "human:alice"])
+        rec = d / f"p-intent/corpus-approval/{row[3]}.tsv"
+        self.assertEqual(hashlib.sha256(rec.read_bytes()).hexdigest(), row[3])
+        self.assertIn(f"corpus\t{corpus}\n", rec.read_text())
+        self.assertEqual(self.lint(d).returncode, 0, self.lint(d).stdout)
+        self.assertNotIn("R-CORPUS-ORIGIN", self.caps(d))
+        r = self.approve(d, "corpus-unreviewed")
+        self.assertIn("is approved by a person: nothing to approve", r.stdout)
+
+    def test_the_simulated_ao_then_a_person(self):
+        d = self.whole()
+        r = self.approve(d, "corpus-unreviewed", "--as-agent-simulated")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([x[5] for x in self.rows(d)], ["human:agent-simulated"])
+        self.assertEqual(self.lint(d).returncode, 0)
+        self.assertIn("R-CORPUS-ORIGIN", self.caps(d))
+        r = self.approve(d, "corpus-unreviewed", answers="y\nalice\ny\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([x[5] for x in self.rows(d)], ["human:agent-simulated", "human:alice"])
+        self.assertNotIn("R-CORPUS-ORIGIN", self.caps(d))
+
+    def test_a_person_may_refuse(self):
+        d = self.whole()
+        for answers in ("n\n", "y\n\n", "y\nagent-simulated\ny\n", "y\nalice\nn\n"):
+            with self.subTest(answers=answers):
+                self.approve(d, "corpus-unreviewed", answers=answers)
+                self.assertEqual(self.rows(d), [])
+
+    def test_a_difference_refuses(self):
+        """A names list the filter agrees with but that ctags does not give:
+        the gate passes, the check refuses, and no row is written."""
+        d = self.whole()
+        with open(d / "p-cc7/repro/names.txt", "a") as f:
+            f.write("invented_name\n")
+        for cmd in (("filter", "p"), ("candidates", "p"), ("verify", "p", "--refetch")):
+            self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", *cmd).returncode, 0)
+        r = self.approve(d, "corpus-unreviewed", "--as-agent-simulated")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("DIFF names:", r.stdout)
+        self.assertIn("the corpus is not the one its locators, its bytes and the pristine tree give", r.stderr)
+        self.assertEqual(self.rows(d), [])
+
+    def test_approved_again_once_it_no_longer_binds(self):
+        """The simulated AO's approval, then the baseline gains a line: the
+        gate says the row no longer binds; the simulated AO does not take the
+        tree as a person's, and a person, asked, approves it again."""
+        d = self.whole()
+        self.assertEqual(self.approve(d, "corpus-unreviewed", "--as-agent-simulated").returncode, 0)
+        with open(d / "p-cc7/baseline.sha256", "a") as f:
+            f.write("\n")
+        self.assertIn("does not bind this corpus: it binds another baseline", self.lint(d).stdout)
+        r = self.approve(d, "corpus-unreviewed", "--as-agent-simulated")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("nothing to approve", r.stdout)
+        self.assertIn("baseline-unverified: the anchor p-cc7/baseline.sha256 differs from its committed text", r.stderr)
+        r = self.approve(d, "corpus-unreviewed", answers="y\ny\nalice\ny\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([x[5] for x in self.rows(d)], ["human:agent-simulated", "human:alice"])
+        self.assertEqual(self.lint(d).returncode, 0, self.lint(d).stdout)
+
+    def test_a_tree_moved_by_toe_json(self):
+        """The reviewer's case: the anchor moved by toe.json to a second
+        baseline that lists an invented file, committed: the simulated AO
+        refuses it."""
+        d = self.whole()
+        (d / "src/toyguard/INVENTED.md").write_text("# invented\n\n" + "toyguard must deny. " * 60 + "\n")
+        inv = hashlib.sha256((d / "src/toyguard/INVENTED.md").read_bytes()).hexdigest()
+        (d / "p-cc7/baseline2.sha256").write_text((d / "p-cc7/baseline.sha256").read_text()
+                                                  + f"{inv}  toyguard/INVENTED.md\n")
+        toe = json.loads((d / "p-cc7/toe.json").read_text())
+        toe["baseline"]["anchor"] = "p-cc7/baseline2.sha256"
+        (d / "p-cc7/toe.json").write_text(json.dumps(toe) + "\n")
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-qm", "another baseline")
+        self.ready(d, real=True)
+        r = self.approve(d, "corpus-unreviewed", "--as-agent-simulated")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("baseline-unverified: p-cc7/toe.json: its baseline, source_dir or scope_dir", r.stderr)
+        self.assertEqual(self.rows(d), [])
+
+    def test_a_baseline_no_person_approved(self):
+        """The reviewer's case: a file under the source directory and its line
+        in the baseline, committed: the simulated AO refuses it, a person
+        approves it knowingly, and then the simulated AO approves that same
+        baseline."""
+        d = self.whole()
+        self.add_tree_file(d, "toyguard/notes.md", "# notes\n\ntoyguard must deny. " * 40)
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.ready(d, real=True)
+        r = self.approve(d, "corpus-unreviewed", "--as-agent-simulated")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("baseline-unverified: the anchor p-cc7/baseline.sha256 was changed after the commit that added it",
+                      r.stderr)
+        self.assertEqual(self.rows(d), [])
+        r = self.approve(d, "corpus-unreviewed", answers="y\ny\nalice\ny\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([x[5] for x in self.rows(d)], ["human:alice"])
+
+    def test_the_intent_with_the_corpus(self):
+        d = self.whole()
+        r = self.approve(d, "intent-unreviewed", answers="y\ny\nalice\ny\n")
+        self.assertEqual([x[5] for x in self.rows(d)], ["human:alice"], r.stdout + r.stderr)
+        self.assertIn("p-architecture.md: no such file", r.stderr, "then the base text")
+
+
+class TestCorpusCanaries(ApprovalBase):
     """The rows of the fork of CANARIES.md: each edit adds its rule as a FAIL."""
 
     def test_canaries(self):
         table = (DEPTH3 / "common/skills/cc7-sl/references/skeleton/CANARIES.md.f3.md").read_text()
         rows = re.findall(r"^\| (C-S\d) \| (.+) \|$", table, re.M)
         rules = [r for r, _ in rows]
-        d = self.project()
-        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
-        self.filter(d)
-        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        d = self.ready()
+        self.bind_by_hand(d)
         base = self.tmp / "canary-base"
         shutil.copytree(d, base, symlinks=True)
         self.assertEqual([l.split()[1] for l in self.fails(self.lint(d))], ["C-S7"])
@@ -2430,6 +3020,11 @@ class TestCorpusCanaries(CorpusBase):
                     TestCorpusSafeToStage.set_cell(self, x, row["id"], k, v)
             elif rule == "C-S0":
                 TestCorpusSafeToStage.set_cell(self, x, row["id"], "locator", "https://toyguard.example.org")
+            elif rule == "C-S1" and "approval" in what:
+                rec = next((x / "p-intent/corpus-approval").iterdir())
+                rec.write_text(rec.read_text() + "x")
+            elif rule == "C-S5":
+                TestCorpusSafeToStage.set_cell(self, x, row["id"], "status", "staged")
             elif rule == "C-S1" and "invented" in what:
                 t = store / f"{row['id']}.txt"
                 t.write_text(" ".join(f"Rule {i}: toyguard must deny {i}." for i in range(150)) + "\n")
@@ -2455,7 +3050,8 @@ class TestCorpusCanaries(CorpusBase):
             elif rule == "C-S7":
                 cf = x / "p-intent/candidates.tsv"
                 cf.write_text(cf.read_text() + "C99\tD1\t§1\ttoyguard must deny.\n")
-        self.assertEqual(rules, ["C-S0", "C-S0", "C-S1", "C-S1", "C-S2", "C-S2", "C-S3", "C-S3", "C-S3", "C-S4", "C-S7"])
+        self.assertEqual(rules, ["C-S0", "C-S0", "C-S1", "C-S1", "C-S1", "C-S2", "C-S2", "C-S3", "C-S3", "C-S3", "C-S4",
+                                 "C-S5", "C-S7"])
         for i, (rule, what) in enumerate(rows):
             x = self.tmp / f"canary-{i}-{rule}"
             shutil.copytree(base, x, symlinks=True)
