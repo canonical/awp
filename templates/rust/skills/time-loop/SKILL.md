@@ -292,11 +292,14 @@ C side: 158k characters in one session; single `notes` fields reach 4 853 charac
   reading the spill file is re-running the command with a narrower filter.
 - **Gate a subagent delivery with `bin/check-delivery <cycle>`** before reading anything it
   claims: one line, read-only, checks that the report exists, the logs are non-empty and the
-  commit is present (on the C side c191 reported DELIVERED with none of the three, and
-  establishing that cost ~540 log lines). When several reports are headed with the cycle
+  report was committed under a subject naming the cycle (on the C side c191 reported DELIVERED
+  with none of the three, and establishing that cost ~540 log lines). **Commit the thread's
+  report under the cycle's id (`c<n>: ...`) before the gate**: an uncommitted report reads
+  NOT-DELIVERED, alone or beside others. When several reports are headed with the cycle
   (parallel threads), it checks every one, fail-closed: `c<n> NOT-DELIVERED k/m`, exit 1, names
   each report that is a stub, has no non-empty log or is in no commit naming the cycle. Gate one
-  thread on its own with `bin/check-delivery <cycle> --dir <unit>`.
+  thread on its own with `bin/check-delivery <cycle> --dir <unit>` (its report must be headed
+  with the cycle and committed, the same rule).
 
 ## 5. Oracles and the ledger
 

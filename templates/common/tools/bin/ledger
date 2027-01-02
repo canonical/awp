@@ -31,6 +31,10 @@ error too (exit 2).
 
 Exit status: 0 = rows printed (or counted), or not yet written — 2 = usage,
 no project root where it looked, or a named ledger that cannot be read.
+The project root is found from the physical path of the current directory,
+so it is not found when the current directory was reached through a symbolic
+link that leaves the project (a linked source tree): the tool then exits 2,
+as anywhere else outside a project.
 
 Examples
   ledger -s RESIDUE -n 20                    # 20 residue rows, default columns
@@ -258,7 +262,11 @@ def main(argv=None):
     out = []
     clipped = 0
     if not args.no_header:
-        out.append("\t".join(columns))
+        # Column 2 is printed under the file's own header cell (`SA#`, or `VO#`
+        # under fips); the other columns under their pinned names.
+        names = [(header[1].strip() or c) if c == "sa" and len(header) == len(COLUMNS) else c
+                 for c in columns]
+        out.append("\t".join(names))
     for fields in shown:
         cells = []
         for i in idxs:

@@ -1451,6 +1451,18 @@ class TestFipsSkill(unittest.TestCase):
             (TEMPLATES / "c/skills/frama-c-monitoring/references/crosswalk-generation.md")
             .read_text()))
 
+    def test_time_loop_gates_a_committed_delivery(self):
+        """bin/check-delivery requires the report to be committed under the
+        cycle's id, one report or several, and under --dir: both skills say to
+        commit before the gate, and how a thread is gated alone."""
+        for lang in ("c", "rust"):
+            text = norm((TEMPLATES / lang / "skills/time-loop/SKILL.md").read_text())
+            for phrase in ("Commit the thread's report under the cycle's id (`c<n>: ...`) before "
+                           "the gate", "`c<n> NOT-DELIVERED k/m`",
+                           "`bin/check-delivery <cycle> --dir <unit>` (its report must be headed "
+                           "with the cycle and committed, the same rule)"):
+                self.assertIn(phrase, text, lang)
+
     def test_time_loop_documents_dir_on_a_fresh_launch(self):
         """The triage of 2027-01-01 (2026-12-31-openssl-fips4-2, launched fresh with
         `--dir=ssl`): `--dir` was documented only as a filter on an existing

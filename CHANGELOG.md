@@ -189,19 +189,27 @@ under that version.
   Still exit 2: no project root where it looked (a wrong directory), and a
   named file that does not exist or cannot be read. Run from a subdirectory
   of the project, it finds the ledger at the project root. `-c vo#` names
-  the second column as `sa#` does.
-- `bin/check-delivery`: when several reports are headed with the cycle
+  the second column as `sa#` does, and the header line shows the file's own
+  cell for it (`SA#`, or `VO#` under fips).
+- `bin/check-delivery`: a delivery counts only when its report was added or
+  changed by a commit whose subject names the cycle, the same rule for one
+  report, for each of several and under `--dir <unit>` (which now also
+  requires the unit's report to be headed with the cycle). Before, any
+  commit naming the cycle was enough, and with several reports only the
+  newest by mtime was checked. With several reports headed with the cycle
   (parallel threads), every one is checked, fail-closed: each must be
-  non-trivial, have non-empty logs and be in a commit naming the cycle (the
-  files of all such commits count), or the line reads `c<n> NOT-DELIVERED
-  k/m`, names each failed report and why, and exits 1. It used to check the
-  newest report by mtime only. The cycle's letter suffix is part of its id
-  on both sides: `c1b` takes neither a report headed `c1` nor a `c1:`
-  commit, `c1` no longer takes a `c1b:` commit, and `c1/1b: ...` names
-  both. A report of a suffixed cycle must now be headed with the suffixed
-  id (`# c191b ...`): one headed `# c191 (b)` or `# Cycle 191-b` is MISSING.
-  Commit files are read NUL-separated (non-ASCII paths) and a merge commit
-  against its first parent.
+  non-trivial, have non-empty logs and be committed, or the line reads
+  `c<n> NOT-DELIVERED k/m`, names each failed report and why, and exits 1;
+  `-v` lists every report. All the commits whose subject names the cycle
+  are read, in one `git log` pass over the branches and HEAD (not the stash
+  or other refs), however many there are; a commit body that mentions the
+  cycle does not count. The cycle's letter suffix is part of its id on both
+  sides: `c1b` takes neither a report headed `c1` nor a `c1:` commit, `c1`
+  no longer takes a `c1b:` commit, and `c1/1b: ...` names both. A report
+  of a suffixed cycle must now be headed with the suffixed id (`# c191b
+  ...`): one headed `# c191 (b)` or `# Cycle 191-b` is MISSING. Commit
+  files are read NUL-separated (non-ASCII paths) and a merge commit against
+  its first parent.
 - `time-loop` (C, Rust, both READMEs): `--dir` on a fresh launch is
   documented (a new campaign, scoped from its first cycle); the skills'
   `check-delivery` gate says how parallel threads are checked and that one
