@@ -26,9 +26,11 @@ start=$SECONDS
 rc=0
 (cd "$W/creusot" && cargo test --test ui -- --quiet) > "$LOG" 2>&1 || rc=$?
 echo "ui suite: exit $rc, $((SECONDS - start)) s" >> "$LOG"
-grep -ao 'tests/[^ ]*\.rs: failure' "$LOG" | sed 's/: failure$//' | LC_ALL=C sort -u > "$W/ui-failed.txt" || true
+# The suite colours its output: read a copy without the escape sequences.
+sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$LOG" > "$W/ui-suite.txt"
+grep -ao '^tests/[^ ]*\.rs: failure$' "$W/ui-suite.txt" | sed 's/: failure$//' | LC_ALL=C sort -u > "$W/ui-failed.txt" || true
 grep -v '^#' "$HERE/tests/ui-expected.txt" | cut -f1 | LC_ALL=C sort -u > "$W/ui-expected.txt"
-if ! grep -q 'creusot-std... ok' "$LOG"; then
+if ! grep -qx 'Translating creusot-std\.\.\. ok' "$W/ui-suite.txt"; then
     echo "FAIL: creusot-std's translation differs from its goldens (see $LOG)"; exit 1
 fi
 if cmp -s "$W/ui-failed.txt" "$W/ui-expected.txt"; then
