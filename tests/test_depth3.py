@@ -1341,16 +1341,196 @@ class TestCorpusCarried(CorpusBase):
         self.assertEqual(len(docs), self.M["MAX_WIKI_PAGES"])
         self.assertNotIn("big.bin", names)
         self.assertEqual(names[0], "Huge.md")
-        self.assertEqual(len(docs[0][2]), self.M["MAX_BYTES"] + 65536 - (self.M["MAX_BYTES"] % 65536) or len(docs[0][2]))
-        self.assertLessEqual(len(docs[0][2]), self.M["MAX_BYTES"] + 65536)
-        self.assertGreater(len(docs[0][2]), self.M["MAX_BYTES"])
-        self.assertLess(budget.bytes, 30 * 1024 * 1024, "the binary and the rest of the page never came")
+        self.assertEqual(len(docs[0][2]), self.M["MAX_BYTES"] + 1, "at most the bound and one byte are kept")
+        self.assertLess(budget.bytes, 30 * 1024 * 1024, "the binary never came")
+        self.assertGreater(budget.bytes, 200 * 1000, "the download of the pages counts in the budget")
 
     def test_corpus_age_flag(self):
         r = self.autowp("--c", "--driver", "cc", "--harness", "none", "--depth-format", "3", "--corpus-age", "7", "no")
         self.assertEqual(r.returncode, 2)
         d, _ = self.gen("zqx-age", "--depth-format", "3", "--corpus-age", "30")
         self.assertEqual(json.loads((d / "config/auto-wp.json").read_text())["corpus_age"], 30)
+
+
+class TestCorpusReview163(CorpusBase):
+    """Review 1 of #163: the spellings of a name, the floor, the wiki's
+    download, the crawl of a directory seed, ctags, the licence of a staged
+    text."""
+
+    M = corpus_module()
+    NAMES3 = ["aa_change_hat", "aa_profile", "kmalloc"]
+    SPELLINGS = ("the task calls aa\\_change\\_hat with the token",
+                 "see \\fBaa_change_hat\\fP(2) for the call", "see \\fIaa_change_hat\\fR for it",
+                 "the words here name aa&#95;change&#95;hat in a paragraph of twenty words or so, as text does",
+                 "inline aa_<b>change</b>_hat here", "zero aa_change\u200b_hat width",
+                 "joiner aa_change\u2060_hat", "soft aa_\u00adchange_hat hyphen", "wide aa\uff3fchange\uff3fhat",
+                 "wide \uff41\uff41_change_hat", "a call `kmalloc`(size) here", "a call **kmalloc**(size) here",
+                 "the aa_profiles of a task", "the __aa_change_hat helper", "AA_CHANGE_HAT in capitals")
+
+    def test_spellings_through_leaks(self):
+        pats = self.M["name_patterns"](self.NAMES3)
+        for para in self.SPELLINGS:
+            with self.subTest(para=para):
+                self.assertIsNotNone(self.M["leaks"](para, pats))
+        for diff in (" --- a/f.c +++ b/f.c @@ -1 +1 @@ -int x +int y", "    --- a/f.c\n    +++ b/f.c"):
+            with self.subTest(diff=diff):
+                self.assertEqual(self.M["leaks"](diff, pats), "shape")
+        self.assertIsNone(self.M["leaks"]("a profile may change its hat", pats))
+
+    def test_spellings_through_cs3(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        rows = self.corpus(d)
+        row = next(r for r in rows if r["status"] == "quarantined unscreened")
+        f = d / f"p-intent/corpus/{row['id']}.staged.txt"
+        clean = f.read_text()
+        for para in self.SPELLINGS:
+            with self.subTest(para=para):
+                f.write_text(clean + "\n" + para + "\n")
+                text = (d / "p-intent/CORPUS.tsv").read_text()
+                cur = next(r["staged-sha256"] for r in self.corpus(d) if r["id"] == row["id"])
+                (d / "p-intent/CORPUS.tsv").write_text(text.replace(cur, hashlib.sha256(f.read_bytes()).hexdigest()))
+                self.assertIn(f"FAIL C-S3 {row['id']}: name in staged text", self.lint(d).stdout)
+
+    def test_title_and_locator(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        lines = (d / "p-intent/CORPUS.tsv").read_text().split("\n")
+        head = lines[0].split("\t")
+        cells = [dict(zip(head, l.split("\t"))) for l in lines[1:] if l]
+        cells[0]["title"] = "aa_change_hat(2)"
+        cells[1]["locator"] = "git:https://gitlab.com/toyguard/toyguard.wiki.git@" + "c" * 40 + ":aa_profile.md"
+        (d / "p-intent/CORPUS.tsv").write_text("\n".join(["\t".join(head)] + ["\t".join(c[k] for k in head)
+                                                                          for c in cells]) + "\n")
+        self.filter(d, "\n".join(self.NAMES3) + "\n")
+        by = {r["id"]: r for r in self.corpus(d)}
+        self.assertEqual(by[cells[0]["id"]]["title"], "[redacted]")
+        self.assertEqual(by[cells[1]["id"]]["status"], "quarantined name-in-locator")
+        text = (d / "p-intent/CORPUS.tsv").read_text().replace("[redacted]", "aa_change_hat(2)")
+        (d / "p-intent/CORPUS.tsv").write_text(text)
+        self.assertIn(f"FAIL C-S3 {cells[0]['id']}: name in the title or the locator", self.lint(d).stdout)
+
+    def test_floor_never_lowered(self):
+        """A pinned floor of 300: an invalid or lower CC_CORPUS_MIN ends the lint
+        with exit 2, never a PASS on the default floor (finding 2)."""
+        d = self.project()
+        m = json.loads((d / "config/auto-wp.json").read_text())
+        m["corpus_min"] = 300
+        (d / "config/auto-wp.json").write_text(json.dumps(m))
+        e = self.tmp / "zqx-floor"
+        shutil.copytree(d, e, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        self.git(e, "init", "-q", "-b", "main")
+        self.git(e, "add", "-A")
+        self.git(e, "commit", "-qm", "generated, with a floor of 300")
+        readme = e / "src/toyguard/README.md"
+        self.add_tree_file(e, "toyguard/README.md", readme.read_text() + "\n\n" + " ".join(
+            f"Rule {i}: toyguard must deny request {i}." for i in range(1, 120)) + "\n")
+        self.assertEqual(self.run_in(e, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(e)
+        self.assertEqual(self.run_in(e, "bin/cc-corpus.sh", "verify", "p", "--refetch").returncode, 0)
+        r = self.lint(e)
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stdout, r"FAIL C-S7 corpus: \d+ candidate sentences \(under 300\)")
+        for bad in ("5", "abc", "", "299"):
+            with self.subTest(bad=bad):
+                r = self.lint(e, CC_CORPUS_MIN=bad)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertNotIn("corpus: PASS", r.stdout)
+        self.assertEqual(self.lint(e, CC_CORPUS_MIN="300").returncode, 1)
+
+    def test_wiki_page_over_the_bound_is_not_downloaded(self):
+        """A page whose packfile is larger than the size limit: the fetch of
+        its blob is stopped by the limit, and the page gives no bytes; what
+        came counts in the budget (finding 3)."""
+        import base64
+        work = self.tmp / "wiki-rand"
+        work.mkdir()
+        (work / "Random.md").write_bytes(base64.b64encode(os.urandom(24 * 1024 * 1024)))
+        (work / "Small.md").write_text("# Small\n" + "word " * 300)
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True, env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/g/r.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        self.git(repo, "config", "uploadpack.allowFilter", "true")
+        import datetime as dt
+        saved = dict(os.environ)
+        try:
+            os.environ["CC_CORPUS_FORGE"] = f"file://{forge}"
+            budget = self.M["Budget"]()
+            docs = self.M["wiki_documents"]("https://gitlab.com/g/r.wiki.git",
+                                            dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc), budget)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        by = {n: b for _, n, b in docs}
+        self.assertEqual(by["Random.md"], b"", "the limit stopped the download")
+        self.assertIn(b"word", by["Small.md"])
+        self.assertGreater(budget.bytes, 0)
+        self.assertLess(budget.bytes, self.M["MAX_BYTES"] + 2 * self.M["FSIZE_SLACK"])
+
+    def test_crawl_of_a_directory_seed(self):
+        self.assertEqual(self.M["crawl_links"]("https://x.org/docs", ["/docs/ok.html", "/docs/%2e%2e/secret/g.html",
+                                                                     "/secret/h.html", "/o.html"]),
+                         ["https://x.org/docs/ok.html"])
+        site = "https://toyguard.example.org"
+        page = b"<!doctype html><html><body><p>" + b"word " * 500 + b"</p><a href=\"/docs/ok.html\">a</a>" + \
+               b"<a href=\"/secret/h.html\">b</a></body></html>"
+        caps = {f"{site}/docs": {SNAPSHOT: page}, f"{site}/docs/ok.html": {SNAPSHOT: page},
+                f"{site}/secret/h.html": {SNAPSHOT: page}}
+        a = Archive(caps)
+        self.addCleanup(a.close)
+        d = self.project("--target-public", "--corpus-seed", f"K1={site}/docs/")
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p", CC_CORPUS_ARCHIVE=a.url).returncode, 0)
+        self.assertTrue([h for h in a.hits if "docs/ok.html" in h])
+        self.assertFalse([h for h in a.hits if "secret/h.html" in h], "outside the seed's directory")
+
+    def stub_ctags(self, behaviour):
+        fbin = self.tmp / f"ctags-{behaviour}"
+        fbin.mkdir()
+        (fbin / "ctags").write_text(f"""#!/bin/sh
+[ "$1" = --version ] && {{ echo "Universal Ctags 6.0.0"; exit 0; }}
+printf '%s\\n' "$@" > '{fbin}/argv'
+case {behaviour} in
+  ok) echo "tg_check function 3 toyguard/main.c static int tg_check(void)"; echo "TG_MAX macro 1 toyguard/main.c #define TG_MAX 4" ;;
+  fail) echo "tg_check function 3 toyguard/main.c static int tg_check(void)"; echo "ctags: broken" >&2; exit 1 ;;
+  empty) ;;
+esac
+""")
+        (fbin / "ctags").chmod(0o755)
+        return fbin
+
+    def test_names_with_a_stub_ctags(self):
+        """Runs everywhere (finding 6): the arguments, the exit code, and C files
+        with no tag."""
+        d = self.project()
+        self.add_tree_file(d, "toyguard/main.c", "static int tg_check(void) { return 0; }\n")
+        for behaviour, rc in (("ok", 0), ("fail", 1), ("empty", 1)):
+            fbin = self.stub_ctags(behaviour)
+            with self.subTest(behaviour=behaviour):
+                r = self.run_in(d, "bin/cc-corpus.sh", "names", "p", PATH=f"{fbin}:{os.environ['PATH']}")
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                self.assertIn("--options=NONE", (fbin / "argv").read_text())
+                if rc == 0:
+                    names = (d / "p-cc7/repro/names.txt").read_text().split()
+                    for n in ("tg_check", "TG_MAX", "main.c", "main"):
+                        self.assertIn(n, names)
+
+    def test_staged_text_of_unknown_licence_is_ignored(self):
+        d = self.project()
+        self.assertEqual(self.run_in(d, "bin/cc-corpus.sh", "fetch", "p").returncode, 0)
+        self.filter(d)
+        ign = (d / "p-intent/corpus/.gitignore").read_text()
+        for r in self.corpus(d):
+            if r["license"] not in ("open", "public-domain") and r["staged-sha256"] != "-":
+                self.assertIn(f"/{r['id']}.staged.txt\n", ign)
+        r = subprocess.run(["git", "status", "--porcelain", "--", "p-intent/corpus"], cwd=str(d), capture_output=True,
+                           text=True)
+        self.assertNotIn(".staged.txt", r.stdout)
 
 
 class TestFormat3Scope(Base):
