@@ -166,10 +166,10 @@ parts:
       c["profile"] = [p for p in c.get("profile", []) if p["prover"].rstrip("@") not in drop]
       json.dump(c, open(f, "w"), indent=2)
       PY
-      for p in $DROP; do
-          ! grep -q "\"$p" "$CREUSOT_DATA_HOME/why3find.json" || { echo "$p left in why3find.json"; exit 1; }
-          [ ! -e "$CREUSOT_DATA_HOME/bin/$p" ] && [ ! -L "$CREUSOT_DATA_HOME/bin/$p" ] \
-              || { echo "$p left in $CREUSOT_DATA_HOME/bin"; exit 1; }
+      for prover in $DROP; do
+          ! grep -q "\"$prover" "$CREUSOT_DATA_HOME/why3find.json" || { echo "$prover left in why3find.json"; exit 1; }
+          [ ! -e "$CREUSOT_DATA_HOME/bin/$prover" ] && [ ! -L "$CREUSOT_DATA_HOME/bin/$prover" ] \
+              || { echo "$prover left in $CREUSOT_DATA_HOME/bin"; exit 1; }
       done
 
       # 5. cargo-creusot out of $CARGO_HOME/bin (which becomes the seed).
@@ -271,10 +271,10 @@ parts:
           mkdir -p "$R/share/licenses/cvc4"
           cp "$V/licenses/cvc4/COPYING" "$V/licenses/cvc4/NOTICE.md" "$R/share/licenses/cvc4/"
       fi
-      for p in $(tr '|' '\n' < "$R/share/provers" | cut -d' ' -f1); do
-          [ "$p" = alt-ergo ] && continue   # files/share/licenses/alt-ergo/ (the config part)
-          [ -n "$(find "$R/share/licenses/$p" -type f -size +0 2>/dev/null)" ] \
-              || { echo "no licence file for $p"; exit 1; }
+      for prover in $(tr '|' '\n' < "$R/share/provers" | cut -d' ' -f1); do
+          [ "$prover" = alt-ergo ] && continue   # files/share/licenses/alt-ergo/ (the config part)
+          [ -n "$(find "$R/share/licenses/$prover" -type f -size +0 2>/dev/null)" ] \
+              || { echo "no licence file for $prover"; exit 1; }
       done
 
       {
