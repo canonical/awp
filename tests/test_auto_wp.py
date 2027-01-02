@@ -2605,6 +2605,97 @@ class TestCampaignTools(AutoWpTestCase):
         r = self.tool(project, "check-delivery", "c1")
         self.assertIn("'c1/1b: both reported' (+1)", r.stdout)
 
+    def test_check_delivery_accepts_the_cycle_token_anywhere_in_the_subject(self):
+        """A fips loop wrote `time-loop openssl c25: ...` for the commit holding
+        c25's report: the cycle is named by the token `c25` anywhere in the
+        subject, not only at its start. `c250`, `c25b` and `abc25` do not name
+        c25; a range names only its written ends; `cycle 25` still does."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        for i, subject in enumerate(("time-loop openssl c25: wave 2 post", "rmf: c25 proved",
+                                     "[c25] proved", "fips(C25): proved", "c24, c25: both")):
+            with self.subTest(subject=subject):
+                unit = self.thread(campaign, f"u{i}", "c25")
+                self.commit(project, subject)
+                r = self.tool(project, "check-delivery", "25", "--dir",
+                              str(unit.relative_to(campaign)))
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertIn(f"{subject[:60]!r}", r.stdout)
+        # Not the cycle: a longer number, a suffixed id, a longer word, a range's middle.
+        other = self.generate("c", name="tokens-other")
+        oc = other / "xnu-analysis-acsl"
+        self.ledger_rows(oc)
+        for cycle, subject in (("25", "c250: later"), ("25", "c25b: retry"),
+                               ("25", "abc25 tuned"), ("13", "c12-c14: batch")):
+            with self.subTest(subject=subject):
+                self.commit(other, subject)
+                r = self.tool(other, "check-delivery", cycle)
+                self.assertIn("commit MISSING", r.stdout)
+        for cycle in ("12", "14"):
+            r = self.tool(other, "check-delivery", cycle)
+            self.assertIn("'c12-c14: batch'", r.stdout)
+
+    def test_check_delivery_keeps_a_path_that_is_not_utf8(self):
+        """A cycle commit that also adds a file whose name is not UTF-8 (a
+        Latin-1 test vector of the code under study) is read, not a crash."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "a", "c1")
+        blob = subprocess.run(["git", "-C", str(project), "hash-object", "-w", "--stdin"],
+                              input=b"latin-1\n", check=True, timeout=60,
+                              capture_output=True).stdout.decode().strip()
+        subprocess.run([b"git", b"-C", os.fsencode(project), b"update-index", b"--add",
+                        b"--cacheinfo", b"100644," + blob.encode() + b",vectors/f\xe9.txt"],
+                       check=True, timeout=60, capture_output=True)
+        # Stage the unit only: `add -A` would drop the index-only vector again.
+        self.commit(project, "c1: a proved, with a Latin-1 vector", str(campaign / "units/a"))
+        names = subprocess.run(["git", "-C", str(project), "show", "--name-only", "-z",
+                                "--pretty=format:", "HEAD"], check=True, timeout=60,
+                               capture_output=True).stdout
+        self.assertIn(b"vectors/f\xe9.txt", names)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("c1 DELIVERED", r.stdout)
+
+    def test_check_delivery_says_when_git_fails(self):
+        """A campaign directory outside any repository: the line says git failed,
+        not that no commit names the cycle."""
+        project = self.generate("c")
+        alone = self.tmp / "no-repo"
+        campaign = alone / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "a", "c1")
+        env = dict(os.environ, AUTOWP_PROJECT_DIR=str(alone), GIT_CEILING_DIRECTORIES=str(self.tmp))
+        r = subprocess.run([sys.executable, str(project / "bin/check-delivery"), "1"],
+                           cwd=str(alone), capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("commit UNREAD", r.stdout)
+        self.assertIn("git failed, commits not read", r.stdout)
+        self.assertNotIn("no commit naming", r.stdout)
+
+    def test_check_delivery_dir_takes_a_unit_name_and_any_report_file(self):
+        """`--dir a` under C means `units/a`; a unit's report may be
+        `REPORT-c3.md`, as the cycle-wide search already accepts."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        unit = self.thread(campaign, "a", "c3")
+        (unit / "REPORT.md").rename(unit / "REPORT-c3.md")
+        (unit / "REPORT.md").write_text("# c2 - the earlier cycle\n" + "x" * 1000)
+        self.commit(project, "c3: a proved")
+        r = self.tool(project, "check-delivery", "3", "--dir", "a")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("report units/a/REPORT-c3.md", r.stdout)
+
     def test_check_delivery_finds_a_rust_campaign(self):
         """No `units/` under Rust, so reports are looked for in the campaign itself."""
         project = self.generate("rust")

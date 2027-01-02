@@ -496,6 +496,11 @@ the last `deadline=` line is void); and each cycle's log entry starts
      committed under a subject naming the cycle (c191 reported DELIVERED with none of the three, and
      establishing that cost ~540 log lines). **Commit the thread's report under the cycle's id
      (`c<n>: ...`) before the gate**: an uncommitted report reads NOT-DELIVERED, alone or beside others.
+     The coordinator makes that commit, staging the unit's report and logs only. It is not the
+     checkpoint: no push, and the checkpoint's gates still run at the cycle boundary as before. Under
+     `cc` its subject keeps the checkpoint form `cc: cycle <n>`, which the tool accepts. A subject names
+     the cycle through the token `c<n>` anywhere in it (`[c3] ...`, `rmf: c3 proved`) or `cycle <n>`;
+     a range or a list names only the ids written in it (`c12-c14` is not c13).
      When several reports are headed with the cycle (parallel threads), it checks every one, fail-closed:
      `c<n> NOT-DELIVERED k/m`, exit 1, names each report that is a stub, has no non-empty log or is in
      no commit naming the cycle. Gate one thread on its own with `bin/check-delivery <cycle> --dir <unit>`

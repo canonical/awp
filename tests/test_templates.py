@@ -1460,8 +1460,13 @@ class TestFipsSkill(unittest.TestCase):
             for phrase in ("Commit the thread's report under the cycle's id (`c<n>: ...`) before "
                            "the gate", "`c<n> NOT-DELIVERED k/m`",
                            "`bin/check-delivery <cycle> --dir <unit>` (its report must be headed "
-                           "with the cycle and committed, the same rule)"):
+                           "with the cycle and committed, the same rule)",
+                           "The coordinator makes that commit, staging the unit's report and logs "
+                           "only. It is not the checkpoint: no push",
+                           "a range or a list names only the ids written in it"):
                 self.assertIn(phrase, text, lang)
+        self.assertIn("Under `cc` its subject keeps the checkpoint form `cc: cycle <n>`",
+                      norm((TEMPLATES / "c/skills/time-loop/SKILL.md").read_text()))
 
     def test_time_loop_documents_dir_on_a_fresh_launch(self):
         """The triage of 2027-01-01 (2026-12-31-openssl-fips4-2, launched fresh with

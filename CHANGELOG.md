@@ -203,7 +203,18 @@ under that version.
   `-v` lists every report. All the commits whose subject names the cycle
   are read, in one `git log` pass over the branches and HEAD (not the stash
   or other refs), however many there are; a commit body that mentions the
-  cycle does not count. The cycle's letter suffix is part of its id on both
+  cycle does not count. A subject names cycle 3 through the token `c3`
+  anywhere in it, in any case, outside a longer word or number (`c3: ...`,
+  `[c3] ...`, `rmf: c3 proved`, `time-loop X c3: ...`), or through
+  `cycle 3` (`cc: cycle 3`); before, `c3` counted only at the start.
+  `c03`, `cycle-3` and `cycles 3-4` do not name cycle 3, and a range or a
+  list names only the ids written in it (`c12-c14:` names c12 and c14,
+  not c13). A path that is not UTF-8 in a cycle commit is read instead of
+  crashing the tool, and a git failure reads `commit UNREAD | git failed
+  ...` instead of "no commit naming" the cycle. `--dir <name>` under C
+  means `units/<name>`, and takes the unit's `REPORT*.md` as the
+  cycle-wide search does. The commit check compares paths: a report
+  rewritten after its commit still counts as committed. The cycle's letter suffix is part of its id on both
   sides: `c1b` takes neither a report headed `c1` nor a `c1:` commit, `c1`
   no longer takes a `c1b:` commit, and `c1/1b: ...` names both. A report
   of a suffixed cycle must now be headed with the suffixed id (`# c191b
