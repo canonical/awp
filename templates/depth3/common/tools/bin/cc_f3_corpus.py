@@ -36,13 +36,16 @@ Environment:
 
 import datetime
 import hashlib
+import html
 import html.parser
 import ipaddress
 import json
 import os
 import posixpath
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -92,6 +95,8 @@ MAX_TEXT = 2 * 1024 * 1024
 MIN_WORDS = 150
 MAX_CRAWL = 200
 MAX_WIKI_PAGES = 200
+# The size limit of a file git writes: a packfile of one page of the bound.
+FSIZE_SLACK = 1024 * 1024
 BLOCKED_KEPT = 4096
 # The budget of one fetch (spec 3.3 gives the per-document bounds; these
 # bound the whole): requests, bytes, and wall time.
@@ -548,7 +553,10 @@ def crawl_links(base, links):
     """The links of a seed page under the seed's path prefix, one level."""
     b = urllib.parse.urlsplit(base)
     _, bhost, bpath, _ = canonical(base)
-    prefix = (bpath if base.endswith("/") else bpath.rsplit("/", 1)[0]).rstrip("/") + "/"
+    last = bpath.rsplit("/", 1)[-1]
+    # A seed whose last segment has no extension is a directory: normal_url
+    # has removed its trailing slash (review 1 of #163, finding 4).
+    prefix = (bpath if base.endswith("/") or (last and "." not in last) else bpath.rsplit("/", 1)[0]).rstrip("/") + "/"
     out = []
     for h in links:
         u = normal_url(urllib.parse.urljoin(base, h))
@@ -588,7 +596,7 @@ def git_env(cwd, lazy=True):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0",
                GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", HOME=cwd,
-               GIT_CEILING_DIRECTORIES=os.path.dirname(os.path.abspath(cwd)))
+               GIT_CEILING_DIRECTORIES=os.path.dirname(os.path.abspath(cwd)), LC_ALL="C", LANG="C")
     if not lazy:
         env["GIT_NO_LAZY_FETCH"] = "1"
     return env
@@ -601,34 +609,66 @@ def git_options():
     return proto + ["-c", "http.followRedirects=false", "-c", "credential.helper="]
 
 
+def git_limits():
+    """In the child: no file it writes may pass the size bound by much (a
+    packfile of one page included), and it leads its own process group."""
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_BYTES + FSIZE_SLACK, MAX_BYTES + FSIZE_SLACK))
+
+
+def git_run(args, cwd, lazy=True, seconds=300):
+    """git in its own process group, with the size limit, killed with its
+    whole group at the deadline. (returncode, stdout, stderr); returncode
+    None at the deadline."""
+    p = subprocess.Popen(["git", *git_options(), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         stdin=subprocess.DEVNULL, cwd=cwd, env=git_env(cwd, lazy), start_new_session=True,
+                         preexec_fn=git_limits)
+    try:
+        out, err = p.communicate(timeout=seconds)
+        return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        return None, b"", b"timeout"
+
+
+class GitResult:
+    def __init__(self, rc, out, err):
+        self.returncode, self.stdout, self.stderr = (rc if rc is not None else -9), out, err
+
+
 def git_neutral(*args, cwd, lazy=True):
     """git with no configuration of the user, the system or an enclosing
     repository, no GIT_CONFIG_* variable, HTTPS only (file: too for the
-    tests' forge), no redirect, no credential, from a directory of its own;
-    with lazy=False a partial clone fetches nothing it lacks."""
-    return subprocess.run(["git", *git_options(), *args], capture_output=True, cwd=cwd, env=git_env(cwd, lazy),
-                          stdin=subprocess.DEVNULL, timeout=300)
+    tests' forge), no redirect, no credential, from a directory of its own,
+    in C messages; with lazy=False a partial clone fetches nothing it lacks.
+    Each call is bounded in time (its whole process group) and in the size
+    of a file it writes."""
+    return GitResult(*git_run(list(args), cwd, lazy))
+
+
+def dir_bytes(d):
+    total = 0
+    for root, _, files in os.walk(d):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total
 
 
 def git_blob(sha1, cwd, budget=None):
-    """The bytes of one blob through a pipe that stops at MAX_BYTES + 1, or
-    None; what is read counts in the budget."""
-    p = subprocess.Popen(["git", *git_options(), "cat-file", "blob", sha1], stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=cwd, env=git_env(cwd))
-    chunks, n, end = [], 0, time.monotonic() + DOC_SECONDS
-    try:
-        while n <= MAX_BYTES and time.monotonic() < end:
-            b = p.stdout.read(65536)
-            if not b:
-                break
-            chunks.append(b)
-            n += len(b)
-    finally:
-        p.kill()
-        p.wait()
+    """The bytes of one blob, or None. The fetch of a missing blob runs under
+    the size limit and the deadline of git_run; what it adds to the clone
+    counts in the budget (the download, not what is read); at most
+    MAX_BYTES + 1 bytes are kept."""
+    before = dir_bytes(cwd)
+    rc, out, _ = git_run(["cat-file", "blob", sha1], cwd, seconds=DOC_SECONDS)
     if budget is not None:
-        budget.bytes += n
-    return b"".join(chunks)
+        budget.bytes += max(0, dir_bytes(cwd) - before)
+    if rc != 0:
+        return None
+    return out[:MAX_BYTES + 1]
 
 
 def clone_url(url):
@@ -655,6 +695,8 @@ def wiki_documents(url, before, budget=None):
             if git_neutral("ls-remote", src, cwd=d).returncode != 0:
                 return "no-resolution"
             c = git_neutral("clone", "-q", "--bare", "--filter=blob:none", src, f"{d}/w", cwd=d)
+            if budget is not None:
+                budget.bytes += dir_bytes(f"{d}/w")
             if c.returncode != 0 or b"filtering not recognized" in c.stderr:
                 return "no-resolution"
             r = git_neutral("rev-list", "-1", f"--before={before.isoformat()}", "HEAD", cwd=f"{d}/w", lazy=False)
@@ -672,7 +714,7 @@ def wiki_documents(url, before, budget=None):
                 if budget is not None and budget.spent():
                     break
                 data = git_blob(blob, f"{d}/w", budget)
-                out.append((commit, name, data))
+                out.append((commit, name, data if data is not None else b""))
             return out
         except subprocess.TimeoutExpired:
             return "timeout"
@@ -737,10 +779,18 @@ class Record:
         self.p["corpus"].write_text(body, encoding="utf-8")
         # Only documents of an open licence, or in the public domain, are
         # committed; the others stay local.
-        keep = [f"{r['id']}.{x}" for r in self.rows if r["license"] not in ("open", "public-domain")
-                for x in ("bytes", "txt")]
-        if self.p["store"].is_dir():
-            (self.p["store"] / ".gitignore").write_text("".join(f"/{k}\n" for k in keep))
+        write_gitignore(str(self.p["dir"])[:-len("-intent")], self.rows)
+
+
+def write_gitignore(prefix, rows):
+    """Only documents of an open licence, or in the public domain, are
+    committed (spec 3.2): the bytes, the text and the staged text of the
+    others stay local."""
+    store = paths(prefix)["store"]
+    keep = [f"{r['id']}.{x}" for r in rows if r["license"] not in ("open", "public-domain")
+            for x in ("bytes", "txt", "staged.txt")]
+    if store.is_dir():
+        (store / ".gitignore").write_text("".join(f"/{k}\n" for k in keep))
 
 
 def document(rec, cls, locator, data, seed):
@@ -1031,7 +1081,8 @@ def lint(api, prefix):
 
 # --- the leak filter, the candidates (revision 3) -------------------------------
 
-CODE_SHAPE = re.compile(r"#\s*include\b|^(\+\+\+|---|@@) |->|\bstruct \w+ \*", re.M)
+CODE_SHAPE = re.compile(r"#\s*include\b|^\s*(\+\+\+|---|@@) |(^|\s)(\+\+\+|---) [ab]/|->|\bstruct \w+ \*", re.M)
+ROFF_FONT = re.compile(r"\\f(\[[^\]]*\]|\(..|.)")
 CANDIDATE = re.compile(r"\b(must|shall|never|always|only|cannot|may not|unless|at most|at least)\b"
                        r"|\b(den(y|i)|refus|reject|permit|allow|requir|restrict|confin|enforc|mediat|guarant"
                        r"|ensur|prevent|privileg|fail)\w*", re.I)
@@ -1058,13 +1109,21 @@ def make_names(api, prefix):
     if v is None or "Universal Ctags" not in v.stdout:
         die("names: Universal Ctags is not installed (ctags --version names it); the filter needs the list", 1)
     root = os.path.join(src, scope)
-    r = subprocess.run(["ctags", "-x", "--languages=C", "--map-C=+.h", "--kinds-C=+defgmpstuvx", "-R", root],
-                       capture_output=True, text=True)
-    out = {l.split()[0] for l in r.stdout.split("\n") if l.split()}
+    # --options=NONE: no .ctags.d of the project or of the user shapes the list.
+    r = subprocess.run(["ctags", "--options=NONE", "-x", "--languages=C", "--map-C=+.h",
+                        "--kinds-C=+defgmpstuvx", "-R", root], capture_output=True, text=True)
+    if r.returncode != 0:
+        die(f"names: ctags exited {r.returncode}: {r.stderr.strip()[:200]}", 1)
+    tags = {l.split()[0] for l in r.stdout.split("\n") if l.split()}
+    out = set(tags)
+    c_files = 0
     for dirpath, _, files in os.walk(root):
         for f in files:
             out.add(f)
             out.add(os.path.splitext(f)[0])
+            c_files += f.endswith((".c", ".h"))
+    if c_files and not tags:
+        die(f"names: {c_files} C files under {root} and no tag from ctags: the list would hold file names only", 1)
     if not out:
         die(f"names: no name found under {root}", 1)
     names_path(prefix).parent.mkdir(parents=True, exist_ok=True)
@@ -1073,24 +1132,47 @@ def make_names(api, prefix):
     return 0
 
 
+def fold(text):
+    """The copy of a text the names are matched on (review 1 of #163): the way
+    Markdown, roff and HTML write an identifier, undone. The text and its
+    digests stay as they are. A look-alike of another script (a Cyrillic `а`)
+    is not folded: it is for the screener."""
+    t = html.unescape(text)
+    t = unicodedata.normalize("NFKC", t)
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Cf")
+    t = ROFF_FONT.sub("", t)
+    t = re.sub(r"<[^>\n]+>", "", t)
+    t = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", t)
+    return t.replace("*", "").replace("`", "")
+
+
 def name_patterns(names):
-    """(a regex of the names with an underscore as whole words, a regex of any
-    name followed by `(`), or None for an empty list."""
+    """(a regex of the names with an underscore, as words or as the start of a
+    longer word, with any underscores before them; a regex of any name
+    followed by `(`), or None for an empty list. Both are matched on fold()."""
     under = sorted((n for n in names if "_" in n), key=len, reverse=True)
     allnames = sorted(names, key=len, reverse=True)
-    u = re.compile(r"(?<![\w])(" + "|".join(map(re.escape, under)) + r")(?![\w])") if under else None
+    u = re.compile(r"(?<![A-Za-z0-9])_*(" + "|".join(map(re.escape, under)) + r")", re.I) if under else None
     call = re.compile(r"(?<![\w])(" + "|".join(map(re.escape, allnames)) + r")\s*\(") if allnames else None
     return u, call
+
+
+def name_in(text, pats):
+    """Whether a listed name is in text, in any spelling fold() undoes."""
+    t = fold(text)
+    return bool((pats[0] and pats[0].search(t)) or (pats[1] and pats[1].search(t)))
 
 
 def leaks(paragraph, pats):
     """Why a paragraph is redacted (spec 3.4), or None."""
     u, call = pats
-    if u and u.search(paragraph):
+    t = fold(paragraph)
+    if u and u.search(t):
         return "name"
-    if call and call.search(paragraph):
+    if call and call.search(t):
         return "call"
-    if CODE_SHAPE.search(paragraph):
+    # The code shapes on the text as written (the fold removes `*`) and folded.
+    if CODE_SHAPE.search(paragraph) or CODE_SHAPE.search(t):
         return "shape"
     words = len(paragraph.split())
     marks = paragraph.count("{") + paragraph.count("}") + paragraph.count(";")
@@ -1143,11 +1225,19 @@ def filtered(api, prefix):
         (store / f"{r['id']}.staged.txt").write_text(staged, encoding="utf-8")
         r["staged-sha256"] = sha(staged.encode())
         r["redacted"] = str(red)
-        r["status"] = "quarantined redacted" if total and red * 100 > 20 * total else "quarantined unscreened"
+        if name_in(r["title"], pats):
+            r["title"] = "[redacted]"
+        if name_in(r["locator"].rsplit("/", 1)[-1].rsplit(":", 1)[-1], pats):
+            # A name of the scope in the file name of a wiki page: the locator
+            # is immutable, so the document is never staged.
+            r["status"] = "quarantined name-in-locator"
+        else:
+            r["status"] = "quarantined redacted" if total and red * 100 > 20 * total else "quarantined unscreened"
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     write_corpus(prefix, rows)
+    write_gitignore(prefix, rows)
     print(f"filter: {', '.join(f'{k} {v}' for k, v in sorted(counts.items())) or 'no text'}; names: scope only "
-          f"({len(names)} names)")
+          f"({len(names)} names; look-alikes of another script are for the screener)")
     return 0
 
 
@@ -1250,8 +1340,11 @@ def lint_filtered(api, prefix, rows):
         text = f.read_text(encoding="utf-8")
         if sha(text.encode()) != r["staged-sha256"]:
             out.append(f"FAIL C-S3 {r['id']}: the staged text is not the one recorded")
-        elif (pats[0] and pats[0].search(text)) or (pats[1] and pats[1].search(text)):
+        elif name_in(text, pats):
             out.append(f"FAIL C-S3 {r['id']}: name in staged text")
+        if r["status"] != "quarantined name-in-locator" and (
+                name_in(r["title"], pats) or name_in(r["locator"].rsplit("/", 1)[-1].rsplit(":", 1)[-1], pats)):
+            out.append(f"FAIL C-S3 {r['id']}: name in the title or the locator")
     # C-S4: the seeds are those the pin and the tree give, and every held row has one.
     sf = paths(prefix)["seeds"]
     have = [l.split("\t") for l in (sf.read_text().split("\n")[1:] if sf.is_file() else []) if l]
@@ -1271,11 +1364,9 @@ def lint_filtered(api, prefix, rows):
             m = re.fullmatch(r"(declared|tree):([1-9][0-9]*)", r["seed"])
             if not m or int(m.group(2)) > len(have) or have[int(m.group(2)) - 1][2:3] != [m.group(1)]:
                 out.append(f"FAIL C-S4 {r['id']}: seed {r['seed']} (no seed row)")
-    # C-S7: relevance.
-    try:
-        lim = limits(api)
-    except SystemExit:
-        lim = dict(DEFAULTS)
+    # C-S7: relevance. An invalid or lower CC_CORPUS_MIN ends the lint (exit 2):
+    # it never falls back to a lower floor.
+    lim = limits(api)
     c, src, scope, name = tree_of(api, prefix)
     words = {w for w in (name, os.path.basename(scope.strip("/"))) if w and w != "."}
     cf = paths(prefix)["dir"] / "candidates.tsv"
