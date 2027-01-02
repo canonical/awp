@@ -2,3 +2,4 @@ revision	pr	kind	what
 1	F1	feature	the switch: markers, the loader contract, fail-closed (no role ready, not complete)
 2	F2a	feature	the corpus: seeds, fetch, locators, normal form; C-S0 to C-S2; depth_format_revision in toe.json
 3	F2b	feature	the leak filter, the candidates, the budget; C-S3, C-S4, C-S7 and the hold corpus-thin; the wiki download bounded; git without an enclosing repository; hosts after NFKC and IDNA
+4	F3a	feature	the corpus made safe to stage: the wiki listing bounded, the filter and the candidates recomputed by the lint, the fold and the seeds tightened

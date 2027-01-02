@@ -54,7 +54,10 @@ A fetched text is `quarantined unfiltered` until filtered; then
 `quarantined unscreened` (it waits for the screener), `quarantined redacted`
 (more than 20% redacted), `quarantined name-in-locator` (a name of the
 scope in its locator, which cannot change), or `deferred` (past the
-budget). `bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to C-S4, C-S7; a
+budget). Only a staged text is ever given to a code-blind session: the
+record `CORPUS.tsv`, its titles and its locators, never. From revision 4 the
+lint makes each filtered text and `candidates.tsv` again from the recorded
+texts, rather than trusting them. `bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to C-S4, C-S7; a
 corpus with fewer than `corpus_min` candidate sentences that name the
 target holds at `corpus-thin`). **In this revision no document of the
 corpus is admissible:** each is `quarantined` or `deferred` until the
