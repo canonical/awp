@@ -38,8 +38,11 @@ under that version.
   the skill pin; an invalid or lower `CC_CORPUS_MIN` ends the lint with
   exit 2. `auto-wp.py --corpus-age DAYS` (at least 14). The wiki download
   is bounded: the top level listed without sizes and without a lazy fetch,
-  at most 200 pages, every git call in its own process group with a
-  deadline and a limit on the files it writes, the growth of the clone
+  at most 200 pages, each page read from git's pipe in chunks that stop at
+  the size bound (a page of any size costs at most the bound in memory;
+  the fetch of revision 2 read a page whole), every git call in its own
+  process group with a deadline and a limit on the files it writes, the
+  growth of the clone
   counted in the fetch budget, a server that ignores the no-blobs filter
   refused, git in C messages and with `GIT_CEILING_DIRECTORIES`. Hosts are
   compared after NFKC and IDNA, `cs.github.com` is denied, a directory

@@ -49,6 +49,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -661,18 +662,62 @@ def dir_bytes(d):
     return total
 
 
+# The bytes read from the pipe of the last blob (for the tests: what is
+# read, not what is kept).
+READ = {"last": 0}
+
+
+def kill_group(p):
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except OSError:
+        # The group ended between the decision and the kill.
+        pass
+
+
+def git_stream(args, cwd, limit, seconds):
+    """(complete, bytes) of git's standard output, read in chunks and never
+    more than limit + 1 bytes: at the bound, or at the deadline (a timer
+    kills the group, so a blocked read returns), the whole process group is
+    killed. complete is True when git ended on its own with status 0. The
+    size limit and the process group are those of git_run."""
+    p = subprocess.Popen(["git", *git_options(), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         stdin=subprocess.DEVNULL, cwd=cwd, env=git_env(cwd), start_new_session=True,
+                         preexec_fn=git_limits)
+    timer = threading.Timer(seconds, kill_group, (p,))
+    timer.start()
+    chunks, n = [], 0
+    try:
+        while n <= limit:
+            b = p.stdout.read(min(65536, limit + 1 - n))
+            if not b:
+                break
+            chunks.append(b)
+            n += len(b)
+        stopped = n > limit
+        if stopped:
+            kill_group(p)
+    finally:
+        timer.cancel()
+        p.stdout.close()
+        p.wait()
+    READ["last"] = n
+    return (not stopped and p.returncode == 0), b"".join(chunks)
+
+
 def git_blob(sha1, cwd, budget=None):
-    """The bytes of one blob, or None. The fetch of a missing blob runs under
-    the size limit and the deadline of git_run; what it adds to the clone
-    counts in the budget (the download, not what is read); at most
-    MAX_BYTES + 1 bytes are kept."""
+    """The bytes of one blob, at most MAX_BYTES + 1, or None. The fetch of a
+    missing blob runs under the size limit on the files git writes, and the
+    page is read from the pipe in chunks that stop at the bound: a page of
+    any size costs at most the bound in memory. What the fetch adds to the
+    clone counts in the budget."""
     before = dir_bytes(cwd)
-    rc, out, _ = git_run(["cat-file", "blob", sha1], cwd, seconds=DOC_SECONDS)
+    complete, out = git_stream(["cat-file", "blob", sha1], cwd, MAX_BYTES, DOC_SECONDS)
     if budget is not None:
         budget.bytes += max(0, dir_bytes(cwd) - before)
-    if rc != 0:
+    if not complete and len(out) <= MAX_BYTES:
         return None
-    return out[:MAX_BYTES + 1]
+    return out
 
 
 def clone_url(url):
@@ -689,9 +734,9 @@ def wiki_documents(url, before, budget=None):
     repository at its last commit before the cut-off; or a reason. A partial
     clone without blobs (a server that ignores the filter is refused); the
     top level is listed without its sizes and without a lazy fetch; at most
-    MAX_WIKI_PAGES names; each blob fetched under the size limit and the
-    deadline of git_run, and what the fetch adds to the clone counted in the
-    budget."""
+    MAX_WIKI_PAGES names; each blob read through a pipe that stops at the
+    size bound (git_blob), and what its fetch adds to the clone counted in
+    the budget."""
     if not url.endswith(".wiki.git") or wiki_repository_of(url) != url:
         return "repository"
     with tempfile.TemporaryDirectory() as d:

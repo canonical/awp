@@ -1533,6 +1533,49 @@ class TestCorpusReview163(CorpusBase):
         self.assertGreater(budget.bytes, 0)
         self.assertLess(budget.bytes, self.M["MAX_BYTES"] + 2 * self.M["FSIZE_SLACK"])
 
+    def test_a_large_page_is_read_to_the_bound_only(self):
+        """A page of 256 MB of zero bytes compresses to almost nothing, so the
+        size limit on the files git writes does not stop it: the read from
+        git's pipe must stop at the bound, and the memory of the process must
+        stay far under the page."""
+        work = self.tmp / "wiki-zero"
+        work.mkdir()
+        with open(work / "Zero.md", "wb") as f:
+            f.truncate(256 * 1024 * 1024)
+        (work / "Small.md").write_text("# Small\n" + "word " * 300)
+        self.git(work, "init", "-q", "-b", "main")
+        self.git(work, "add", "-A")
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "w"], cwd=str(work),
+                       check=True, capture_output=True, env=dict(self.env(), GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"))
+        (work / "Zero.md").unlink()
+        forge = self.tmp / "forge"
+        repo = forge / "gitlab.com/g/z.wiki.git"
+        repo.parent.mkdir(parents=True)
+        self.git(self.tmp, "clone", "-q", "--bare", str(work), str(repo))
+        self.git(repo, "config", "uploadpack.allowFilter", "true")
+        # A fresh process, so that its peak memory is the read's.
+        prog = f"""
+import datetime, json, resource, sys
+ns = {{"__name__": "cc_f3_corpus"}}
+exec(compile(open({str(CORPUS_MOD)!r}).read(), "m", "exec"), ns)
+b = ns["Budget"]()
+docs = ns["wiki_documents"]("https://gitlab.com/g/z.wiki.git",
+                            datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc), b)
+rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+rss = rss if sys.platform == "darwin" else rss * 1024
+print(json.dumps({{"sizes": {{n: len(x) for _, n, x in docs}}, "read": ns["READ"]["last"], "rss": rss}}))
+"""
+        r = subprocess.run([sys.executable, "-c", prog], capture_output=True, text=True,
+                           env=dict(self.env(), CC_CORPUS_FORGE=f"file://{forge}"), timeout=600)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout.strip().split("\n")[-1])
+        bound = self.M["MAX_BYTES"] + 1
+        self.assertEqual(out["sizes"]["Zero.md"], bound, "the page is kept to the bound")
+        self.assertIn("Small.md", out["sizes"])
+        # What was read from the pipe for the large page: the bound and one byte at most.
+        self.assertLessEqual(max(out["read"], 0), bound)
+        self.assertLess(out["rss"], 150 * 1024 * 1024, f"peak memory {out['rss']} for a page of 256 MB")
+
     def test_crawl_of_a_directory_seed(self):
         self.assertEqual(self.M["crawl_links"]("https://x.org/docs", ["/docs/ok.html", "/docs/%2e%2e/secret/g.html",
                                                                      "/secret/h.html", "/o.html"]),
