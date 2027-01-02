@@ -2229,18 +2229,76 @@ class TestCampaignTools(AutoWpTestCase):
         # Row cap, and a count of what it dropped.
         r = self.tool(project, "ledger", "-n", "1")
         self.assertIn("2 rows omitted by -n 1", r.stdout)
+        # Column 2 is `VO#` under fips: `vo#` names it as `sa#` does.
+        r = self.tool(project, "ledger", "-u", "inflate", "-c", "unit,vo#")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("zlib/inflate.c\tSA3", r.stdout)
+        # ... printed under the file's own header cell, here `SA#`; `VO#` under fips.
+        self.assertTrue(r.stdout.startswith("unit\tSA#\n"), r.stdout)
+        fips = self.tmp / "fips-ledger"
+        (fips / "config").mkdir(parents=True)
+        (fips / "config/auto-wp.json").write_text("{}\n")
+        (fips / "m-analysis-acsl").mkdir()
+        (fips / "m-analysis-acsl/verdicts.tsv").write_text(
+            "unit\tVO#\tfunction\tverdict\tgoals\tnotes\nlib/c.c\tVO1\tf\tVERIFIED\t2/2\t\n")
+        r = self.tool(project, "ledger", "-c", "unit,vo#,verdict", cwd=fips)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith("unit\tVO#\tverdict\nlib/c.c\tVO1\tVERIFIED\n"),
+                        r.stdout)
         # --count prints the number only.
         r = self.tool(project, "ledger", "--count", "-s", "VERIFIED")
         self.assertIn("1 matching rows of 3", r.stdout)
-        # No ledger, and none in the project either: exit 2, say where it looked.
+        # No ledger in a project (a campaign still in set-up, R-025):
+        # `not yet written`, exit 0, and say where it looked.
         bare = self.tmp / "bare"
-        bare.mkdir()
-        r = subprocess.run([sys.executable, str(project / "bin/ledger")], cwd=str(bare),
-                           capture_output=True, text=True, timeout=60,
-                           env=dict(os.environ, AUTOWP_PROJECT_DIR=str(bare)))
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("no campaign ledger found", r.stderr)
-        self.assertIn("--file", r.stderr)
+        (bare / "config").mkdir(parents=True)
+        (bare / "config/auto-wp.json").write_text("{}\n")
+        env = dict(os.environ, AUTOWP_PROJECT_DIR=str(self.tmp / "no-project"))
+        env.pop("LEDGER_FILE", None)
+
+        def ledger(*args, cwd=bare):
+            return subprocess.run([sys.executable, str(project / "bin/ledger"), *args],
+                                  cwd=str(cwd), capture_output=True, text=True, timeout=60,
+                                  env=env)
+        for args in ([], ["--count"]):
+            r = ledger(*args)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(r.stdout.startswith("not yet written: no campaign ledger found"),
+                            r.stdout)
+            self.assertIn("--file", r.stderr)
+        # Not in a project (no config/auto-wp.json here, above, or at
+        # AUTOWP_PROJECT_DIR): a wrong directory, not a ledger not yet written.
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        r = ledger(cwd=elsewhere)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("no project root (config/auto-wp.json) where it looked", r.stderr)
+        # From a subdirectory of the project, the ledger above is found.
+        sub = project / "xnu-analysis-acsl/units"
+        sub.mkdir(parents=True, exist_ok=True)
+        r = ledger("--count", cwd=sub)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("matching rows of 3", r.stdout)
+        # A ledger found but empty (created, nothing written yet): not yet written.
+        (bare / "new-analysis-acsl").mkdir()
+        (bare / "new-analysis-acsl/verdicts.tsv").write_text("")
+        r = ledger()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.startswith("not yet written: "), r.stdout)
+        self.assertIn("is empty", r.stdout)
+        # A named file that exists but is empty reads the same, by --file or
+        # LEDGER_FILE; one that does not exist is an error.
+        empty = str(bare / "new-analysis-acsl/verdicts.tsv")
+        r = ledger("--file", empty, cwd=elsewhere)
+        self.assertEqual((r.returncode, r.stdout), (0, f"not yet written: {empty} is empty\n"))
+        env["LEDGER_FILE"] = empty
+        r = ledger(cwd=elsewhere)
+        self.assertEqual((r.returncode, r.stdout), (0, f"not yet written: {empty} is empty\n"))
+        del env["LEDGER_FILE"]
+        r = ledger("--file", str(bare / "missing.tsv"))
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("cannot read", r.stderr)
 
     def test_ledger_never_writes_the_ledger(self):
         project = self.generate("c")
@@ -2316,9 +2374,327 @@ class TestCampaignTools(AutoWpTestCase):
         subprocess.run(["git", "-C", str(project), "commit", "-q", "--allow-empty",
                         "-m", "cc: cycle 194"], check=True, timeout=60, env=git,
                        capture_output=True)
+        # A c194 commit exists, but the report came in with c1940's: not delivered.
+        r = self.tool(project, "check-delivery", "194")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("report in no c194 commit", r.stdout)
+        with (unit / "REPORT.md").open("a") as fh:
+            fh.write("final\n")
+        for cmd in (["add", "-A"], ["commit", "-qm", "cc: cycle 194"]):
+            subprocess.run(["git", "-C", str(project), *cmd], check=True, timeout=60,
+                           env=git, capture_output=True)
         r = self.tool(project, "check-delivery", "194")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("c194 DELIVERED", r.stdout)
+
+    def commit(self, project, message, *paths):
+        """Commit `paths` (every change when none) with `message`."""
+        git = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        add = ["add", "--", *paths] if paths else ["add", "-A"]
+        subprocess.run(["git", "-C", str(project), *add],
+                       check=True, timeout=60, env=git, capture_output=True)
+        subprocess.run(["git", "-C", str(project), "commit", "-q", "--allow-empty",
+                        "-m", message], check=True, timeout=60, env=git, capture_output=True)
+
+    def thread(self, campaign, name, cycle, report_bytes=1000, log="Valid 9/9\n"):
+        """A unit directory with a report headed with the cycle and one log."""
+        unit = campaign / "units" / name
+        (unit / "logs").mkdir(parents=True)
+        head = f"# {cycle} - VERIFIER report: {name}\n"
+        (unit / "REPORT.md").write_text(head + "x" * max(0, report_bytes - len(head)))
+        if log is not None:
+            (unit / "logs/wp.log").write_text(log)
+        return unit
+
+    def test_check_delivery_checks_every_report_headed_with_the_cycle(self):
+        """Several reports headed c1 (parallel threads): each one is checked,
+        fail-closed. A stub sibling with no logs and no commit (the c191 case:
+        a verifier that said DELIVERED and left nothing) makes the cycle
+        NOT-DELIVERED 1/2, rc 1, whichever report the commit touches. A
+        complete report not yet committed fails too: a delivery is committed
+        before it is gated. The files of every commit naming the cycle count,
+        so a later bookkeeping commit loses nothing. The line names only the
+        failed reports; -v lists every one."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "a", "c1")
+        self.commit(project, "c1: a proved")
+        # Thread b claims a delivery: a 21-byte report, no logs, no commit.
+        b = campaign / "units/b"
+        b.mkdir(parents=True)
+        (b / "REPORT.md").write_text("# c1 - b\n" + "y" * 12)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 1, "one line of output")
+        self.assertIn("c1 NOT-DELIVERED 1/2 | 2 reports headed c1 | commit ", r.stdout)
+        self.assertIn("failed: units/b/REPORT.md (a 21B stub; no captured log files; "
+                      "in no c1 commit)", r.stdout)
+        self.assertNotIn("units/a/REPORT.md", r.stdout)
+        r = self.tool(project, "check-delivery", "1", "-v")
+        self.assertIn("  checked: units/a/REPORT.md 1000B logs 1/1 non-empty", r.stdout)
+        self.assertIn("  checked: units/b/REPORT.md 21B <500B STUB logs NONE", r.stdout)
+        # A complete thread whose report is not committed yet is not delivered.
+        (b / "REPORT.md").write_text("# c1 - b\n" + "y" * 1000)
+        (b / "logs").mkdir()
+        (b / "logs/wp.log").write_text("Valid 3/3\n")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("failed: units/b/REPORT.md (in no c1 commit)", r.stdout)
+        # b commits; a later c1 commit touches only the ledger.
+        self.commit(project, "c1: b proved")
+        (campaign / "verdicts.tsv").write_text((campaign / "verdicts.tsv").read_text() + "\n")
+        self.commit(project, "c1: ledger row")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("c1 DELIVERED 2/2 | 2 reports headed c1 | commit ", r.stdout)
+        self.assertIn("'c1: ledger row' (+2)", r.stdout)
+        self.assertNotIn("failed:", r.stdout)
+        # One thread gated on its own: --dir.
+        r = self.tool(project, "check-delivery", "1", "--dir", "units/b")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("report units/b/REPORT.md", r.stdout)
+
+    def test_check_delivery_reads_every_commit_of_a_long_cycle(self):
+        """A cycle of many commits (a real run had 670 under `c1:`): reports
+        committed before the newest 50 of them still count, and the line stays
+        short. The old cap of 50 commits made such a cycle NOT-DELIVERED."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "a", "c1")
+        self.commit(project, "c1: a proved")
+        self.thread(campaign, "b", "c1")
+        self.commit(project, "c1: b proved")
+        for i in range(55):
+            self.commit(project, f"c1: spawn thread {i}")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("c1 DELIVERED 2/2", r.stdout)
+        self.assertIn("(+56)", r.stdout)
+        self.assertLess(len(r.stdout), 200, r.stdout)
+
+    def test_check_delivery_one_report_must_be_committed(self):
+        """The rule is the same for one report as for several: a commit of the
+        cycle that does not hold the report does not deliver it."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.commit(project, "c1: spawn the verifier")
+        self.thread(campaign, "a", "c1")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("c1 NOT-DELIVERED | report units/a/REPORT.md", r.stdout)
+        self.assertIn("FAILED: commit", r.stdout)
+        self.assertIn("report in no c1 commit", r.stdout)
+        self.commit(project, "c1: a proved")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_check_delivery_dir_checks_heading_and_commit(self):
+        """`--dir <unit>` gates one thread: the unit's report must be headed
+        with the cycle and be in one of its commits. A unit holding cycle c0's
+        report does not pass for c1 because another thread committed `c1:`."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "b", "c0")
+        self.commit(project, "c0: b proved")
+        self.thread(campaign, "a", "c1")
+        self.commit(project, "c1: a proved")
+        r = self.tool(project, "check-delivery", "1", "--dir", "units/b")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAILED: report,commit", r.stdout)
+        self.assertIn("report not headed c1", r.stdout)
+        self.assertIn("report in no c1 commit", r.stdout)
+        r = self.tool(project, "check-delivery", "1", "--dir", "units/a")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_check_delivery_reads_subjects_of_branches_only(self):
+        """A commit names the cycle by its SUBJECT: a body line `cycle 1 ...`
+        does not make a `c2:` commit one of c1's. Only branches and HEAD are
+        read: a commit reachable from another ref only (a stash, a kept ref)
+        is not the cycle's."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "a", "c1")
+        self.commit(project, "c1: a proved")
+        self.thread(campaign, "b", "c1")
+        git = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        subprocess.run(["git", "-C", str(project), "add", "-A"], check=True, timeout=60,
+                       env=git, capture_output=True)
+        subprocess.run(["git", "-C", str(project), "commit", "-q", "-m", "c2: other work",
+                        "-m", "cycle 1 leftovers swept in"], check=True, timeout=60,
+                       env=git, capture_output=True)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("failed: units/b/REPORT.md (in no c1 commit)", r.stdout)
+        self.assertNotIn("c2: other work", r.stdout)
+        # A c1 commit on no branch: kept under refs/wip/, the branch moved back.
+        head = subprocess.run(["git", "-C", str(project), "rev-parse", "HEAD"], check=True,
+                              timeout=60, capture_output=True, text=True).stdout.strip()
+        (campaign / "units/b/REPORT.md").write_text("# c1 - b\n" + "z" * 1000)
+        self.commit(project, "c1: b proved, on no branch")
+        for cmd in (["update-ref", "refs/wip/b", "HEAD"], ["reset", "-q", "--soft", head]):
+            subprocess.run(["git", "-C", str(project), *cmd], check=True, timeout=60,
+                           env=git, capture_output=True)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertNotIn("on no branch", r.stdout)
+        self.assertIn("(in no c1 commit)", r.stdout)
+
+    def test_check_delivery_matches_a_non_ascii_unit_name(self):
+        """`git log` quotes a non-ASCII path unless `-z`: a committed thread under
+        such a unit is still in the cycle's commit."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "caf\u00e9", "c2")
+        self.thread(campaign, "plain", "c2")
+        self.commit(project, "c2: both threads proved")
+        r = self.tool(project, "check-delivery", "2")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("c2 DELIVERED 2/2", r.stdout)
+
+    def test_check_delivery_suffix_is_part_of_the_cycle_id(self):
+        """`c1b` is not `c1`, on the report side and on the commit side; a
+        `c1/1b` subject names both."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "first", "c1")
+        self.commit(project, "c1: first proved")
+        self.thread(campaign, "retry", "c1b")
+        # No c1b commit: c1's does not stand in for it.
+        r = self.tool(project, "check-delivery", "c1b")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("report units/retry/REPORT.md", r.stdout)
+        self.assertIn("commit MISSING", r.stdout)
+        self.assertIn("no commit naming c1b", r.stdout)
+        # A newer c1b commit is not c1's, and c1b's report is not one of c1's.
+        self.commit(project, "c1b: retry proved")
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("c1 DELIVERED | report units/first/REPORT.md", r.stdout)
+        self.assertIn("'c1: first proved'", r.stdout)
+        self.assertNotIn("(+1)", r.stdout)
+        r = self.tool(project, "check-delivery", "c1b")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("'c1b: retry proved'", r.stdout)
+        # `c1/1b: ...` names c1b as well as c1.
+        self.commit(project, "c1/1b: both reported")
+        r = self.tool(project, "check-delivery", "c1b")
+        self.assertIn("'c1/1b: both reported' (+1)", r.stdout)
+        r = self.tool(project, "check-delivery", "c1")
+        self.assertIn("'c1/1b: both reported' (+1)", r.stdout)
+
+    def test_check_delivery_accepts_the_cycle_token_anywhere_in_the_subject(self):
+        """A fips loop wrote `time-loop openssl c25: ...` for the commit holding
+        c25's report: the cycle is named by the token `c25` anywhere in the
+        subject, not only at its start. `c250`, `c25b` and `abc25` do not name
+        c25; a range names only its written ends; `cycle 25` still does."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        for i, subject in enumerate(("time-loop openssl c25: wave 2 post", "rmf: c25 proved",
+                                     "[c25] proved", "fips(C25): proved", "c24, c25: both")):
+            with self.subTest(subject=subject):
+                unit = self.thread(campaign, f"u{i}", "c25")
+                self.commit(project, subject)
+                r = self.tool(project, "check-delivery", "25", "--dir",
+                              str(unit.relative_to(campaign)))
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertIn(f"{subject[:60]!r}", r.stdout)
+        # Not the cycle: a longer number, a suffixed id, a longer word, a range's middle.
+        other = self.generate("c", name="tokens-other")
+        oc = other / "xnu-analysis-acsl"
+        self.ledger_rows(oc)
+        for cycle, subject in (("25", "c250: later"), ("25", "c25b: retry"),
+                               ("25", "abc25 tuned"), ("13", "c12-c14: batch")):
+            with self.subTest(subject=subject):
+                self.commit(other, subject)
+                r = self.tool(other, "check-delivery", cycle)
+                self.assertIn("commit MISSING", r.stdout)
+        for cycle in ("12", "14"):
+            r = self.tool(other, "check-delivery", cycle)
+            self.assertIn("'c12-c14: batch'", r.stdout)
+
+    def test_check_delivery_keeps_a_path_that_is_not_utf8(self):
+        """A cycle commit that also adds a file whose name is not UTF-8 (a
+        Latin-1 test vector of the code under study) is read, not a crash."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "a", "c1")
+        blob = subprocess.run(["git", "-C", str(project), "hash-object", "-w", "--stdin"],
+                              input=b"latin-1\n", check=True, timeout=60,
+                              capture_output=True).stdout.decode().strip()
+        subprocess.run([b"git", b"-C", os.fsencode(project), b"update-index", b"--add",
+                        b"--cacheinfo", b"100644," + blob.encode() + b",vectors/f\xe9.txt"],
+                       check=True, timeout=60, capture_output=True)
+        # Stage the unit only: `add -A` would drop the index-only vector again.
+        self.commit(project, "c1: a proved, with a Latin-1 vector", str(campaign / "units/a"))
+        names = subprocess.run(["git", "-C", str(project), "show", "--name-only", "-z",
+                                "--pretty=format:", "HEAD"], check=True, timeout=60,
+                               capture_output=True).stdout
+        self.assertIn(b"vectors/f\xe9.txt", names)
+        r = self.tool(project, "check-delivery", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("c1 DELIVERED", r.stdout)
+
+    def test_check_delivery_says_when_git_fails(self):
+        """A campaign directory outside any repository: the line says git failed,
+        not that no commit names the cycle."""
+        project = self.generate("c")
+        alone = self.tmp / "no-repo"
+        campaign = alone / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        self.thread(campaign, "a", "c1")
+        env = dict(os.environ, AUTOWP_PROJECT_DIR=str(alone), GIT_CEILING_DIRECTORIES=str(self.tmp))
+        r = subprocess.run([sys.executable, str(project / "bin/check-delivery"), "1"],
+                           cwd=str(alone), capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("commit UNREAD", r.stdout)
+        self.assertIn("git failed, commits not read", r.stdout)
+        self.assertNotIn("no commit naming", r.stdout)
+
+    def test_check_delivery_dir_takes_a_unit_name_and_any_report_file(self):
+        """`--dir a` under C means `units/a`; a unit's report may be
+        `REPORT-c3.md`, as the cycle-wide search already accepts."""
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        project = self.generate("c")
+        campaign = project / "xnu-analysis-acsl"
+        self.ledger_rows(campaign)
+        unit = self.thread(campaign, "a", "c3")
+        (unit / "REPORT.md").rename(unit / "REPORT-c3.md")
+        (unit / "REPORT.md").write_text("# c2 - the earlier cycle\n" + "x" * 1000)
+        self.commit(project, "c3: a proved")
+        r = self.tool(project, "check-delivery", "3", "--dir", "a")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("report units/a/REPORT-c3.md", r.stdout)
 
     def test_check_delivery_finds_a_rust_campaign(self):
         """No `units/` under Rust, so reports are looked for in the campaign itself."""

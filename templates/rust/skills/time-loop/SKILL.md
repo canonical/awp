@@ -104,7 +104,9 @@ them, so never reword them):
 - **`terminus=<epoch>` appended once, when the true terminus is reached** (step 6, after Gate T
   passes, before the final report), never at a pause, once per budget (a `terminus=` line before
   the last `deadline=` line is void);
-- `scope=<subdir>` when `--dir` is given;
+- `scope=<subdir>` when `--dir` is given (on a fresh launch too: with no campaign yet, `--dir`
+  starts a new one as a launch without it would, over the whole crate, and the scope applies from
+  the first cycle on);
 - and each cycle's log entry starts `cycle <n>: ` (a space before the number).
 
 Take every time from `date -u` or `date +%s`, never from your own estimate. Free text goes on
@@ -290,8 +292,18 @@ C side: 158k characters in one session; single `notes` fields reach 4 853 charac
   reading the spill file is re-running the command with a narrower filter.
 - **Gate a subagent delivery with `bin/check-delivery <cycle>`** before reading anything it
   claims: one line, read-only, checks that the report exists, the logs are non-empty and the
-  commit is present (on the C side c191 reported DELIVERED with none of the three, and
-  establishing that cost ~540 log lines).
+  report was committed under a subject naming the cycle (on the C side c191 reported DELIVERED
+  with none of the three, and establishing that cost ~540 log lines). **Commit the thread's
+  report under the cycle's id (`c<n>: ...`) before the gate**: an uncommitted report reads
+  NOT-DELIVERED, alone or beside others. The coordinator makes that commit, staging the unit's
+  report and logs only. It is not the checkpoint: no push, and the checkpoint's gates still run
+  at the cycle boundary as before. A subject names the cycle through the token `c<n>` anywhere in
+  it (`[c3] ...`, `rmf: c3 proved`) or `cycle <n>`; a range or a list names only the ids written
+  in it (`c12-c14` is not c13). When several reports are headed with the cycle
+  (parallel threads), it checks every one, fail-closed: `c<n> NOT-DELIVERED k/m`, exit 1, names
+  each report that is a stub, has no non-empty log or is in no commit naming the cycle. Gate one
+  thread on its own with `bin/check-delivery <cycle> --dir <unit>` (its report must be headed
+  with the cycle and committed, the same rule).
 
 ## 5. Oracles and the ledger
 
@@ -310,7 +322,12 @@ C side: 158k characters in one session; single `notes` fields reach 4 853 charac
   `PARSE-BLOCKED` (Creusot cannot translate it), `RESIDUE(A)`, `RESIDUE(B)`, `RESIDUE(C)`;
   OUT OF REACH items are `RESIDUE(A)` with `out-of-reach:` at the start of `notes`; `goals` is
   `<valid>/<total>`, or empty when nothing ran; `SA#` names the risk study's assets the row
-  covers, or `-`. Never rename a column or add a status word; put everything else in `notes`.
+  covers, or `-`. **Under the `fips` driver that column is headed `VO#` instead**
+  (`unit	VO#	function	verdict	goals	notes`) and names the verification obligations the row
+  covers, or `-` (`fips-sl/references/crosswalk-format.md`). A fips campaign whose ledger was
+  started with the `SA#` header renames that one header cell to `VO#`, once, in its own commit
+  (the only rename allowed). Never rename a column otherwise or add a status word; put
+  everything else in `notes`.
 
 ## 6. Report and done criteria
 

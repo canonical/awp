@@ -61,9 +61,10 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   (`frama-c -machdep help`): `avr_16 avr_8 gcc_x86_16 gcc_x86_32 gcc_x86_64 macos_arm msvc_x86_64 ppc_32
   x86_16 x86_32 x86_64`. It does **not** replace the real build — the `-I`/`-D`/force-includes still come
   from the target's actual compilation; `--machdep` only pins the width/alignment model WP reasons under.
-- **`--dir=<subdir>`** (value-bearing) **scopes an EXISTING campaign to a subdirectory** of `XXX`'s
-  source — NOT a fresh campaign. `XXX` still names the existing campaign (its `XXX-analysis-rmf-report.md`,
-  onboarding, build, and harness are **reused, not re-bootstrapped**); `--dir` only **narrows the
+- **`--dir=<subdir>`** (value-bearing) **scopes the campaign to a subdirectory** of `XXX`'s
+  source — a scope filter, not a separate campaign. `XXX` still names the campaign (on an existing campaign its
+  `XXX-analysis-rmf-report.md`, onboarding, build, and harness are **reused, not re-bootstrapped**; on a
+  fresh launch they are made as usual, below); `--dir` only **narrows the
   time-loop's own working set** to the in-scope C under the **source-root-relative** path `XXX/<subdir>`.
   Concretely the loop restricts, to that subtree: the Phase-0 reconcile, the residue **triage**, the
   **coverage/enumeration ledger**, and the **terminus enumeration cross-check** (`{in-scope C functions
@@ -74,7 +75,11 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   not out-of-scope. **Verify the resolved dir exists** (`ls -d XXX/<subdir>`, or the campaign's real source
   root + `<subdir>`) before launching; if absent, stop and report. The scope is persisted in
   `time-loop.state` so re-invocations stay focused. It is **NOT** forwarded to `/rmf` (onboarding still
-  covers the whole build; the filter acts on which units the loop's cycles target).
+  covers the whole build; the filter acts on which units the loop's cycles target). **On a fresh
+  launch** (no `XXX-analysis-acsl/time-loop.state` yet), `--dir` does not need an existing campaign:
+  the run starts a new one as without it (new `start=` and `deadline=`; the base command's bootstrap,
+  onboarding and code-blind study run over the whole of `XXX`, as `--dir` is not forwarded), and from
+  the first cycle on the loop works on `XXX/<subdir>` only, the scope persisted as above.
 - `XXX` = the **first** positional token — **the exact name of an existing source directory at repo
   root** (or, under `--linux`, the kernel source subdir, e.g. `linux/linux-7.1.1/security/apparmor`).
   **Before launching, verify it exists** (`ls -d XXX`); if not, **stop and report** rather than
@@ -102,6 +107,9 @@ below is read through this table. Without a `driver` key, assume `rmf`.
   3-hour budget, but the loop **focuses only on `zephyr/subsys/dfu/boot/`** (e.g. the MCUboot DFU shim
   `mcuboot.c` — an RS7-class flash-parse the code-blind report named only generically). Reuses the zephyr
   onboarding/build/harness; the `--machdep` still pins the Cortex-M ABI.
+- `/time-loop openssl 48 --dir=ssl`, with no `openssl` campaign yet ⇒ a **new** campaign with a 48-hour
+  budget: the base command's study and onboarding cover `openssl`, and every cycle targets
+  `openssl/ssl/` only.
 
 **What the run does (per the `time-loop` skill — do not re-derive it here):**
 - `deadline = start + N hours`, state in `XXX-analysis-acsl/time-loop.state`. **A re-run keeps the

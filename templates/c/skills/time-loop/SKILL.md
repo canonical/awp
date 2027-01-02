@@ -492,8 +492,19 @@ the last `deadline=` line is void); and each cycle's log entry starts
      `File not found: .local/share/opencode/tool-output/tool_…`). Cheaper than reading the spill file
      is re-running the command with a narrower filter.
    - **Gate a subagent delivery with `bin/check-delivery <cycle>`** before reading anything it claims:
-     one line, read-only, checks that the report exists, the logs are non-empty and the commit is
-     present (c191 reported DELIVERED with none of the three, and establishing that cost ~540 log lines).
+     one line, read-only, checks that the report exists, the logs are non-empty and the report was
+     committed under a subject naming the cycle (c191 reported DELIVERED with none of the three, and
+     establishing that cost ~540 log lines). **Commit the thread's report under the cycle's id
+     (`c<n>: ...`) before the gate**: an uncommitted report reads NOT-DELIVERED, alone or beside others.
+     The coordinator makes that commit, staging the unit's report and logs only. It is not the
+     checkpoint: no push, and the checkpoint's gates still run at the cycle boundary as before. Under
+     `cc` its subject keeps the checkpoint form `cc: cycle <n>`, which the tool accepts. A subject names
+     the cycle through the token `c<n>` anywhere in it (`[c3] ...`, `rmf: c3 proved`) or `cycle <n>`;
+     a range or a list names only the ids written in it (`c12-c14` is not c13).
+     When several reports are headed with the cycle (parallel threads), it checks every one, fail-closed:
+     `c<n> NOT-DELIVERED k/m`, exit 1, names each report that is a stub, has no non-empty log or is in
+     no commit naming the cycle. Gate one thread on its own with `bin/check-delivery <cycle> --dir <unit>`
+     (its report must be headed with the cycle and committed, the same rule).
    **BUILD IN A COPY — the code under study `XXX/` is read-only, for builds too.** Never run
    `configure`, `make`, a compiler, `cargo` or any tool that writes inside `XXX/` (object files, a
    regenerated `Cargo.lock`, `config.status`); copy it first (`cp -a XXX build_XXX-analysis/…`) and
@@ -584,7 +595,12 @@ WP discharge status + the per-`\prop` `HAPPY-WITNESSED(in-situ)|HAPPY-DRIVER-ONL
 `unit	SA#	function	verdict	goals	notes`, one row per unit or per function. `verdict` is one of
 `VERIFIED` (every goal of the row Valid), `PARSE-BLOCKED`, `RESIDUE(A)`, `RESIDUE(B)`, `RESIDUE(C)`;
 `goals` is `<valid>/<total>` for that row (e.g. `131/136`), or empty when WP did not run; `SA#` names
-the code-blind report's assets the row covers (`SA1/SA3`), or `-`. Never rename a column or add a
+the code-blind report's assets the row covers (`SA1/SA3`), or `-`. **Under the `fips` driver that
+column is headed `VO#` instead** (`unit	VO#	function	verdict	goals	notes`) and names the report's
+verification obligations the row covers (`VO1/VO4`), or `-`: `bin/crosswalk-gen.sh` joins on it by that
+name (`fips-sl/references/crosswalk-format.md`). A fips campaign whose ledger was started with the
+`SA#` header renames that one header cell to `VO#`, once, in its own commit (the only rename allowed;
+`bin/crosswalk-gen.sh` names the header when it is missing). Never rename a column otherwise or add a
 status word; put everything else in `notes`. **NO EVA** — every Plane-W verdict is pure
 WP+SMT (+ audited admit-free Coq); Plane-H is macsl (never MetAcsl/HILARE). **Pilot first** is already
 done by the base `/rmf` campaign (its smoke proof); time-loop reconciles that state rather than
@@ -814,9 +830,10 @@ not re-arming. The primitives differ:
   activation on any of these harnesses. On OpenCode and Copilot delegation is unverified: **run the
   verifier inline**, a known weakening of the delegation barrier.
 
-**`--dir=<subdir>` — focus an EXISTING campaign on a subdirectory (a scope filter, not a new campaign).**
-When present, `XXX` still names the existing campaign — its `XXX-analysis-rmf-report.md`, onboarding,
-build, and harness are REUSED, never re-bootstrapped — and `--dir` narrows the loop's own working set to
+**`--dir=<subdir>` — focus the campaign on a subdirectory (a scope filter, not a separate campaign).**
+When present, `XXX` still names the campaign — on an existing campaign its `XXX-analysis-rmf-report.md`,
+onboarding, build, and harness are REUSED, never re-bootstrapped (on a fresh launch they are made as
+usual, below) — and `--dir` narrows the loop's own working set to
 the in-scope C under the source-root-relative path `XXX/<subdir>` (verify `ls -d` first; stop if absent).
 Every place the loop computes a set is intersected with that subtree: **§0 Phase-0 reconcile**, the **§4.1
 residue TRIAGE**, the **§6 coverage ledger / `formal-tests.tsv`**, and the **terminus enumeration
@@ -827,7 +844,10 @@ with the code-blindness barrier: the code-blind RMF report names surfaces **by r
 DRIVE** (Plane-W memory-safety, plus any Plane-H gate the whole-file privilege-op enumeration surfaces).
 `--dir` is the intended lever for exactly that case (a subsystem the report ranked only generically);
 it is NOT forwarded to `/rmf` (the whole build still onboards — the filter acts on which units the loop's
-cycles target). Value order and gates are unchanged, just computed over the narrowed surface.
+cycles target). Value order and gates are unchanged, just computed over the narrowed surface. **With no
+campaign yet** (no `time-loop.state`), `--dir` starts a new one as a launch without it would (§0, new
+`start=`/`deadline=`, the base command's bootstrap over the whole `XXX`), and the scope applies from the
+first cycle on.
 
 **ONBOARDING SOUNDNESS — the preprocessing context is REAL or you STOP; NEVER hand-synthesize it.** When a
 unit depends on a header or module that is NOT in an existing build, there are exactly two options: produce

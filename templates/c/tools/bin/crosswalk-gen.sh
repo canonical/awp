@@ -131,6 +131,7 @@ else:
 # Read by header name, not position: the key column is headed `SA#` (rmf/ebios)
 # or `VO#` (fips — the obligations are the ledger rows).
 verds = []           # rows (dict)
+key_missing = ""     # set when the header lacks the key column (SA# or VO#)
 proved_sa = set()    # SA/VO with a Valid/PROVED row
 sa_units = {}        # SA/VO -> ordered list of distinct translation units (code-aware)
 if os.path.exists(verdicts_p):
@@ -140,6 +141,13 @@ if os.path.exists(verdicts_p):
         hdr = [h.strip().lower().rstrip("#") for h in rows[0]]
         key = "vo" if kind == "fips" else "sa"
         placeholder = r'VO\d+' if kind == "fips" else r'SA\d+'
+        if key not in hdr:
+            key_missing = (f"{verdicts_p} has no `{key.upper()}#` column (header: "
+                           f"{' '.join(h.strip() for h in rows[0])})" +
+                           ("; under fips the second column is headed `VO#`, not `SA#`: rename "
+                            "that header cell once (time-loop/SKILL.md §5)"
+                            if kind == "fips" and "sa" in hdr else ""))
+            warn.append(key_missing)
         def col(r, name):
             try: return r[hdr.index(name)].strip()
             except (ValueError, IndexError): return ""
@@ -216,6 +224,8 @@ else:
 
 if fail:
     sys.stderr.write("FAITHFULNESS FAIL:\n  " + "\n  ".join(fail) + "\n")
+    if key_missing:
+        sys.stderr.write("  (every join is empty: " + key_missing + ")\n")
     sys.exit(1)
 
 # ---------------- emit the crosswalk (template-conforming) ----------------

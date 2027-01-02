@@ -181,6 +181,56 @@ under that version.
 
 ### Fixed
 
+- `bin/ledger`: in a project (the current directory, the project root
+  above it, found by its `config/auto-wp.json`, or `AUTOWP_PROJECT_DIR`)
+  with no campaign ledger yet, it prints `not yet written: ...` and exits 0
+  instead of 2, so a campaign still in set-up shows no FAIL. An empty ledger
+  reads the same, whether found or named with `--file` or `LEDGER_FILE`.
+  Still exit 2: no project root where it looked (a wrong directory), and a
+  named file that does not exist or cannot be read. Run from a subdirectory
+  of the project, it finds the ledger at the project root. `-c vo#` names
+  the second column as `sa#` does, and the header line shows the file's own
+  cell for it (`SA#`, or `VO#` under fips).
+- `bin/check-delivery`: a delivery counts only when its report was added or
+  changed by a commit whose subject names the cycle, the same rule for one
+  report, for each of several and under `--dir <unit>` (which now also
+  requires the unit's report to be headed with the cycle). Before, any
+  commit naming the cycle was enough, and with several reports only the
+  newest by mtime was checked. With several reports headed with the cycle
+  (parallel threads), every one is checked, fail-closed: each must be
+  non-trivial, have non-empty logs and be committed, or the line reads
+  `c<n> NOT-DELIVERED k/m`, names each failed report and why, and exits 1;
+  `-v` lists every report. All the commits whose subject names the cycle
+  are read, in one `git log` pass over the branches and HEAD (not the stash
+  or other refs), however many there are; a commit body that mentions the
+  cycle does not count. A subject names cycle 3 through the token `c3`
+  anywhere in it, in any case, outside a longer word or number (`c3: ...`,
+  `[c3] ...`, `rmf: c3 proved`, `time-loop X c3: ...`), or through
+  `cycle 3` (`cc: cycle 3`); before, `c3` counted only at the start.
+  `c03`, `cycle-3` and `cycles 3-4` do not name cycle 3, and a range or a
+  list names only the ids written in it (`c12-c14:` names c12 and c14,
+  not c13). A path that is not UTF-8 in a cycle commit is read instead of
+  crashing the tool, and a git failure reads `commit UNREAD | git failed
+  ...` instead of "no commit naming" the cycle. `--dir <name>` under C
+  means `units/<name>`, and takes the unit's `REPORT*.md` as the
+  cycle-wide search does. The commit check compares paths: a report
+  rewritten after its commit still counts as committed. The cycle's letter suffix is part of its id on both
+  sides: `c1b` takes neither a report headed `c1` nor a `c1:` commit, `c1`
+  no longer takes a `c1b:` commit, and `c1/1b: ...` names both. A report
+  of a suffixed cycle must now be headed with the suffixed id (`# c191b
+  ...`): one headed `# c191 (b)` or `# Cycle 191-b` is MISSING. Commit
+  files are read NUL-separated (non-ASCII paths) and a merge commit against
+  its first parent.
+- `time-loop` (C, Rust, both READMEs): `--dir` on a fresh launch is
+  documented (a new campaign, scoped from its first cycle); the skills'
+  `check-delivery` gate says how parallel threads are checked and that one
+  thread is gated with `--dir <unit>`.
+- `time-loop` (C, Rust), `docs/glossary.md`, `crosswalk-generation.md`:
+  under the `fips` driver the pinned `verdicts.tsv` header's second column
+  is `VO#`, as `bin/crosswalk-gen.sh` reads it (an `SA#` header failed every
+  PROVED `fips-ledger.tsv` cell); a campaign started with `SA#` renames that
+  cell once. `bin/crosswalk-gen.sh` names a header without its key column in
+  its warnings and in the FAITHFULNESS FAIL it causes.
 - `sl_disjointness_check.py` (the three copies): the rationale barrier
   check tests that a bound id is declared before it reads its type, instead
   of the loosened `src.get(s, {})` lookup left from outside #153. Since #157

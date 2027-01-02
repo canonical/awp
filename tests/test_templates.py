@@ -1407,6 +1407,90 @@ class TestFipsSkill(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("kind=rmf", r.stdout)
 
+    def test_fips_ledger_header_is_vo_in_the_pinned_schema(self):
+        """The triage of 2027-01-01: the time-loop skills pinned `unit SA# function
+        verdict goals notes` under every driver, while crosswalk-gen.sh joins the
+        fips ledger on a column headed `VO#` (crosswalk-format.md). An `SA#` header
+        under fips left the §4 join empty. Both skills now name `VO#` under fips,
+        and that six-column header joins."""
+        for lang in ("c", "rust"):
+            skill = (TEMPLATES / lang / "skills/time-loop/SKILL.md").read_text()
+            self.assertIn("`unit\tSA#\tfunction\tverdict\tgoals\tnotes`", skill, lang)
+            self.assertIn("`unit\tVO#\tfunction\tverdict\tgoals\tnotes`", skill, lang)
+            self.assertIn("Under the `fips` driver that column is headed `VO#`", norm(skill), lang)
+        self.assertIn("is headed `VO#`",
+                      norm((self.FIPS_SL / "references/crosswalk-format.md").read_text()))
+        gen = TEMPLATES / "c/tools/bin/crosswalk-gen.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            self._fips_fixture(tmp)
+            (tmp / "mbed-analysis-acsl/verdicts.tsv").write_text(
+                "unit\tVO#\tfunction\tverdict\tgoals\tnotes\n"
+                "lib/cipher.c\tVO1\tcipher_free\tVERIFIED\t12/12\tfaithful\n")
+            r = self.run_script(gen, "mbed-analysis", cwd=tmp)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertRegex((tmp / "mbed-analysis-crosswalk.md").read_text(),
+                             r"\| \*\*VO1\*\* \| .* \| `lib/cipher.c` \| ")
+            # The same row headed `SA#`, as the skills pinned before: no join, so
+            # the PROVED cell of fips-ledger.tsv has no proof behind it.
+            (tmp / "mbed-analysis-acsl/verdicts.tsv").write_text(
+                "unit\tSA#\tfunction\tverdict\tgoals\tnotes\n"
+                "lib/cipher.c\tVO1\tcipher_free\tVERIFIED\t12/12\tfaithful\n")
+            r = self.run_script(gen, "mbed-analysis", cwd=tmp)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("no Valid/PROVED verdict for VO1", r.stderr)
+            # and the failure names the header and the one rename to make.
+            self.assertIn("has no `VO#` column (header: unit SA# function verdict goals notes)",
+                          r.stderr)
+            self.assertIn("rename that header cell once", r.stderr)
+        for lang in ("c", "rust"):
+            self.assertIn("renames that one header cell to `VO#`, once",
+                          norm((TEMPLATES / lang / "skills/time-loop/SKILL.md").read_text()), lang)
+        self.assertIn("the second is headed `VO#`", norm((REPO / "docs/glossary.md").read_text()))
+        self.assertIn("the second column of the pinned header", norm(
+            (TEMPLATES / "c/skills/frama-c-monitoring/references/crosswalk-generation.md")
+            .read_text()))
+
+    def test_time_loop_gates_a_committed_delivery(self):
+        """bin/check-delivery requires the report to be committed under the
+        cycle's id, one report or several, and under --dir: both skills say to
+        commit before the gate, and how a thread is gated alone."""
+        for lang in ("c", "rust"):
+            text = norm((TEMPLATES / lang / "skills/time-loop/SKILL.md").read_text())
+            for phrase in ("Commit the thread's report under the cycle's id (`c<n>: ...`) before "
+                           "the gate", "`c<n> NOT-DELIVERED k/m`",
+                           "`bin/check-delivery <cycle> --dir <unit>` (its report must be headed "
+                           "with the cycle and committed, the same rule)",
+                           "The coordinator makes that commit, staging the unit's report and logs "
+                           "only. It is not the checkpoint: no push",
+                           "a range or a list names only the ids written in it"):
+                self.assertIn(phrase, text, lang)
+        self.assertIn("Under `cc` its subject keeps the checkpoint form `cc: cycle <n>`",
+                      norm((TEMPLATES / "c/skills/time-loop/SKILL.md").read_text()))
+
+    def test_time_loop_documents_dir_on_a_fresh_launch(self):
+        """The triage of 2027-01-01 (2026-12-31-openssl-fips4-2, launched fresh with
+        `--dir=ssl`): `--dir` was documented only as a filter on an existing
+        campaign. Both commands and the C skill now say what a fresh launch does."""
+        for path, phrase in (
+                ("c/commands/time-loop.md", "On a fresh launch (no `XXX-analysis-acsl/time-loop.state` "
+                 "yet), `--dir` does not need an existing campaign"),
+                ("rust/commands/time-loop.md", "On a fresh launch (no `XXX-creusot/time-loop.state` "
+                 "yet) it needs no existing campaign"),
+                ("c/skills/time-loop/SKILL.md", "With no campaign yet (no `time-loop.state`), `--dir` "
+                 "starts a new one"),
+                ("rust/skills/time-loop/SKILL.md", "with no campaign yet, `--dir` starts a new one as "
+                 "a launch without it would, over the whole crate"),
+                ("c/README.md", "on a fresh launch, a new campaign scoped from its first cycle"),
+                ("rust/README.md", "on a fresh launch, a new campaign scoped from its first cycle")):
+            text = norm((TEMPLATES / path).read_text())
+            self.assertIn(phrase, text, path)
+            self.assertNotIn("EXISTING campaign", text, path)
+            self.assertNotIn("scopes an existing campaign", text, path)
+            self.assertNotIn("focus an existing campaign", text, path)
+        cmd = norm((TEMPLATES / "c/commands/time-loop.md").read_text())
+        self.assertIn("`/time-loop openssl 48 --dir=ssl`, with no `openssl` campaign yet", cmd)
+
     # T10 of fips-skill-spec.md 8 (here T13): the F-C5 section list matches the PDF.
     def test_T13_pdf_sections(self):
         if not shutil.which("pdftotext"):
