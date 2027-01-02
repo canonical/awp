@@ -51,7 +51,19 @@ under that version.
   directory (in the baseline, its content unchanged): the lint fails C-S2
   otherwise, and `verify --refetch` refuses the row. The wiki's
   `ls-remote` is read through a pipe bounded at 4 MB (more refuses the
-  wiki as `size`), as the listing already is.
+  wiki as `size`), as the listing already is. C-S0 states what a kept
+  row (held or deferred) is: the digests of its bytes, its text and its
+  staged text (64 hexadecimal digits), its size and redacted count as
+  numbers, an extractor and a licence the fetch writes, and its files; so
+  no later rule skips a kept row, and C-S1 reads deferred rows, checks the
+  size against the bytes and makes the licence again from the text. The
+  HTML extractor is named with the Python minor version that ran it
+  (`strip-html-1-py3.12`). A blocked row's locator is cleaned of control
+  characters, so a malformed link holding one is a row, not the end of
+  the fetch. A well-formed link holding a control character is a `blocked
+  malformed-link` row too, and a URL that `http.client` refuses is blocked
+  as `malformed-link` instead of ending the fetch (a page of the seed could
+  stop the fetch that way since revision 2).
 - `cc` driver, depth format 3, revision 3: the corpus of the intent
   author is filtered for the names of the code under study, and its
   candidate sentences are listed. `bin/cc-corpus.sh names PREFIX` writes

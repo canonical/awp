@@ -10,6 +10,7 @@ row as a FAIL (`tests/test_depth3.py`, `TestCorpusCanaries`).
 | Rule | Edit |
 |---|---|
 | C-S0 | a held row's locator replaced by a plain URL |
+| C-S0 | a held row's `sha256` and `bytes` set to `-`, its text replaced by invented sentences with its digest updated |
 | C-S1 | the stored text of a held row changed by one byte |
 | C-S1 | the stored text of a held row replaced by invented sentences, its digest updated |
 | C-S2 | a held row's locator replaced by an archive capture after the cut-off |

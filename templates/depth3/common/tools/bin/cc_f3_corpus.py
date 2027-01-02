@@ -38,6 +38,7 @@ import datetime
 import hashlib
 import html
 import html.parser
+import http.client
 import ipaddress
 import json
 import os
@@ -67,6 +68,12 @@ LOCATOR = re.compile(r"git:(?P<url>\S+\.wiki\.git)@(?P<commit>[0-9a-f]{40}):(?P<
                      r"|archive:(?P<ts>\d{14}):(?P<aurl>https?://\S+)"
                      r"|tree:(?P<tree>[^\t]+)|supplied:(?P<supplied>[^\t]+)")
 DEFAULT_AGE = 14
+# The extractors the fetch writes. The HTML one is the html.parser of the
+# Python that runs, whose tokenizer changes between minor versions: the
+# version is part of its name.
+HTML_EXTRACTOR = f"strip-html-1-py{sys.version_info[0]}.{sys.version_info[1]}"
+EXTRACTOR = re.compile(r"strip-html-1-py[0-9]+\.[0-9]+|markdown-as-is|gs-[0-9][0-9.]*-txtwrite")
+HEX64 = re.compile(r"[0-9a-f]{64}")
 # Forges by type (spec 3.2): a root of a project, a group or a user is
 # refused as a seed. A wiki is resolved on these hosts only.
 GITLAB = ("gitlab.com", "salsa.debian.org", "gitlab.freedesktop.org", "gitlab.gnome.org", "invent.kde.org",
@@ -370,7 +377,9 @@ class Blocked(Exception):
 def http_get(url, budget=None):
     """The bytes of one request (no redirect followed, a deadline per
     document, at most MAX_BYTES + 1 read). A redirect raises Blocked with its
-    target as `redirect <url>`."""
+    target as `redirect <url>`. A URL that http.client refuses (a control
+    character in it) raises Blocked as `malformed-link`, never ends the
+    fetch."""
     if budget is not None:
         if budget.spent():
             raise Blocked("budget")
@@ -392,6 +401,10 @@ def http_get(url, budget=None):
         if 300 <= e.code < 400 and e.headers.get("Location"):
             raise Blocked("redirect " + urllib.parse.urljoin(url, e.headers["Location"])) from None
         raise
+    except (http.client.InvalidURL, ValueError):
+        # A URL http.client refuses (InvalidURL is not a ValueError), and any
+        # URL the request cannot be built from.
+        raise Blocked("malformed-link") from None
     data = b"".join(chunks)
     if budget is not None:
         budget.bytes += len(data)
@@ -500,7 +513,7 @@ def extract(data, kind):
     if kind == "html":
         p = _Text()
         p.feed(data.decode("utf-8", "replace"))
-        return "".join(p.out), "strip-html-1", p.title.strip(), p.links
+        return "".join(p.out), HTML_EXTRACTOR, p.title.strip(), p.links
     if kind == "text":
         return data.decode("utf-8"), "markdown-as-is", "", []
     if kind == "pdf":
@@ -855,6 +868,10 @@ class Record:
         self.rows, self.n = [], 0
 
     def add(self, cls, status, locator, data=None, text=None, extractor="-", license_="-", seed="-", title="-"):
+        if status.startswith("blocked"):
+            # A blocked row records what was refused, which a fetched page
+            # chose: its cells are cleaned, never the end of the fetch.
+            locator, seed = clean_cell(locator), clean_cell(seed)
         for cell in (cls, status, locator, extractor, license_, seed):
             if any(unicodedata.category(ch) == "Cc" for ch in str(cell)):
                 raise ValueError(f"a cell of the record holds a control character: {cell!r}")
@@ -954,6 +971,8 @@ def usable_links(rec, cls, base, links, seed):
             u = urllib.parse.urljoin(base, h)
             urllib.parse.urlsplit(u).port
             canonical(u)
+            if any(unicodedata.category(ch) == "Cc" for ch in u):
+                raise ValueError("a control character")
         except ValueError:
             rec.add(cls, "blocked malformed-link", "link:" + re.sub(r"[\t\n\r]", " ", h)[:200], seed=seed)
             continue
@@ -1071,6 +1090,9 @@ def reextract_problem(r, data, recorded):
         return f"the bytes do not give a text with the extractor {r['extractor']}"
     if normal_form(text) != recorded:
         return "the recorded text is not the one its bytes give"
+    if license_of(text) != r["license"]:
+        # The licence decides what is committed: it is made again too.
+        return f"the licence {r['license']} is not the one its text gives ({license_of(text)})"
     return None
 
 
@@ -1142,7 +1164,7 @@ def verify(api, prefix, again):
     bad = []
     tree_docs = baseline_documents(api, prefix)
     for r in rows:
-        if r["sha256"] == "-" or r["status"].startswith("blocked"):
+        if r["status"].startswith("blocked") or (r["sha256"] == "-" and not kept(r)):
             continue
         if r["locator"].startswith("tree:") and r["locator"][5:] not in tree_docs:
             # A tree row that names a file the baseline does not hold is not
@@ -1171,6 +1193,37 @@ def held(r):
     return r["status"] == "staged" or r["status"].startswith("quarantined")
 
 
+def kept(r):
+    """A row a later rule reads: held, or deferred (a deferred row is held
+    again when the budget changes)."""
+    return held(r) or r["status"] == "deferred"
+
+
+def kept_form_problem(prefix, r):
+    """What a kept row lacks, or None. Every kept row has the digests of its
+    bytes, its text and its staged text, its size, an extractor the fetch
+    writes and its files: the rules after C-S0 have no row to skip."""
+    for k in ("sha256", "text-sha256", "staged-sha256"):
+        if not HEX64.fullmatch(r[k]):
+            return f"no {k} ({r[k]})"
+    if not re.fullmatch(r"[0-9]+", r["bytes"]) or not re.fullmatch(r"[0-9]+", r["redacted"]):
+        return f"bytes or redacted not a number ({r['bytes']}, {r['redacted']})"
+    if not EXTRACTOR.fullmatch(r["extractor"]):
+        return f"not an extractor of the fetch ({r['extractor']})"
+    if r["license"] not in [w for w, _ in LICENSES] + ["unknown"]:
+        return f"not a licence of the fetch ({r['license']})"
+    store = paths(prefix)["store"]
+    need = [store / f"{r['id']}.txt"]
+    if not r["locator"].startswith("tree:"):
+        need.append(store / f"{r['id']}.bytes")
+    if r["status"] != "quarantined unfiltered":
+        need.append(store / f"{r['id']}.staged.txt")
+    missing = [p.name for p in need if not p.is_file()]
+    if missing:
+        return f"a file is missing ({', '.join(missing)})"
+    return None
+
+
 def lint(api, prefix):
     """The FAIL lines of C-S0 to C-S2 (spec 3.5) for PREFIX-intent/CORPUS.tsv.
     The cut-off is computed here, from the skill pin and the pinned age, not
@@ -1194,29 +1247,33 @@ def lint(api, prefix):
             out.append(f"FAIL C-S0 {rid}: status or class {r['status']!r} {r['class']!r}")
         if held(r) and not LOCATOR.fullmatch(r["locator"]):
             out.append(f"FAIL C-S0 {rid}: no immutable locator ({r['locator']})")
+        if kept(r):
+            why = kept_form_problem(prefix, r)
+            if why:
+                out.append(f"FAIL C-S0 {rid}: {why}")
     try:
         meta = json.loads(paths(prefix)["meta"].read_text())
     except (OSError, ValueError):
         meta = {}
     rows = [r for r in rows if "_cells" not in r and len(r) == len(HEADER)]
-    # C-S1: each held row against its bytes and text, and the re-fetch.
+    # C-S1: each kept row (held or deferred) against its bytes and text, and
+    # the re-fetch. C-S0 has failed a kept row without its digests or files.
     for r in rows:
-        if r["sha256"] == "-" or not held(r):
+        if not kept(r):
             continue
         data = local_bytes(prefix, r)
-        if data is None or sha(data) != r["sha256"]:
+        if data is None or sha(data) != r["sha256"] or str(len(data)) != r["bytes"]:
             out.append(f"FAIL C-S1 {r['id']}: sha256 mismatch")
             continue
         t = paths(prefix)["store"] / f"{r['id']}.txt"
-        if r["text-sha256"] != "-" and (not t.is_file() or sha(t.read_bytes()) != r["text-sha256"]):
+        if not t.is_file() or sha(t.read_bytes()) != r["text-sha256"]:
             out.append(f"FAIL C-S1 {r['id']}: sha256 mismatch (text)")
             continue
         # The recorded text is made again from the recorded bytes, with the
         # recorded extractor: a text written by hand, digest and all, fails.
-        if r["text-sha256"] != "-":
-            why = reextract_problem(r, data, t.read_text(encoding="utf-8"))
-            if why:
-                out.append(f"FAIL C-S1 {r['id']}: {why}")
+        why = reextract_problem(r, data, t.read_text(encoding="utf-8"))
+        if why:
+            out.append(f"FAIL C-S1 {r['id']}: {why}")
     manifest = manifest_digest(rows)
     f = paths(prefix)["refetch"]
     rec = [l.split("\t") for l in (f.read_text().split("\n") if f.is_file() else []) if l]
