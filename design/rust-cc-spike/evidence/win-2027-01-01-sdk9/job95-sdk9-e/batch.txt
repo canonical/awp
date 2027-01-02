@@ -1,0 +1,18 @@
+setup-sdk9.sh rc=0 p15=c47abed90c84ba58c76191775cf2cbf9071c9b7606223b23135dcb7b9b98fd14 2027-01-02T06:26:17Z
+rust-erase rc=0 2027-01-02T06:26:26Z
+amd64 replay #1 rc=0 replay-amd64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:26:31Z
+amd64 replay #2 rc=0 replay-amd64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:26:35Z
+amd64 replay #3 rc=0 replay-amd64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:26:39Z
+amd64 replay #4 rc=0 replay-amd64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:26:43Z
+amd64 replay #5 rc=0 replay-amd64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:26:47Z
+provers amd64 rc=0 2027-01-02T06:26:47Z
+amd64 cc-derive-1.sh rc=0 2027-01-02T06:30:30Z
+provers restore rc=0 2027-01-02T06:30:30Z
+arm64 replay #1 rc=0 replay-arm64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:30:34Z
+arm64 replay #2 rc=0 replay-arm64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:30:38Z
+arm64 replay #3 rc=0 replay-arm64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:30:43Z
+arm64 replay #4 rc=0 replay-arm64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:30:47Z
+arm64 replay #5 rc=0 replay-arm64 rc=0 attempts=1 Proved (14 files) ✔  2027-01-02T06:30:51Z
+provers arm64 rc=0 2027-01-02T06:30:51Z
+arm64 cc-derive-1.sh rc=0 2027-01-02T06:34:22Z
+provers restore rc=0 2027-01-02T06:34:22Z

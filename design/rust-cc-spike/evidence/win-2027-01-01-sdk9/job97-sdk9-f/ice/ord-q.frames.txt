@@ -1,0 +1,5 @@
+            4: <creusot::validate::terminates::BuildFunctionsGraph>::function_dep
+            5: creusot::validate::terminates::validate_terminates
+            6: creusot::validate::validate
+            7: creusot::translation::after_analysis
+            8: <creusot::callbacks::ToWhy as rustc_driver_impl::Callbacks>::after_expansion

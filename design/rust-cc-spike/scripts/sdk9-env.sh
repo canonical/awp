@@ -27,3 +27,4 @@ case ":$PATH:" in *":$CARGO_HOME/bin:"*) ;; *) export PATH="$CARGO_HOME/bin:$SDK
 export WORK=$SDK9_B/work
 export OUT=$SDK9_SLOT_OUT/sdk9-${SDK9_TAG:?SDK9_TAG unset}
 mkdir -p "$WORK" "$OUT"
+export SDK9_APPLIED=$OUT/applied.txt   # written by setup-sdk9.sh; read by the checks for their patch-set line

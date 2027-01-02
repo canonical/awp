@@ -1340,16 +1340,41 @@ use and checked byte-equal (the root file also to git). `regen` and `arm64`: Alt
 | **pristine `ui`** (step 2; `sdk9-u1.sh`, a worktree at `d58c6ef13`, no patch) | **All tests passed** (561: 89 + 319 + 152 test files, and creusot-std), rc 0 | — (translation only) | the run the plan found missing (CS14) |
 | `ui` on the nine-file tree | 4 of 561: `bug/2254.rs`, `impl_trait.rs`, `unsupported/char_pattern.rs`, `lang/const.rs`; creusot-std translates unchanged | — | **each byte-equal to the ten-file tree's** (`uicmp.py` against `run31…/u1/ui-stage1.log`: `same` ×4), and three of them to the P1-P6 build's (`ui-p1p6.log`: `same`), so the attribution stands: **P2** (2254, "and 49 others"), **P6** (char_pattern), **P5** (const), **P7** (impl_trait, absent from P1-P6). None is P8's. `603.rs` passes (P15 carries its golden); `unsound_dyn.rs` still fails as upstream's test wants (P3) |
 | `impl_trait.rs` proved | the nine-file build: no failing goal; the pristine build: `vc_main` fails | — | as U1's stage-1 record (P7 reveals; without it the goal fails) |
-| patch P15 replay (`sdk9-replay.sh`) | `c47abed…`: proved, first attempt | proved, first attempt | the carried file fails under both sets (job 85) |
+| patch P15 replay (`sdk9-replay.sh`) | `c47abed…`: proved, first attempt, **from a warm cache** (m4, below; the fresh-cache evidence is jobs 93 and 95) | the same | the carried file fails under both sets (job 85) |
 | s-dyn, s7-p4, s-str, s-char, s-const, s-deref | as recorded | as recorded | `summary.txt` identical to `run15-stage1/` |
 | s-os; cc-derive (5) | `view` proves, exactly `vc_view_wrong` fails | the same | as `run2/s-os/` |
 | cc-derive (3b) | the hand-written `impl PartialEq for Q<T>` refused, E0277 `T: DeepModel` at `eq` | the same | **the same first error as the bare pin's build** (P1 is narrow) |
 | cc-derive (3c) | `a == b` on `Q<Ipv4Addr>` refused **at the call**, E0277 `Ipv4Addr: DeepModel`; the bare pin refuses the derive itself | the same | new |
-| cc-derive (1), (2) (s1c) | c1 and c2 as recorded: the 15 derived and written comparison goals fail | the same | as `run3-review1/s1c/`; P1's positive test is still "to revise" (round-1 finding 16, step 3) |
+| cc-derive (1), (2) (s1c) | c1 and c2 as recorded: 15 goals fail, 13 of them the derived and written comparisons (`vc_eq_*`, `vc_partial_cmp_*`) and `vc_sum_to`, `vc_count_zeros` (m9 of the tree review) | the same | as `run3-review1/s1c/`; P1's positive test is still "to revise" (round-1 finding 16, step 3) |
 | s-iter (`sdk9-s-iter.sh`) | every P7 test as recorded; the P8 tests (T1, T1b in `p8-t1`, `p8-t1b`; n7, n10, m3b, reify) refused, E0277 `…IteratorSpec` (`DoubleEndedIteratorSpec` for m3b) at the bound; n6 as recorded; no P8 list written | the same | the P8 tests' expectation on this tree is the bare pin's refusal; `pos` (T2-T4, U3) now proves completely, T1's `vc_first_I` having moved with T1 |
 | s-str-iter (`sdk9-s-str-iter.sh`) | as recorded but: `pos` fails `vc_t5_split`; `neg` has one more failing function, `vc_n11_split`; `diag` fails its T5 hints; t8a and t8b refused, E0277 at the bound | the same, and `pos` also fails `vc_l3` and `vc_l9` | **every must-not-prove function still fails exactly its named false claim** (`neg-subgoals.txt`). The differences are **the provers'**: under the full install, on the same tree, `pos`, `neg` and `diag` are as recorded (job 87). `t5_split` and `n11_split` are the test crates' own helper lemmas (T5's and N11's hint chains, 10 s a goal); L3 and L9 are literal tests. **Open on those sets** (plan Q-B, *for a spike check*); no lemma of P15 is among them |
 | S1 run (3), stage-1 E1 list | stops at `<Command as Token>::construct`, `unsupported function call type`, `tokens.rs:234`: **E-d**, as the ten-file tree (C5) | — | the plan expected the stop at the first of the four P8-elaborated functions: it is E-d, reached first; whether those four translate without P8 is not reached (translation stops at the first error) |
 | S1 run (3), diagnostic variant | the same stop (the k5 rows do not remove E-d) | the same | — |
+
+**What the prover sets are, and are not** (the v5 review's minor 1; the tree review's m11): every
+check above ran on `win`, x86-64; the "arm64 set" is the arm64 SDK's **prover list**
+(Alt-Ergo, Z3, CVC5) on the amd64 host's binaries. No result here is from arm64 binaries; the
+first replay inside the arm64 SDK is still owed (plan §7 step 5).
+
+**Three record faults of job 94, stated** (the tree review's m6, m8):
+- **The `UNEXPECTED` lines of job 94's `s-str-iter/summary.txt`** (`pos`, `neg`, both sets) are
+  the open items of this table's s-str-iter row, not new failures: `pos` fails `vc_t5_split` (and
+  `vc_l3`, `vc_l9` on the arm64 set), `neg` adds `vc_n11_split`; job 87 shows them as recorded
+  under the full install. A comparison with these summaries must take those names as the expected
+  open set, by name; any other change of `pos` or `neg` is a failure. `cc-str-iter` does not take
+  T5, L3 or L9 as a positive case until their hints are reworked.
+- **The `patch-set:` line** of job 94's `s-str-iter/summary.txt` (both sets) and of
+  `amd64/s1-run3-p15/summary.txt` lists the content of `patches/` then (`0008`, `0016`, and
+  `0015=dc2ac4ab4790`), not the nine files applied: `applied.txt` is the record (`0015`
+  `c47abed90c84…`). `sdk9-s-str-iter.sh` now takes the line from `applied.txt`; `s1-run3.sh` (shared
+  with patch P16's jobs) is unchanged, and its line is to be read against `applied.txt`.
+- **The replay cited as "proved, first attempt"** (job 94, the patch P15 replay row) was a
+  **warm-cache** replay: `sdk9-replay.sh` did not remove `tests/.why3find`, and `setup-sdk9.sh`'s
+  `git clean -fdq` keeps it. The fresh-cache evidence is job 93's 20 of 20 on a tree whose P15
+  files are byte-equal to the patch file's (job 93 applied `dc2ac4ab…` and put v5's
+  `str_iter.rs`, goldens and proof files on top, `job93…/applied.txt`; the patch file was built from
+  exactly those files, *How the file was made*), and job 95's fresh replays of the patch file itself
+  (*After the tree review*, below).
 
 **Two script faults of job 85, fixed in job 87 and recorded:** `cc-derive.sh` used `v` as its loop
 variable, which `lib.sh`'s `run` overwrites, so the bare-pin crates were misnamed; and 3c did not
@@ -1361,6 +1386,59 @@ with a derived `PartialEq` is refused at its own derive first (job 87).
 recorded, with its P8-leaning tests refused at the bound), P1's positive test, and the delta of
 patch P15 (`dc2ac4ab…` to `c47abed…`: the hints and the regenerated proof files), which the person's
 short review of the reworked P15 reads first.
+
+## After the tree review: P1 at level B, fresh replays (win, 2027-01-02)
+
+`creusot-sdk-tree-review-1.md` (bench repo): **PASS**, 11 minors; `creusot-p15-v5-review-1.md`:
+**PASS**, 5 minors. This section answers m1, m4, m5 and m7 with runs; the record-only minors are
+answered in place (m2, m3, m10 in `rust-cc.md` A6; m6, m8, m9, m11 and the v5 review's minors 1-3
+in *The first SDK's tree*, above). Jobs on the sdk9 install, P1-P7, P14 and patch P15
+`c47abed90c84…` applied **as the file** (job 95's setup; jobs 97 and 98 reuse it).
+
+| Job | Script | Evidence | What |
+|---|---|---|---|
+| 95 | `sdk9-e.sh` | `job95-sdk9-e/` | patch P15's replay **five times from a fresh cache per set** (m4); `cc-derive-1.sh`'s first version, whose case (1) crate stopped at an ICE (below) and whose "proves" lines were false passes (it read an empty failure list as proved; fixed: a goal proves only if the crate translated, its `.coma` exists and it is not failed) |
+| 96 | `sdk9-f.sh` | (overwritten by job 97) | the ICE located on the installed build; its P1-P6 runs failed on a script slip (`lib.sh`'s `run` sets a global `f`), rerun in 97 |
+| 97 | `sdk9-f.sh` | `job97-sdk9-f/` | each variant of `checks/cc-derive-1v/` with the installed build, the P1-P6 build and the bare pin's build |
+| 98 | `sdk9-g.sh` | `job98-sdk9-g/` | `cc-derive-1.sh` with the rewritten case (1), both sets |
+
+**m4, the replay of the patch file from a fresh cache:** `sdk9-replay.sh` now removes every why3find
+cache under `tests/` before each attempt (`attempt 1 caches-left=0` in each summary). **Five of five
+on the amd64 set and five of five on the arm64 set, each on the first attempt** (`job95…/<set>/r<i>/`).
+With job 93's 20 of 20 on a byte-equal tree, that is the replay's evidence; job 94's replay was
+warm-cache (above).
+
+**m1, P1 at level B** (the review's §4; `checks/cc-derive-1.rs`, `-wrong.rs`, `-ord.rs`; job 98, both
+sets alike):
+
+| Level | Claim | Result |
+|---|---|---|
+| B1 | a derived module proves its inherited contract under P1's hypothesis | **yes for `PartialEq`**: `vc_eq_Q_T` proves (the generic `Q<T>`, the generator's model made `#[logic(open)]`), as do `vc_eq_Qn` and `vc_partial_cmp_Qn` of the non-generic twin. Job 97: also with the generator's plain `#[logic]` model written in the crate (`eq-plain`), and the P1-P6 build gives the same; the bare pin refuses the generic derive (E0277 `T: DeepModel`) |
+| B2 | with a wrong model the same goal fails | **yes**: with `A(x)` and `B(x)` mapped to one value, `vc_eq_Q_T` fails (`d1-wrong`) |
+| B3 | a caller gets the contract | **yes**: `f(a, b) = a == b` with `ensures(result == (a.deep_model() == b.deep_model()))` on `Q<u32>` proves; with `ensures(result)` it fails (`vc_f_true`) |
+| — | a derived `PartialOrd` on the generic `Q<T>` | **not supported: an ICE.** "failed to normalize trait ref", delayed at `creusot/src/validate/terminates.rs:927`, with P1 on the nine-file build and on the P1-P6 build alike (job 97, `ord`, `ord-q`, `cc-derive-1`); the bare pin refuses the derive (E0277). Fail-closed: translation stops, nothing proves. The likely cause (not shown: the backtrace's frames are in `job97…/ice/`) is that P1's added `DeepModel` bounds do not reach the environment the termination check normalises in. Recorded (`cc-derive-1-ord.rs`), not fixed; a positive case of `PartialOrd` is the non-generic `Qn`'s |
+
+So **`cc-derive` case (1)** is rewritten from these results (`rust-cc.md` §5.5): the claim "its derived
+modules prove" holds for a derived `PartialEq` with the model in the crate, not for a generic
+`PartialOrd`. The fixture's `s1c` c2 (the generated models plain `#[logic]`, in a `cfg(creusot)` spec
+module) still fails its 13 comparison goals, `vc_eq_Q_T` among them, while `eq-plain` proves: the
+difference is in the fixture and **is not explained** yet (not the model's `open`, by `eq-plain`).
+Job 98 mapped the module of `fn_` wrongly (Creusot names it `fn`, goal `vc_fn`), so its line
+`d1-vc_fn-proves UNEXPECTED: coma=no` is the script's: `fn.coma` is written
+(`job98…/amd64/cc-derive-1/d1.verif-files.txt`) and `vc_fn` is in neither set's failure list;
+the mapping is fixed.
+
+**m5, `s7-p4`'s caller:** its `f` has no contract, so it proves whether the hatched derived `eq`'s
+inherited contract was kept or dropped. `checks/s7-p4-caller-model.rs` adds `f_model`, with that
+contract as its `ensures`, and its negation `f_model_neg`: they fail exactly `vc_f_false`,
+`vc_f_model_neg`, `vc_f_true` on both sets, so `f_model` proves and the kept contract is seen
+(`caller-model as-expected`). `s7-p4.sh` itself is unchanged (its summary stays comparable with
+`run15-stage1/`).
+
+**m7, `s1c`'s summary:** `cc-derive-1.sh` records c1's and c2's failing goals (c2: the 15 of
+*The first SDK's tree*; c1: none, it stops before proof) and asserts that c2 writes
+`impl_PartialEq_for_Q_T/eq.coma` (`s1c-c2-P1-fires as-expected`, both sets): if P1 stops firing,
+that line fails. `s1c.sh` itself is unchanged.
 
 ## Next
 

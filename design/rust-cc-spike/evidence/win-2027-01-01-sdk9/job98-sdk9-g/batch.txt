@@ -1,0 +1,5 @@
+provers amd64 rc=0
+amd64 cc-derive-1.sh rc=0
+provers arm64 rc=0
+arm64 cc-derive-1.sh rc=0
+restore rc=0

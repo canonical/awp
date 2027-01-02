@@ -1,0 +1,7 @@
+verif/cc_derive_1_d1_rlib/f.coma
+verif/cc_derive_1_d1_rlib/f_true.coma
+verif/cc_derive_1_d1_rlib/fn.coma
+verif/cc_derive_1_d1_rlib/impl_PartialEq_for_Q_T/eq.coma
+verif/cc_derive_1_d1_rlib/impl_PartialEq_for_Qn/eq.coma
+verif/cc_derive_1_d1_rlib/impl_PartialOrd_for_Q_T/partial_cmp.coma
+verif/cc_derive_1_d1_rlib/impl_PartialOrd_for_Qn/partial_cmp.coma

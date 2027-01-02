@@ -1,0 +1,12 @@
+d1 rc=1 ice=yes
+d1 failed=[]
+d1-wrong rc=1 ice=yes
+d1-wrong failed=[]
+d1-vc_f-proves as-expected
+d1-vc_fn_-proves as-expected
+d1-f_true-fails UNEXPECTED: failed=[]
+caller-model rc=1 ice=no
+caller-model as-expected
+s1c-c1 failed=[]
+s1c-c2 failed=[vc_count_zeros vc_eq_Flag vc_eq_Level vc_eq_Maybe vc_eq_Name vc_eq_Q_T vc_eq_Span vc_eq_Tagged vc_eq_Version vc_eq_WithOs vc_partial_cmp_Flag vc_partial_cmp_Level vc_partial_cmp_Tagged vc_partial_cmp_Version vc_sum_to]
+s1c-c2-P1-fires as-expected

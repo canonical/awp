@@ -2338,8 +2338,15 @@ soundness is not one):
 - **A6** (revisions 9 to 11, Q16, 9S3) The SDK's carried patch on
   `d58c6ef13` (§5.5, §5.6a): P1 adds to a derived comparison's verification
   environment, and to the environment its refinement is normalised in,
-  only the bounds `creusot-std`'s specification of that trait already asks
-  at every call. P2 assumes **one order-embedding of `OsStr` into
+  `T: DeepModel` (with its `DeepModelTy` bound) for each type parameter `T`.
+  At a call these are not asked directly: the call asks `Q<X>: DeepModel`,
+  and `X: DeepModel` follows only through the model impl's own bound
+  (§5.5; *creusot-sdk-tree-review-1.md* m2 (a)). P1 also makes the
+  inherited contract of a **trusted** generic derived comparison normalise,
+  so under an E1m that contract is **assumed**, where P4 alone would drop
+  it: a hatched generic type whose written model its derived `eq` does not
+  match (the `SudoString` shape, generic) gives in-scope callers a false
+  contract, so **the E1m row lists each such contract** (m2 (b)). P2 assumes **one order-embedding of `OsStr` into
   `Seq<u8>`, the platform's bytes, the same for `OsString` through
   `as_os_str`**, the last stated by P2's trusted specification of
   `OsString::as_os_str` (`check(terminates)`, `ensures(result.deep_model()
@@ -2348,7 +2355,19 @@ soundness is not one):
   equality of each type and across the two, `PartialOrd`/`Ord` as the
   lexicographic order of `Seq<u8>`, `Borrow<OsStr> for OsString`, and
   `HashMap`/`HashSet` keyed by either (§5.5, the list re-derived on each
-  bump); Linux only (the stamp's `arch`), the `as_os_str` statement
+  bump; **re-derived at `d58c6ef13` on 2027-01-02**, m3 of the tree review:
+  `grep -rn DeepModel creusot-std/src/std/` with P2 applied, every
+  specification bounded by `DeepModel`/`OrdLogic` that `OsString` or
+  `OsStr` meets: the four above (`std/cmp.rs:21`, `:31`, `:70`;
+  `std/borrow.rs:12`; `std/collections/hash_map.rs`, `hash_set.rs`), and,
+  not in the `v0.15.0` list, `cmp::max`/`cmp::min` (`cmp.rs:114`, `:123`),
+  `Reverse<T>`'s model (`cmp.rs:258`), `[T]::binary_search`
+  (`slice.rs:536`), the `RangeBounds` family and `contains`
+  (`ops.rs:276-584`, `RangeInclusive::new`, `ops.rs:658`) and `From` of
+  `RangeInclusive` (`range.rs:43`); each follows from the same embedding,
+  so the assumption is the one stated; the containers' models (`Vec`,
+  `Option`, tuples, `Box`, `Rc`, `Arc`, arrays) compose it. The
+  regenerated `creusot-std-trusted.tsv` is S1's); Linux only (the stamp's `arch`), the `as_os_str` statement
   included. Read in `design/creusot-patches.md`, tested by `cc-derive/`
   (case (5) for `as_os_str`), digested in the
   stamp (§5.1); dropped when upstream has an equivalent. **P3** (revision
@@ -2498,6 +2517,16 @@ soundness is not one):
     proof rests on it after patch P16: the three logging sites are in closures returned as `impl Fn`,
     whose bodies are their preconditions, false on the logging branches at the unspecified `get`,
     and no verified call discharges them (`find_item` fails); each of the two functions' own modules proves only that it builds a closure, and the two keys are in no proved share (C5's wording, confirmed by the person 2027-01-01).
+  **A6 as the first SDK carries it** (`creusot-sdk-plan.md` R2, the person's answer to Q-A of
+  2027-01-01: P1-P7, P14 and patch P15, `…-awp.9`; *creusot-sdk-tree-review-1.md* m10): P1 to P7,
+  P14 and patch P15 as above; **P8's paragraph does not apply** (its hypothesis is not the SDK's
+  until its increment) **nor patch P16's** items A to C (its increment); and **item (i) stands on
+  its own under P14**, as a tool assumption of the pin: every constant's type invariant, trusted
+  or not, is an axiom in each module that uses it, and at the pin an untrusted constant's own check
+  assumes it (circular; upstream's fix `7d781eca0` is after the pin); P14's trusted constants rely
+  on it. Its patch-P16 interplay (`const DX: &Never = &m::X`) does not arise without patch P16.
+  The SDK's copy of A6 (`templates/rust/tools/creusot-patches/README.md`, `share/` of the SDK)
+  is this cut.
 
 The compiler-side erasure test of revision 1 (`-Zunpretty=expanded` of the
 annotated copy against the pristine crate) stays dropped as a campaign gate,
@@ -2970,11 +2999,26 @@ record, and a level-1 test checks that each file in
 files.
 
 **How it is tested** (the SDK's tool-level test, §10.3,
-`sdks/creusot/tests/cases/cc-derive/`): (1) `#[derive(PartialEq,
-PartialOrd)] enum Q<T>` with its bounded generated `DeepModel` translates,
-and its derived modules (the methods', not the `__refines`) prove *(to revise after the `#[logic(open)]` and twin runs, spike review round 1 finding 16)*, which
-needs the `v0.15.0` base (§5.6), and so do a fieldless enum's and an enum
-with one fieldless variant's; (2) a struct with an `OsString` field and
+`sdks/creusot/tests/cases/cc-derive/`): (1) **rewritten on 2027-01-02
+from the level-B job** (*creusot-sdk-tree-review-1.md* §4 and m1; spike
+jobs 97 and 98, `checks/cc-derive-1*.rs`, `scripts/cc-derive-1.sh`, both
+prover sets): `#[derive(PartialEq)] enum Q<T>` with the generator's model
+made `#[logic(open)]`, and its non-generic twin `Qn` (`PartialEq`,
+`PartialOrd`), translate; the derived `vc_eq_Q_T`, `vc_eq_Qn` and
+`vc_partial_cmp_Qn` prove, and so does an in-scope caller
+`f(a, b) = a == b` with `ensures(result == (a.deep_model() ==
+b.deep_model()))` on `Q<u32>`, while the same with `ensures(result)`
+fails; with a wrong model of `Q` (`A(x)` and `B(x)` mapped to one value)
+`vc_eq_Q_T` fails. The bare pin refuses the generic derive (E0277
+`T: DeepModel`). **A derived `PartialOrd` on the generic `Q<T>` is not
+supported**: with P1 translation stops with an ICE, "failed to normalize
+trait ref" (delayed at `creusot/src/validate/terminates.rs:927`), the same
+with the P1-P6 build, fail-closed (nothing proves); it is recorded
+(`cc-derive-1-ord.rs`), not a positive case. The fixture's `s1c` c2,
+where the generated models are plain `#[logic]` in a `cfg(creusot)` spec
+module, still fails its 13 comparison goals (`vc_eq_Q_T` among them); the
+same model written plainly in the crate proves (job 97, `eq-plain`), so the
+difference is the fixture's and is not explained yet; (2) a struct with an `OsString` field and
 `Args`'s shape translate; (3) **the patch is narrow**: Creusot's own
 `bug/2040` (`fn f<T: Eq>(x: T) -> bool { x == x }`, no derive) still
 fails with its E0277, a hand-written `impl<T: PartialEq> PartialEq for

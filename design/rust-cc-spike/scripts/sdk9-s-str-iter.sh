@@ -35,7 +35,8 @@ has() { grep -qF -- "$2" "$L/$1.log"; }
 ok() { echo "$1 as-expected" >> "$S"; }
 bad() { echo "$1 UNEXPECTED: $2" >> "$S"; }
 C=$WORK/creusot
-echo "patch-set: $(cd "$HERE/patches" && for p in 0*.patch; do printf '%s=%s ' "${p%%-*}" "$(sha256sum "$p" | cut -c1-12)"; done)" >> "$S"
+# the patch set APPLIED (setup-sdk9.sh's applied.txt), not the folder's content (creusot-sdk-tree-review-1.md m8)
+echo "patch-set: $(sed -n 's/^applied \([0-9]*\)-[^ ]* sha256=\(.\{12\}\).*/\1=\2/p' "${SDK9_APPLIED:?}" | tr '\n' ' ')" >> "$S"
 
 # ---- C3: creusot-std's translation against its goldens (the P15 module's included), then the
 # proofs of the module's .coma files (split_char's ensures, the lemmas, the laws)
