@@ -41,10 +41,19 @@ generation) and the pristine tree (the `W:` lines of the maintainer file
 for the scope, and the URLs of the in-tree documents that name the
 target); a seed that is a repository or a denied site is refused before any
 request. It fetches only when `target_public` is true, each document from
-an immutable locator older than the campaign by `CC_CORPUS_AGE` days (an
-archive snapshot, or the commit of a project wiki), and puts its text in one
-normal form. `bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to
-C-S2). **In this revision no document of the corpus is admissible:** each
-is `quarantined unfiltered` until the leak filter and the screener of later
-revisions exist, and the two kinds above are the only sources of intent.
+an immutable locator older than the campaign by the age of
+`corpus_age` in the pinned manifest (`auto-wp.py --corpus-age DAYS`, at
+least 14, the default; `CC_CORPUS_AGE` may only raise it): an archive
+snapshot, or the commit of a project wiki. It puts each text in one normal
+form. From revision 3 the leak filter redacts every paragraph that names a
+function, type, field, macro or enumerator of the scope with an underscore,
+calls any of them, or has a code shape (`bin/cc-corpus.sh names`, `filter`;
+names of the scope only), and `bin/cc-corpus.sh candidates` lists the
+candidate sentences and defers the documents past the budget.
+`bin/cc-lint.sh --corpus PREFIX` checks the record (C-S0 to C-S4, C-S7; a
+corpus with fewer than `corpus_min` candidate sentences that name the
+target holds at `corpus-thin`). **In this revision no document of the
+corpus is admissible:** each is `quarantined` or `deferred` until the
+screener of a later revision exists, and the two kinds above are the only
+sources of intent.
 
